@@ -1,0 +1,225 @@
+"""Native ComfyUI compatibility cases for the scoped bridge policy.
+
+Real local fake HTTP only: no GPU, credentials, external hosts or live data.
+The fake upstream behaves like a native ComfyUI server without the legacy
+FluxKleinOneNode routes (issue #285) and with extra history metadata."""
+from __future__ import annotations
+
+import contextlib
+import http.client
+import importlib.util
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("comfy_bridge_native", ROOT / "ops/docker/dev/comfyui_proxy.py")
+proxy = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(proxy)
+
+NAMESPACE = "izo-unit-1234567890abcdef"
+PID = "12345678-1234-1234-1234-123456789abc"
+CLIENT = "onenode-backend-job_20261208_091500_aa11bb22"
+PNG = b"\x89PNG\r\n\x1a\ncontrolled-native-test-image"
+NATIVE_NODES = ("CLIPLoader", "VAELoader", "UNETLoader", "CLIPTextEncode",
+                "ModelSamplingAuraFlow", "EmptyFlux2LatentImage", "KSampler",
+                "VAEDecode", "SaveImage")
+METADATA_KEYS = ("extra", "count")
+APPROVED_CATALOG = {"diffusion_models": [proxy.MODEL], "text_encoders": [proxy.ENCODER],
+                    "vaes": [proxy.VAE], "loras": []}
+
+
+@contextlib.contextmanager
+def serving(server):
+    thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown(); server.server_close(); thread.join(2)
+
+
+class NativeUpstream(BaseHTTPRequestHandler):
+    """Native ComfyUI: no /flux_klein/* routes, extra metadata in history."""
+
+    def log_message(self, *_):
+        pass
+
+    def send_json(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_fake(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        self.server.calls.append((self.command, self.path, raw))
+        if self.path == "/object_info":
+            nodes = {name: {} for name in NATIVE_NODES if name != self.server.missing_node}
+            self.send_json(200, nodes)
+        elif self.path == "/prompt":
+            value = json.loads(raw)
+            image = {"filename": "image_00001_.png",
+                     "subfolder": NAMESPACE + "\\" + CLIENT, "type": "output",
+                     "extra": "private-native-metadata", "count": 1}
+            if self.server.mutate_history is not None:
+                self.server.mutate_history(image)
+            self.server.history = {PID: {"prompt": [0, PID, value["prompt"],
+                    {"client_id": value["client_id"]}, ["FK:86"]],
+                "outputs": {"FK:86": {"images": [image]}},
+                "status": {"status_str": "success", "completed": True, "messages": []}}}
+            self.send_json(200, {"prompt_id": PID, "number": 0, "node_errors": {}})
+        elif self.path.startswith("/history/"):
+            self.send_json(200, self.server.history)
+        elif self.path.startswith("/view?"):
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(PNG)))
+            self.end_headers()
+            self.wfile.write(PNG)
+        elif self.path.startswith("/flux_klein/"):
+            if self.server.legacy_data is not None:
+                # A legacy FluxKleinOneNode upstream answers with real data.
+                self.send_json(200, self.server.legacy_data)
+            else:
+                # Native ComfyUI does not implement the legacy custom routes.
+                self.send_json(self.server.legacy_status, {"error": "route-not-found"})
+        else:
+            self.send_json(404, {"error": "route-not-found"})
+
+    do_GET = do_POST = handle_fake
+
+
+@pytest.fixture
+def upstream():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), NativeUpstream)
+    server.calls, server.history = [], {}
+    server.missing_node, server.mutate_history = "", None
+    server.legacy_status, server.legacy_data = 404, None
+    with serving(server):
+        yield server
+
+
+def bridge(upstream, mode="generate-t2i-4b"):
+    # Deliberate in-process fixture injection; production configuration rejects loopback.
+    policy = proxy.Policy({"host": "127.0.0.1", "port": upstream.server_port,
+                           "namespace": NAMESPACE, "mode": mode})
+    return proxy.Server(("127.0.0.1", 0), policy)
+
+
+def request(server, method, path, body=None):
+    connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+    data = json.dumps(body).encode() if isinstance(body, dict) else body
+    try:
+        connection.request(method, path, body=data,
+                           headers={"Host": "127.0.0.1:18188", "Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def submission(template):
+    return {"prompt": template, "client_id": CLIENT, "extra_data": {"enable_previews": True}}
+
+
+@pytest.mark.parametrize("mode", ["capabilities", "generate-t2i-4b"])
+def test_native_fallback_publishes_only_approved_fixed_responses(upstream, mode):
+    with serving(bridge(upstream, mode)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 200 and json.loads(body) == APPROVED_CATALOG
+        status, body = request(server, "GET", "/flux_klein/config")
+        assert status == 200 and json.loads(body) == {}
+        status, body = request(server, "GET", "/flux_klein/workflow_t2i")
+        assert status == 200
+        template = json.loads(body)
+        assert set(template) == set(proxy.GRAPH)
+        # The published template must survive the same validation as a submission.
+        assert proxy.workflow(template, NAMESPACE, template=True) == template
+    assert any(path == "/object_info" for _, path, _ in upstream.calls)
+
+
+def test_native_template_round_trips_through_prompt_history_and_view(upstream):
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/workflow_t2i")
+        assert status == 200
+        template = json.loads(body)
+        status, body = request(server, "POST", "/prompt", submission(template))
+        assert status == 200 and json.loads(body)["prompt_id"] == PID
+        forwarded = json.loads(upstream.calls[-1][2])
+        assert forwarded["client_id"] == NAMESPACE + ":" + CLIENT
+        assert forwarded["prompt"]["FK:86"]["inputs"]["filename_prefix"] == NAMESPACE + "/" + CLIENT + "/image"
+        status, body = request(server, "GET", "/history/" + PID)
+        assert status == 200
+        row = json.loads(body)[PID]
+        assert set(row) == {"outputs", "status"}
+        images = row["outputs"]["FK:86"]["images"]
+        assert images == [{"filename": "image_00001_.png",
+                           "subfolder": NAMESPACE + "/" + CLIENT, "type": "output"}]
+        assert b"private-native-metadata" not in body and b'"extra"' not in body and b'"count"' not in body
+        status, body = request(server, "GET", "/view?" + urlencode(images[0]))
+        assert status == 200 and body == PNG
+
+
+@pytest.mark.parametrize("missing", NATIVE_NODES)
+def test_native_fallback_denied_when_any_required_node_missing(upstream, missing):
+    upstream.missing_node = missing
+    with serving(bridge(upstream)) as server:
+        for path in ("/flux_klein/models", "/flux_klein/config", "/flux_klein/workflow_t2i"):
+            status, body = request(server, "GET", path)
+            assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
+            assert proxy.MODEL.encode() not in body and b"safetensors" not in body
+
+
+def test_native_fallback_only_triggers_on_upstream_404(upstream):
+    upstream.legacy_status = 500
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 502 and json.loads(body)["error"] == "COMFY_UPSTREAM_STATUS"
+        assert b"safetensors" not in body
+
+
+def test_history_metadata_does_not_weaken_ownership_controls(upstream):
+    mutations = {
+        "filename": lambda image: image.update(filename="private.png"),
+        "type": lambda image: image.update(type="input"),
+        "subfolder": lambda image: image.update(subfolder="foreign"),
+    }
+    for name, mutate in mutations.items():
+        upstream.history, upstream.mutate_history = {}, mutate
+        with serving(bridge(upstream)) as server:
+            status, _ = request(server, "POST", "/prompt", submission(proxy.native_template()))
+            assert status == 200
+            status, body = request(server, "GET", "/history/" + PID)
+            assert status == 403 and b"private-native-metadata" not in body
+    # A duplicated image record stays denied even with harmless extra metadata.
+    upstream.history = {}
+    upstream.mutate_history = lambda image: image.update(extra="private-native-metadata")
+    with serving(bridge(upstream)) as server:
+        assert request(server, "POST", "/prompt", submission(proxy.native_template()))[0] == 200
+        upstream.history[PID]["outputs"]["FK:86"]["images"] *= 2
+        status, body = request(server, "GET", "/history/" + PID)
+        assert status == 403 and b"private-native-metadata" not in body
+
+
+def test_legacy_upstream_data_still_preferred_over_fallback(upstream):
+    upstream.legacy_data = {"diffusion_models": [proxy.MODEL, "foreign9b.safetensors"],
+                            "text_encoders": [proxy.ENCODER], "vaes": [proxy.VAE],
+                            "loras": ["foreign.safetensors"]}
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 200 and json.loads(body) == APPROVED_CATALOG
+        assert b"foreign" not in body
+
+
+def test_unapproved_legacy_route_never_reaches_upstream(upstream):
+    with serving(bridge(upstream)) as server:
+        assert request(server, "GET", "/flux_klein/workflow_edit")[0] >= 400
+        assert request(server, "POST", "/upload/image", {})[0] >= 400
+    assert not upstream.calls

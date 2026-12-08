@@ -23,6 +23,10 @@ MODEL = "flux-2-klein-4b-fp8.safetensors"
 ENCODER, VAE = "qwen_3_4b.safetensors", "flux2-vae.safetensors"
 CAPABILITIES = {"/object_info", "/system_stats", "/flux_klein/models",
                 "/flux_klein/config", "/flux_klein/workflow_t2i", "/queue"}
+# Legacy FluxKleinOneNode routes. A native ComfyUI does not implement them;
+# only an upstream 404 may trigger the approved source-owned fallback below.
+LEGACY_CATALOG_ROUTES = frozenset({"/flux_klein/models", "/flux_klein/config",
+                                    "/flux_klein/workflow_t2i"})
 # Exact application-owned T2I topology. File/HTTP/custom nodes and extra inputs
 # cannot reach the provider. This is validation, not another workflow builder.
 GRAPH = {
@@ -40,11 +44,61 @@ GRAPH = {
     "FK:152": ("VAEDecode", {"samples": ["FK:171", 0], "vae": ["FK:153", 0]}),
     "FK:86": ("SaveImage", {"filename_prefix": "@prefix", "images": ["FK:152", 0]}),
 }
+# Native class types the approved T2I topology depends on. The fallback catalog
+# is published only when upstream object_info confirms every one of them.
+NATIVE_REQUIRED_NODES = frozenset(kind for kind, _ in GRAPH.values())
+NATIVE_TEMPLATE_VALUES = {"@text": "", "@size": 1024, "@seed": 0, "@shift": 3,
+                          "@one": 1, "@prefix": "one-node-flux-2-klein/FK"}
+
+
+def native_template():
+    """Approved fixed T2I template for native ComfyUI without legacy routes.
+
+    The result re-validates through workflow(..., template=True) before any
+    response, so the fallback can never publish an unapproved topology."""
+    template = {}
+    for key, (kind, expected) in GRAPH.items():
+        inputs = {field: NATIVE_TEMPLATE_VALUES[spec] if isinstance(spec, str) and spec in NATIVE_TEMPLATE_VALUES else spec
+                  for field, spec in expected.items()}
+        template[key] = {"class_type": kind, "inputs": inputs}
+    return template
+
+
+def history_image(item, namespace):
+    """History image record adapter: native ComfyUI may attach extra metadata.
+
+    Only the validated filename/subfolder/type fields are kept; unknown keys
+    are discarded and never reach the response."""
+    require(isinstance(item, dict) and {"filename", "subfolder", "type"} <= set(item))
+    return view_parameters({key: item[key] for key in ("filename", "subfolder", "type")}, namespace)
 
 
 class Denied(Exception):
     def __init__(self, code="COMFY_POLICY_DENIED", status=403):
         self.code, self.status = code, status
+
+
+def native_confirmed_nodes(config, deadline):
+    """Confirm registered node names on the pinned upstream (bounded, no redirect)."""
+    remaining = deadline - time.monotonic()
+    require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
+    connection = http.client.HTTPConnection(config["host"], config["port"],
+                                            timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, remaining))
+    try:
+        connection.request("GET", "/object_info",
+                           headers={"Accept": "application/json", "Connection": "close"})
+        response = connection.getresponse()
+        require(response.status == 200, "COMFY_NATIVE_UNSUPPORTED", 502)  # No redirect follow.
+        require(response.getheader("Content-Encoding") in {None, "identity"}, "COMFY_RESPONSE_ENCODING", 502)
+        require(response.getheader("Content-Type", "").split(";")[0] == "application/json",
+                "COMFY_RESPONSE_INVALID", 502)
+        raw = response.read(JSON_LIMIT + 1)
+        require(len(raw) <= JSON_LIMIT, "COMFY_RESPONSE_TOO_LARGE", 502)
+        payload = strict_json(raw)
+        require(isinstance(payload, dict), "COMFY_RESPONSE_INVALID", 502)
+        return set(payload)
+    finally:
+        connection.close()
 
 
 def require(value, code="COMFY_POLICY_DENIED", status=403):
@@ -218,6 +272,19 @@ class Policy:
             return "/view?" + urlencode(params), None
         raise Denied()
 
+    def native_fallback(self, path, deadline):
+        """Source-owned approved responses for a native ComfyUI 404.
+
+        Published only after upstream object_info confirms every required
+        native T2I node; anything else stays denied (default deny)."""
+        require(NATIVE_REQUIRED_NODES <= native_confirmed_nodes(self.config, deadline),
+                "COMFY_NATIVE_UNSUPPORTED", 502)
+        if path == "/flux_klein/models":
+            return {"diffusion_models": [MODEL], "text_encoders": [ENCODER], "vaes": [VAE], "loras": []}
+        if path == "/flux_klein/config":
+            return {}  # Shared provider's prompts/templates are not this instance's data.
+        return workflow(native_template(), self.config["namespace"], template=True)
+
     def response(self, path, data):
         require(isinstance(data, dict), "COMFY_RESPONSE_INVALID", 502)
         namespace = self.config["namespace"]
@@ -250,7 +317,7 @@ class Policy:
                 saved = outputs["FK:86"]
                 require(isinstance(saved, dict) and set(saved) == {"images"}
                         and isinstance(saved["images"], list) and len(saved["images"]) <= 1)
-                clean["FK:86"] = {"images": [view_parameters(item, namespace) for item in saved["images"]]}
+                clean["FK:86"] = {"images": [history_image(item, namespace) for item in saved["images"]]}
                 require(all(item["subfolder"] == namespace + "/" + client[len(namespace) + 1:]
                             for item in clean["FK:86"]["images"]))
             return {pid: {"outputs": clean, "status": {"status_str": status["status_str"],
@@ -350,6 +417,13 @@ class Handler(BaseHTTPRequestHandler):
                 headers["Content-Type"] = "application/json"
             upstream.request(self.command, path, body=forwarded, headers=headers)
             response = upstream.getresponse()
+            if response.status == 404 and path in LEGACY_CATALOG_ROUTES:
+                # Native ComfyUI without the legacy custom routes: serve only
+                # the approved source-owned fallback, never the upstream body.
+                upstream.close()
+                upstream = None
+                self.reply(200, encoded(self.server.policy.native_fallback(path, upstream_deadline)))
+                return
             require(response.status == 200, "COMFY_UPSTREAM_STATUS", 502)  # No redirect follow.
             require(response.getheader("Content-Encoding") in {None, "identity"}, "COMFY_RESPONSE_ENCODING", 502)
             media = path.startswith("/view?")

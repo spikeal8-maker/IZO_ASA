@@ -7,6 +7,21 @@ from typing import Any
 
 import httpx
 
+# Native ComfyUI class types the approved text_to_image topology depends on.
+# A native server without the FluxKleinOneNode custom node still satisfies
+# availability when the scoped bridge reports this complete set.
+NATIVE_T2I_NODES = frozenset({
+    "CLIPLoader",
+    "VAELoader",
+    "UNETLoader",
+    "CLIPTextEncode",
+    "ModelSamplingAuraFlow",
+    "EmptyFlux2LatentImage",
+    "KSampler",
+    "VAEDecode",
+    "SaveImage",
+})
+
 
 class ComfyUIHistoryClient:
     """Reusable polling client so a generation keeps one HTTP connection pool."""
@@ -79,7 +94,10 @@ async def comfyui_flux_klein_available(
     timeout_seconds: float = 4,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> bool:
-    """Return whether the required custom node is registered."""
+    """Return whether the approved T2I topology is registered.
+
+    Accepts the legacy FluxKleinOneNode custom node or the complete native
+    ComfyUI node set reported by the scoped bridge; anything else is False."""
 
     try:
         payload = await _get_json(
@@ -90,7 +108,9 @@ async def comfyui_flux_klein_available(
         )
     except Exception:
         return False
-    return isinstance(payload, dict) and "FluxKleinOneNode" in payload
+    if not isinstance(payload, dict):
+        return False
+    return "FluxKleinOneNode" in payload or NATIVE_T2I_NODES <= set(payload)
 
 
 async def fetch_comfyui_node_names(
