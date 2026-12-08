@@ -292,31 +292,43 @@ def test_effective_security_types_and_explicit_identity_remain_rejected(tmp_path
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("role", ["backend", "web", "init-db"])
-@pytest.mark.parametrize("change", ["expected-guard", "removed-guard", "network-mode", "protocol", "mode",
-    "extra-port", "removed-port", "reverse-ports", "other-service", False, True, 0, -1, 65536, 0.0, 48614.0])
-def test_conversions_require_exact_expected_dependency_and_port_context(tmp_path, mode, role, change):
+@pytest.mark.parametrize("change", ["expected-guard", "removed-guard", "network-mode", "other-service"])
+def test_conversions_require_exact_expected_dependency_context(tmp_path, mode, role, change):
     expected, observed = effective_pair(tmp_path, mode)
     wanted, actual = expected["services"][role], observed["services"][role]
-    ports, actual_ports = expected["services"]["guard"]["ports"], observed["services"]["guard"]["ports"]
-    if change in ["expected-guard", "removed-guard"]: wanted.setdefault("depends_on", {})["guard"] = {"condition": "service_healthy", "required": True, "restart": True}
+    if change in {"expected-guard", "removed-guard"}:
+        wanted.setdefault("depends_on", {})["guard"] = {
+            "condition": "service_healthy", "required": True, "restart": True}
     if change == "removed-guard": actual["depends_on"].pop("guard")
     if change == "network-mode": wanted["network_mode"] = actual["network_mode"] = "host"
+    if change == "other-service":
+        ports = expected["services"]["guard"]["ports"]
+        actual_ports = observed["services"]["guard"]["ports"]
+        wanted["ports"], actual["ports"] = copy.deepcopy(ports), copy.deepcopy(actual_ports)
+    rejected(expected, observed)
+
+
+# These cases only vary the guard's ports, never another service's role.
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("change", ["protocol", "mode", "extra-port", "removed-port",
+    "reverse-ports", False, True, 0, -1, 65536, 0.0, 48614.0])
+def test_conversions_require_exact_guard_port_context(tmp_path, mode, change):
+    expected, observed = effective_pair(tmp_path, mode)
+    ports, actual_ports = expected["services"]["guard"]["ports"], observed["services"]["guard"]["ports"]
     if change in ["protocol", "mode"]: ports[0][change] = "udp" if change == "protocol" else "host"
     if change == "extra-port": actual_ports.append(copy.deepcopy(actual_ports[0]))
     if change == "removed-port": actual_ports.pop()
     if change == "reverse-ports": actual_ports.reverse()
-    if change == "other-service": wanted["ports"], actual["ports"] = copy.deepcopy(ports), copy.deepcopy(actual_ports)
     if type(change) is not str: ports[0]["published"], actual_ports[0]["published"] = change, str(change)
     rejected(expected, observed)
 
 
-@pytest.mark.parametrize("mode", MODES)
+# The version gate runs before reading either configuration.
 @pytest.mark.parametrize("version", [None, False, 0, "", "2.40.3", "v" + NATIVE_VERSION, "2.40.4",
     NATIVE_VERSION + "\n", "2.40.3+ds1-0ubuntu2~24.04.1"])
-def test_effective_comparator_requires_exact_supported_version(tmp_path, mode, version):
-    expected, _ = effective_pair(tmp_path, mode)
+def test_effective_comparator_requires_exact_supported_version(version):
     with pytest.raises(BundleError, match="BRIDGE_COMPOSE_VERSION_UNSUPPORTED"):
-        bridge.verify_effective(expected, expected, compose_version=version)
+        bridge.verify_effective({}, {}, compose_version=version)
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -339,7 +351,7 @@ def test_cli_native_check_pins_raw_json_and_remains_readonly(tmp_path, capsys, m
     assert json.loads(capsys.readouterr().out)["reason"] == "BRIDGE_FILE_PIN_MISMATCH"
 
 
-@pytest.mark.parametrize("mode", MODES)
+# CLI flag validation short-circuits before using the selected mode.
 @pytest.mark.parametrize("extra,reason", [
     *(([flag, value], "BRIDGE_EFFECTIVE_CHECK_REQUIRED") for flag, value in [
         ("--compose-version", NATIVE_VERSION), ("--compose-version", ""), ("--check-sha256", ""), ("--check-sha256", "0" * 64)]),
@@ -347,7 +359,7 @@ def test_cli_native_check_pins_raw_json_and_remains_readonly(tmp_path, capsys, m
     *((["--check-compose", "unused.json", "--check-sha256", "0" * 64, "--compose-version", version], "BRIDGE_COMPOSE_VERSION_UNSUPPORTED")
         for version in ["", "2.40.3", "v" + NATIVE_VERSION, "2.40.4", NATIVE_VERSION + "\n", "2.40.3+ds1-0ubuntu2~24.04.1"]),
 ])
-def test_cli_check_flags_require_exact_argument_context(tmp_path, capsys, mode, extra, reason):
-    arguments = cli_arguments(fixture(tmp_path)); arguments[arguments.index("--mode") + 1] = mode
+def test_cli_check_flags_require_exact_argument_context(tmp_path, capsys, extra, reason):
+    arguments = cli_arguments(fixture(tmp_path))
     assert bridge.main(arguments + extra) == 2
     assert json.loads(capsys.readouterr().out)["reason"] == reason

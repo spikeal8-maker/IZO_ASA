@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "TEST-DEDUP-FIRST-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Remove demonstrably redundant collected test cases without changing protected behavior."
+userOutcome = "Tests count distinct checks, not repeated parameter combinations."
+beforeScenario = "Compose guard-port cases repeat for three unused application roles; unsupported-version and flag validation repeat across two modes; the agent instruction contract runs twice."
+afterScenario = "Each distinct fixture mutation and early validation branch stays covered once per meaningful input; both Compose modes and all role-sensitive cases remain."
+nonGoals = [
+  "Rewrite testing policy, remove supported-mode or negative coverage, deploy, edit CI, or optimize by disabling the full suite.",
+]
+declaredFiles = [
+  "tools/test_docker_comfy_bridge_profile.py",
+  "tools/test_agent_instructions.py",
+  "tasks/TEST-DEDUP-FIRST-001.toml",
+]
+allowedPatterns = [
+  "docs/testing-file-standards.md",
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  ".github/**",
+  "architecture/**",
+  "tools/docker_comfy_bridge_profile.py",
+  "tools/verify.ps1",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "high-assurance"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 155
+acceptance = [
+  "The retained mode-independent early rejections preserve every original flag and unsupported-version input.",
+  "Guard-port combinations preserve every distinct input for both modes; every application role remains covered for role-sensitive checks.",
+  "The Quick collection keeps the exact same agent instruction contract via test_context_docs.py.",
+  "Focused before/after collection and results match the documented reduction; exact-head required CI remains unchanged.",
+]
+requiredEvidence = [
+  "Same revisions apart from the two test files and task contract.",
+  "Before/after pytest node IDs and focused test result.",
+  "Exact-head independent review and required CI before integration.",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_docker_comfy_bridge_profile.py tools/test_agent_instructions.py tools/test_context_docs.py",
+]
+fileGrowthExpectations = [
+  "No production growth.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "change-existing-ci",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert the two test-file edits and task contract; no runtime or service state changed."
+
+[[scopeExpansions]]
+path = "docs/testing-file-standards.md"
+reason = "Record behavior-preserving deduplication and separate runtime from raw test count"
+recordedAtUtc = "2026-12-08T14:16:04.036630Z"

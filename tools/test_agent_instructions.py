@@ -465,7 +465,3 @@ def assert_agent_instruction_contracts() -> None:
     _assert_risk_classes()
     _assert_generated_evidence_paths()
     _assert_program_and_package_status()
-
-
-def test_agent_instruction_contracts() -> None:
-    assert_agent_instruction_contracts()
