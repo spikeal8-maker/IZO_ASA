@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "POLZA-ADMIN-EGRESS-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Package the protected Linux test Polza read-only relay over a private Unix socket."
+userOutcome = "Prepare an opt-in closed relay for the admin key check; no application activation."
+beforeScenario = "The isolated test backend cannot resolve or contact polza.ai."
+afterScenario = "A separately testable sidecar reaches only fixed read-only vendor endpoints."
+nonGoals = [
+  "No paid requests, no deployment, no proxy changes for OpenRouter",
+]
+declaredFiles = [
+  "backend/test_polza_egress.py",
+  "ops/docker/dev/polza_readonly_relay.py",
+  "ops/docker/dev/compose.polza-readonly.yml",
+  "tasks/POLZA-ADMIN-EGRESS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "ops/docker/dev/network_guard.py",
+  "ops/docker/dev/openrouter_https_proxy.py",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 4
+maxChangedLines = 650
+acceptance = [
+  "Fixed upstream with validating TLS, no arbitrary route or generation, no general internet from backend.",
+]
+requiredEvidence = [
+  "Unix socket integration and negative tests; compose scope review; no runtime rollout.",
+]
+targetedTests = [
+  "python -m pytest --noconftest backend/test_polza_egress.py -q",
+]
+fileGrowthExpectations = [
+  "No growth to guard and OpenRouter.",
+]
+forbiddenOperations = [
+  "Paid generation, weakened network guard, main direct, deployment.",
+]
+rollbackBoundary = "Remove the opt-in override; no storage or routing data changes."
