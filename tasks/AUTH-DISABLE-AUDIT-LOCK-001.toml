@@ -1,0 +1,59 @@
+manifestVersion = 1
+id = "AUTH-DISABLE-AUDIT-LOCK-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Prevent the admin disable route's product event from competing with its own open SQLite write transaction."
+userOutcome = "Account disable responds without its avoidable SQLite wait, and its normal audit event is recorded."
+beforeScenario = "The authenticated request holds one write transaction and invokes best-effort analytics through a second connection; it waits for the busy timeout and silently loses the analytics event."
+afterScenario = "Commit the existing disable transaction and its security event first, then write the same best-effort product event on its own connection."
+nonGoals = [
+  "Change account permissions, password/revocation behavior, analytics fields, SQLite timeout, migrations, production data or mandatory CI.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/test_lifecycle.py",
+  "tasks/AUTH-DISABLE-AUDIT-LOCK-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/app/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  ".github/**",
+  "docs/generated/**",
+  "backend/SYMBOL_MAP.md",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "backend-auth-bots"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 125
+acceptance = [
+  "Trusted admin authorization and pre/post session, password, and disabled-email behavior are unchanged on real temporary SQLite.",
+  "Exactly one security event and one product event for the account are stored on a successful disable.",
+  "Forced analytics failure cannot roll back the committed disable or its security event.",
+  "Prove the old event was lost and the test group time before and after; retain full Windows exact-head CI and formal review.",
+]
+requiredEvidence = [
+  "Measured endpoint and audit transaction timing, red/green regression, unchanged source size and canonical generated artifacts.",
+]
+targetedTests = [
+  "python -m pytest -q backend/test_lifecycle.py",
+  "python tools/generate_architecture_inventory.py --check",
+  "python tools/generate_backend_map.py --check",
+]
+fileGrowthExpectations = [
+  "No line or symbol growth in backend/main.py.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "change-existing-ci",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert the scoped commit; no schema or operational changes."

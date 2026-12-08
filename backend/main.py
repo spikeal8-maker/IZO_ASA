@@ -14372,10 +14372,10 @@ async def admin_delete_user(user_id: str, request: Request) -> dict[str, Any]:
             record_security_event(conn, "admin_user_disabled", severity="warning", internal_user_id=iuid, request=request)
         except Exception:
             pass
-        try:
-            record_event_log("admin_disable_user", internal_user_id=iuid, legacy_user_id=user_id, platform="web")
-        except Exception:
-            pass
+    try:  # Analytics opens a separate connection; commit the disable first.
+        record_event_log("admin_disable_user", internal_user_id=iuid, legacy_user_id=user_id, platform="web")
+    except Exception:
+        pass
     return {"ok": True, "disabled": user_id}
 
 

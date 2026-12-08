@@ -116,6 +116,36 @@ def test_admin_disable_revokes_sessions(temp_db):
     assert r.status_code == 200
     # Sessions revoked
     assert count("auth_sessions", "WHERE internal_user_id=? AND revoked_at IS NULL", (iuid,)) == 0
+    assert count("security_events", "WHERE internal_user_id=? AND event_type='admin_user_disabled'", (iuid,)) == 1
+    assert count("event_logs", "WHERE internal_user_id=? AND legacy_user_id=? AND event_name='admin_disable_user'",
+                 (iuid, legacy)) == 1
+
+
+def test_admin_disable_commits_even_if_product_event_fails(temp_db, monkeypatch):
+    with TestClient(main.app) as client:
+        registered = register(client, "product-event-failure@test.local")
+    assert registered.status_code == 200
+    legacy = registered.json()["legacy_user_id"]
+    iuid = registered.json()["internal_user_id"]
+    original = main.record_event_log
+
+    def fail_disable_event(event_name, *args, **kwargs):
+        if event_name == "admin_disable_user":
+            # Use a separate connection: it sees the disable only after commit.
+            assert count("users", "WHERE id=? AND banned=1", (legacy,)) == 1
+            attempts.append(event_name)
+            raise RuntimeError("analytics unavailable")
+        return original(event_name, *args, **kwargs)
+
+    attempts = []
+    monkeypatch.setattr(main, "record_event_log", fail_disable_event)
+    with admin_client() as admin:
+        response = admin.delete(f"/api/admin/users/{legacy}")
+
+    assert response.status_code == 200
+    assert attempts == ["admin_disable_user"]
+    assert count("users", "WHERE id=? AND banned=1", (legacy,)) == 1
+    assert count("security_events", "WHERE internal_user_id=? AND event_type='admin_user_disabled'", (iuid,)) == 1
 
 
 # --- 6. Admin disable disables active password ---
