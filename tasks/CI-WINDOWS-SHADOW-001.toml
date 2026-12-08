@@ -1,0 +1,33 @@
+manifestVersion = 1
+id = "CI-WINDOWS-SHADOW-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Measure three concurrent Windows workers against the exact serial source."
+userOutcome = "Measure full verification latency with no lost coverage."
+beforeScenario = "One Windows job takes 28m50s."
+afterScenario = "One disposable workflow validates exact serial module and result parity."
+nonGoals = ["No changes to main, required CI, product, or production."]
+declaredFiles = [
+  ".github/workflows/izo-windows-shadow.yml",
+  "tasks/CI-WINDOWS-SHADOW-001.toml",
+  "tools/ci_windows_shadow.py",
+  "tools/test_ci_windows_shadow.py",
+  "tools/ci-windows-shadow-reference.json",
+]
+allowedPatterns = []
+forbiddenPatterns = [".github/workflows/ci.yml", "tools/verify.ps1", "backend/**", "frontend/**", "ops/**", "architecture/**"]
+protectedFilesTouched = []
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 950
+acceptance = [
+  "Three isolated hosted standard Windows jobs runs on the exact serial commit.",
+  "Every worker rejects collection, outcome, test-health or cleanup drift.",
+  "Original audit and frontend checks run once on the same source.",
+]
+requiredEvidence = ["Task scope, local automated tests, exact-head Windows run, job timings and all three receipts."]
+targetedTests = ["python -m pytest -q tools/test_ci_windows_shadow.py"]
+fileGrowthExpectations = ["Disposable runner and manifest remain outside main."]
+forbiddenOperations = ["direct-main", "force-push", "remove-required-check", "production-mutation", "real-provider-call"]
+rollbackBoundary = "Stop the branch-only experiment; canonical CI does not use this workflow."
