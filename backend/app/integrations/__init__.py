@@ -23,6 +23,13 @@ from .ollama import (
     request_ollama_chat_message,
     unload_ollama_model,
 )
+from .llama_cpp import (
+    fetch_llama_cpp_models_status,
+    llama_cpp_base_url,
+    parse_llama_cpp_models,
+    request_llama_cpp_chat_message,
+    stream_llama_cpp_chat_message,
+)
 from .max_tls import build_max_http_verify, normalize_max_tls_trust_store
 from .max_client import (
     MaxBotHealth,
@@ -104,6 +111,11 @@ __all__ = [
     "build_openrouter_image_request_metadata",
     "build_openrouter_image_request_body",
     "build_openrouter_image_request_plan",
+    "fetch_llama_cpp_models_status",
+    "llama_cpp_base_url",
+    "parse_llama_cpp_models",
+    "request_llama_cpp_chat_message",
+    "stream_llama_cpp_chat_message",
     "fetch_ollama_models_status",
     "fetch_ollama_residency_status",
     "ensure_ollama_model_resident",
