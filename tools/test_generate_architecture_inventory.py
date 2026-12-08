@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tools.generate_architecture_inventory import (
     LegacyAuthUse,
     TaskCall,
@@ -35,21 +37,15 @@ def _policy() -> dict[str, object]:
     return json.loads(POLICY_PATH.read_text(encoding="utf-8"))
 
 
-def test_repository_inventory_is_valid_deterministic_and_semantically_complete() -> None:
-    policy = _policy()
+@pytest.fixture(scope="module")
+def repository_inventory():
+    inventory, errors = build_inventory(ROOT, _policy())
+    assert errors == []
+    return inventory
 
-    first, first_errors = build_inventory(ROOT, policy)
-    second, second_errors = build_inventory(ROOT, policy)
 
-    assert first_errors == []
-    assert second_errors == []
-    assert first == second
-    assert first["source_size_policy"]["trend_window_packages"] == 3
-    assert first["source_size_policy"]["trend_growth_percent"] == 15
-    assert first["size_trend_evidence"]["status"] == "unknown"
-    assert render_json(first) == render_json(second)
-    assert render_json(first).count("\n") == 1
-    assert render_markdown(first) == render_markdown(second)
+def test_repository_inventory_routes_workers_and_schema(repository_inventory) -> None:
+    first = repository_inventory
     assert first["validation"] == {"status": "ok", "error_count": 0}
     assert first["routes"]["count"] >= 200
     assert first["routes"]["default_process_role"] == "all-dev-current-monolith"
@@ -79,6 +75,13 @@ def test_repository_inventory_is_valid_deterministic_and_semantically_complete()
     assert first["schema"]["foreign_key_declarations"][0]["source"] == (
         "backend/app/database/migrations.py"
     )
+
+
+def test_repository_inventory_runtime_and_release_contract(repository_inventory) -> None:
+    first = repository_inventory
+    assert first["source_size_policy"]["trend_window_packages"] == 3
+    assert first["source_size_policy"]["trend_growth_percent"] == 15
+    assert first["size_trend_evidence"]["status"] == "unknown"
     listener_ports = {item["id"]: item["port"] for item in first["listeners"]}
     assert listener_ports == {
         "frontend-edge": 5173,
@@ -97,6 +100,50 @@ def test_repository_inventory_is_valid_deterministic_and_semantically_complete()
         "config": "ops/caddy/Caddyfile",
     }
     assert all("value" not in item for item in first["environment"])
+
+
+def test_repository_inventory_in_process_output_matches_artifacts(repository_inventory) -> None:
+    generated = ROOT / "docs" / "generated"
+    json_output = render_json(repository_inventory)
+    assert json_output.count("\n") == 1
+    assert json_output == (generated / "architecture-inventory.json").read_text(encoding="utf-8")
+    assert render_markdown(repository_inventory) == (
+        generated / "architecture-inventory.md"
+    ).read_text(encoding="utf-8")
+
+
+def test_inventory_is_deterministic_with_reordered_sources(tmp_path: Path) -> None:
+    # Exercise the real collectors twice, but without rescanning the whole checkout.
+    files = [
+        ("backend/main.py", "import os\n@app.get('/api/z')\ndef z():\n    return os.getenv('Z_API_TOKEN')\n"),
+        ("backend/app/api/a.py", "@router.get('/api/a')\ndef a():\n    return {}\n"),
+        ("backend/app/database/migrations.py", 'SCHEMA = "CREATE TABLE IF NOT EXISTS sample (id INTEGER)"\n'),
+        ("frontend/src/api.ts", "fetch('/api/a')\n"),
+        (".python-version", "3.11.9\n"),
+        (".node-version", "24.14.1\n"),
+    ]
+    outputs = []
+    for label, sequence in (("ordered", files), ("reversed", reversed(files))):
+        root = tmp_path / label
+        for relative, content in sequence:
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        policy = _size_policy()
+        policy["file_limits"] = []
+        policy.update(
+            default_route_process_role="sample",
+            runtime_guards={"full_app_command_contains": ["sample"], "full_app_process_names": ["python"]},
+            release_contract={"python_version_file": ".python-version", "node_version_file": ".node-version"},
+        )
+        inventory, errors = build_inventory(root, policy)
+        assert not errors, errors
+        assert [route["path"] for route in inventory["routes"]["items"]] == ["/api/a", "/api/z"]
+        assert [item["name"] for item in inventory["schema"]["tables"]] == ["sample"]
+        assert inventory["environment"][0]["name"] == "Z_API_TOKEN"
+        assert inventory["frontend"]["api_literals"][0]["path"] == "/api/a"
+        outputs.append((render_json(inventory), render_markdown(inventory)))
+    assert outputs[0] == outputs[1]
 
 
 def test_generated_repository_artifacts_are_current() -> None:

@@ -1,0 +1,56 @@
+manifestVersion = 1
+id = "TEST-INVENTORY-FAST-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Split the long architecture inventory test and remove one redundant full repository scan."
+userOutcome = "Developers can run cheap deterministic inventory tests alone, keeping real inventory and artifact validation before integration."
+beforeScenario = "One test scanned the full repository twice for determinism and all semantic checks; a separate CLI test scanned it again for artifact drift."
+afterScenario = "Two independently selectable semantic tests share one real inventory per module. A small nonempty fixture exercises exact repeatability across directories and creation order. Real CLI artifact drift checking is unchanged."
+nonGoals = [
+  "Modify generator, architecture contract, product, existing CLI drift check, required CI, or deployment.",
+]
+declaredFiles = [
+  "tools/test_generate_architecture_inventory.py",
+  "tasks/TEST-INVENTORY-FAST-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "architecture/**",
+  ".github/**",
+  "docs/generated/**",
+  "tools/verify.ps1",
+  "tools/generate_architecture_inventory.py",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 170
+acceptance = [
+  "Real inventory retains all original semantic assertions and byte equality against checked-in JSON and Markdown.",
+  "Small independent repository builds have identical byte output, with nonempty scanned routes, schema, environment, and frontend input.",
+  "The existing full real-repository CLI drift test remains untouched, and the complete module passes.",
+  "Measure the same module before and after without changing mandatory CI.",
+]
+requiredEvidence = [
+  "Focus duration and module duration before/after, scope/hygiene, exact-head CI before integration.",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_generate_architecture_inventory.py::test_inventory_is_deterministic_with_reordered_sources",
+  "python -m pytest -q tools/test_generate_architecture_inventory.py",
+]
+fileGrowthExpectations = [
+  "The test file remains within its source and file hygiene limits.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "change-existing-ci",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert this test file and task contract only."
