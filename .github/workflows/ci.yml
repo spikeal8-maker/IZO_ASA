@@ -479,6 +479,7 @@ jobs:
         shell: powershell
         env:
           IZO_EXPECTED_HEAD_SHA: ${{ steps.supply_chain_range.outputs.exact_head }}
+          IZO_PYTEST_MODULE_TIMING: "1"
         run: |
           $env:APP_ENV = "test"
           $env:BOT_UPDATES_MODE = "disabled"
@@ -559,6 +560,7 @@ jobs:
           path: |
             ${{ runner.temp }}\test-health\pytest-raw.log
             ${{ runner.temp }}\test-health\pytest-telemetry.json
+            ${{ runner.temp }}\test-health\pytest-module-timing.json
             ${{ runner.temp }}\test-health\test-health-receipt.json
             ${{ runner.temp }}\test-health\metadata.json
           if-no-files-found: error

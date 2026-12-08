@@ -1,0 +1,58 @@
+manifestVersion = 1
+id = "CI-WINDOWS-MODULE-TIMING-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Measure Windows pytest runtime by module and create privacy-safe collection fingerprints for a parallel trial."
+userOutcome = "Use an already-needed Windows CI run to balance three independent jobs and prove they did not omit or duplicate tests."
+beforeScenario = "The exact Windows CI shows only the ten longest phases; there is no complete duration or collection evidence to balance a shard."
+afterScenario = "The same required tests emit optional per-module phase times, counts and digests next to existing exact-head metadata."
+nonGoals = [
+  "Do not change required CI, test selection, test-health evidence/policy, checkout, process-leak checks, checkout credentials, production, or launch multiple full runs.",
+]
+declaredFiles = [
+  ".github/workflows/ci.yml",
+  "tools/test_health_pytest_plugin.py",
+  "tools/pytest_module_timing.py",
+  "tools/test_pytest_module_timing.py",
+  "tasks/CI-WINDOWS-MODULE-TIMING-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  "tools/verify.ps1",
+  "tools/test_health_audit.py",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 300
+acceptance = [
+  "Opt-in optional timing report only; no test selections, health gate statuses or health telemetry bytes change.",
+  "Report includes durations for setup/call/teardown, selected and completed counts and a digest over complete collection IDs per module; no parameter values, absolute paths or exception text.",
+  "Missing/invalid optional report does not affect test outcome or existing evidence processing.",
+  "Same fixture run split by file produces identical per-module selected ids and counts to the serial run; same total with different selected identities must not pass parity.",
+]
+requiredEvidence = [
+  "Run real pytest with the existing health plugin; prove normal health bytes/exit status unchanged with timing enabled or output unavailable.",
+  "Scope, hygiene, workflow source diff and exact Windows artifact on next already-required run.",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_pytest_module_timing.py tools/test_test_health_audit.py",
+]
+fileGrowthExpectations = [
+  "No runtime source changes; new modules within ordinary limits.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "remove-required-check",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert optional timing step and two tooling modules only; mandatory CI stays identical."
