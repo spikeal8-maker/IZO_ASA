@@ -125,3 +125,37 @@ def test_balance_failure_does_not_relabel_valid_key():
     status = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(handle)))
     assert status["verified"] and status["balanceReason"] == "ACCESS_DENIED"
     assert "balanceRub" not in status and FAKE not in str(status)
+
+
+def test_required_relay_uses_fixed_socket_and_never_retries_direct(monkeypatch):
+    from backend.app.integrations import polza_balance
+
+    requests = []
+
+    def fail(request):
+        requests.append(str(request.url))
+        raise httpx.ConnectError("socket unavailable", request=request)
+
+    def transport(**options):
+        assert options == {"uds": "/run/izo-polza/polza.sock", "retries": 0, "trust_env": False}
+        return httpx.MockTransport(fail)
+
+    monkeypatch.setenv("IZO_POLZA_ADMIN_RELAY", "required")
+    monkeypatch.setattr(polza_balance.httpx, "AsyncHTTPTransport", transport)
+    assert asyncio.run(check_polza_key(FAKE)) == {"verified": False, "reason": "PROVIDER_UNAVAILABLE"}
+    assert requests == ["http://localhost/api/v1/key"]
+
+
+def test_required_relay_checks_key_and_balance_at_fixed_paths(monkeypatch):
+    requests = []
+
+    def record(request):
+        requests.append(str(request.url))
+        assert request.headers["authorization"] == "Bearer " + FAKE
+        return httpx.Response(200, json=KEY_RESPONSE if request.url.path.endswith("/key")
+                              else {"amount": "5", "available": "3"})
+
+    monkeypatch.setenv("IZO_POLZA_ADMIN_RELAY", "required")
+    result = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(record)))
+    assert result["verified"] and result["balanceRub"]["available"] == "3"
+    assert requests == ["http://localhost/api/v1/key", "http://localhost/api/v2/balance"]

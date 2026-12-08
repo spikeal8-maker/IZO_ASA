@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from decimal import Decimal
 from typing import Any
@@ -11,6 +12,8 @@ import httpx
 
 KEY_URL = "https://polza.ai/api/v1/key"
 BALANCE_URL = "https://polza.ai/api/v2/balance"
+RELAY_SOCKET = "/run/izo-polza/polza.sock"
+RELAY_ORIGIN = "http://localhost"
 MAX_RESPONSE_BYTES = 16_384
 RUB_STRING = re.compile(r"-?(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?")
 
@@ -55,15 +58,25 @@ def _key_stats(value: dict) -> dict[str, str | None] | None:
 async def check_polza_key(
     key: str, *, transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
+    profile = os.environ.get("IZO_POLZA_ADMIN_RELAY", "")
+    if profile not in ("", "required"):
+        return {"verified": False, "reason": "PROVIDER_UNAVAILABLE"}
+    key_url, balance_url = KEY_URL, BALANCE_URL
+    if profile == "required":
+        transport = transport if transport is not None else httpx.AsyncHTTPTransport(
+            uds=RELAY_SOCKET, retries=0, trust_env=False,
+        )
+        key_url = RELAY_ORIGIN + "/api/v1/key"
+        balance_url = RELAY_ORIGIN + "/api/v2/balance"
     async with httpx.AsyncClient(
         timeout=8, follow_redirects=False, trust_env=False, transport=transport,
     ) as client:
-        value, reason = await _read(client, KEY_URL, key)
+        value, reason = await _read(client, key_url, key)
         stats = _key_stats(value)
         if stats is None:
             return {"verified": False, "reason": reason or "INVALID_RESPONSE"}
         verified: dict[str, Any] = {"verified": True, "keyUsageRub": stats}
-        value, reason = await _read(client, BALANCE_URL, key)
+        value, reason = await _read(client, balance_url, key)
         balance = {
             name: number for name in ("amount", "available", "reservedAmount", "spentAmount")
             if isinstance(number := value.get(name), str) and RUB_STRING.fullmatch(number)
