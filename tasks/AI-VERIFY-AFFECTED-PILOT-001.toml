@@ -1,0 +1,58 @@
+manifestVersion = 1
+id = "AI-VERIFY-AFFECTED-PILOT-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Give agents deterministic fast local checks for a small allowlist of test tooling changes."
+userOutcome = "A single agent.ps1 command shows and runs focused checks without sending every edit through the full Windows suite."
+beforeScenario = "agent verify only enforces scope; the default verifier is Full, and Quick is not an affected tests check."
+afterScenario = "agent affected plans local tests from enforced changes; -RunAffected runs only them and never replaces full CI."
+nonGoals = [
+  "No changes to CI, approval, release, npm policy or pytest settings",
+  "No changes to user-facing product or production",
+  "No all-suite speed claim",
+]
+declaredFiles = [
+  "tools/agent.ps1",
+  "tools/agent_system/affected.py",
+  "tools/test_agent_affected.py",
+  "tasks/AI-VERIFY-AFFECTED-PILOT-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "architecture/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "docs/**",
+  "pytest.ini",
+  "tools/verify.ps1",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "architecture"
+maxProductionFiles = 0
+maxChangedLines = 390
+acceptance = [
+  "Use successful existing agent scope receipt; no commands are read from task manifests",
+  "Only exact reviewed tool paths select reviewed test files; unknown changes fail closed",
+  "Plans never run tests; failures or missing test files never return TARGETED_PASS",
+  "No always skip, no CI gate change, no production or external network",
+]
+requiredEvidence = [
+  "Tests for routed and blocked cases",
+  "Run real wrapper plan and focused mode in owned test worktree",
+  "Scope and file hygiene",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_agent_affected.py",
+]
+fileGrowthExpectations = [
+  "One thin wrapper branch and small deterministic Python router",
+]
+forbiddenOperations = [
+  "Deploy, merge, edit workflow or global verification behavior.",
+]
+rollbackBoundary = "Revert the router package; existing agent verify and CI remain unchanged."

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0, Mandatory = $true)]
-    [ValidateSet("doctor", "start", "status", "scope-add", "finish", "main-guard", "context", "sandbox", "symbol", "env-up", "env-status", "env-down", "docker-dev-up", "docker-dev-down", "verify", "audit", "eval")]
+    [ValidateSet("doctor", "start", "status", "scope-add", "finish", "main-guard", "context", "sandbox", "symbol", "env-up", "env-status", "env-down", "docker-dev-up", "docker-dev-down", "verify", "affected", "audit", "eval")]
     [string]$Command,
     [string]$Manifest = "",
     [string]$Path = "",
@@ -13,6 +13,7 @@ param(
     [string]$SandboxAction = "",
     [string]$SandboxCommand = "",
     [switch]$SandboxInteractive,
+    [switch]$RunAffected,
     [switch]$RecoverStale,
     [string]$WorktreePath = "",
     [string]$RepoRoot = "",
@@ -189,6 +190,18 @@ if ($Command -eq "verify") {
     Push-Location -LiteralPath $RepoRoot
     try {
         & $python -m tools.agent_system.enforce --repo-root $RepoRoot local
+        exit $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+}
+
+if ($Command -eq "affected") {
+    $affectedArguments = @("-m", "tools.agent_system.affected", "--repo-root", $RepoRoot)
+    if ($RunAffected) { $affectedArguments += "--run" }
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        & $python @affectedArguments
         exit $LASTEXITCODE
     } finally {
         Pop-Location
