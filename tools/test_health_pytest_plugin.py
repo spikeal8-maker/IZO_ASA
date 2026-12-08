@@ -207,6 +207,13 @@ def pytest_configure(config: pytest.Config) -> None:
     _GUARD = NetworkGuard(_STATE)
     _GUARD.install()
     _write()
+    if os.environ.get("IZO_PYTEST_MODULE_TIMING") == "1":
+        from tools.pytest_module_timing import ModuleTiming
+
+        config.pluginmanager.register(
+            ModuleTiming(_OUTPUT.with_name("pytest-module-timing.json"), config.rootpath),
+            "izo-module-timing",
+        )
 
 
 @pytest.hookimpl(hookwrapper=True)

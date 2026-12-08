@@ -1,0 +1,63 @@
+manifestVersion = 1
+id = "CI-WINDOWS-TIMING-TRIAL-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Run one real hosted Windows serial timing trial and generate the three-group plan for a shadow run."
+userOutcome = "Get concrete Windows timings and a complete balanced plan without changing the existing main checks."
+beforeScenario = "Windows timing and planning only existed as separate verified candidate tools."
+afterScenario = "One isolated push-only test branch runs equivalent CI with extra timing and exports the resulting plan on successful exact-head verification."
+nonGoals = [
+  "Do not merge the trial workflow, modify canonical workflow, start production, run paid or self-hosted runners, or deploy.",
+]
+declaredFiles = [
+  "frontend/package-lock.json",
+  "tools/agent_system/env_lifecycle.py",
+  "tools/test_agent_env_ready_handoff.py",
+  ".github/workflows/izo-windows-timing-trial.yml",
+  "tools/test_health_pytest_plugin.py",
+  "tools/pytest_module_timing.py",
+  "tools/test_pytest_module_timing.py",
+  "tools/plan_pytest_shards.py",
+  "tools/test_plan_pytest_shards.py",
+  "tasks/CI-WINDOWS-TIMING-TRIAL-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/workflows/ci.yml",
+  "backend/**",
+  "frontend/src/**",
+  "frontend/package.json",
+  "ops/**",
+  "architecture/**",
+  "tools/verify.ps1",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 1080
+acceptance = [
+  "Canonical CI workflow is byte-identical to the green parent.",
+  "Isolated workflow restricted to one exact trial branch, standard hosted Windows, read-only permissions, no secrets.",
+  "Existing scope validation, supply-chain checks, required verifier and test-health checks are retained; only optional timings and read-only plan are added.",
+  "The trial is not a production or main gate; a later shadow run still has to verify parity and actual elapsed time.",
+]
+requiredEvidence = [
+  "Exact green parent, exact trial run link, workflow structural proof, package scope and local focused tests.",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_plan_pytest_shards.py tools/test_pytest_module_timing.py tools/test_test_health_audit.py tools/test_ci_workflow.py",
+]
+fileGrowthExpectations = [
+  "One temporary branch-only workflow plus existing scoped test tools.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "remove-required-check",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Stop the branch-only trial; do not merge temporary orchestration; canonical CI unchanged."
