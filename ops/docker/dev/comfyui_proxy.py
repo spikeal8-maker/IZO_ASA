@@ -47,6 +47,12 @@ GRAPH = {
 # Native class types the approved T2I topology depends on. The fallback catalog
 # is published only when upstream object_info confirms every one of them.
 NATIVE_REQUIRED_NODES = frozenset(kind for kind, _ in GRAPH.values())
+# The approved asset file must also appear, exactly, in the native object_info
+# input enum of its loader (asset-aware staging runtime parity). A missing or
+# invalid enum is treated the same as a missing asset: unsupported.
+NATIVE_ASSET_CHECKS = (("UNETLoader", "unet_name", MODEL),
+                       ("CLIPLoader", "clip_name", ENCODER),
+                       ("VAELoader", "vae_name", VAE))
 NATIVE_TEMPLATE_VALUES = {"@text": "", "@size": 1024, "@seed": 0, "@shift": 3,
                           "@one": 1, "@prefix": "one-node-flux-2-klein/FK"}
 
@@ -78,8 +84,26 @@ class Denied(Exception):
         self.code, self.status = code, status
 
 
-def native_confirmed_nodes(config, deadline):
-    """Confirm registered node names on the pinned upstream (bounded, no redirect)."""
+def native_asset_confirmed(payload, kind, field, approved):
+    """Exact approved-asset check inside one loader's object_info input enum.
+
+    ComfyUI reports a folder enum as ``[choices, properties]``; anything else
+    (missing schema/field, non-list enum) is not confirmed."""
+    node = payload.get(kind)
+    inputs = node.get("input") if isinstance(node, dict) else None
+    if not isinstance(inputs, dict):
+        return False
+    for group in ("required", "optional"):
+        spec = inputs.get(group)
+        if isinstance(spec, dict) and field in spec:
+            entry = spec[field]
+            return (isinstance(entry, list) and len(entry) == 2
+                    and isinstance(entry[0], list) and approved in entry[0])
+    return False
+
+
+def native_object_info(config, deadline):
+    """Fetch the pinned upstream object_info (bounded, no redirect)."""
     remaining = deadline - time.monotonic()
     require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
     connection = http.client.HTTPConnection(config["host"], config["port"],
@@ -96,7 +120,7 @@ def native_confirmed_nodes(config, deadline):
         require(len(raw) <= JSON_LIMIT, "COMFY_RESPONSE_TOO_LARGE", 502)
         payload = strict_json(raw)
         require(isinstance(payload, dict), "COMFY_RESPONSE_INVALID", 502)
-        return set(payload)
+        return payload
     finally:
         connection.close()
 
@@ -276,8 +300,12 @@ class Policy:
         """Source-owned approved responses for a native ComfyUI 404.
 
         Published only after upstream object_info confirms every required
-        native T2I node; anything else stays denied (default deny)."""
-        require(NATIVE_REQUIRED_NODES <= native_confirmed_nodes(self.config, deadline),
+        native T2I node and every approved asset file inside its loader's
+        input enum; anything else stays denied (default deny)."""
+        payload = native_object_info(self.config, deadline)
+        require(NATIVE_REQUIRED_NODES <= set(payload), "COMFY_NATIVE_UNSUPPORTED", 502)
+        require(all(native_asset_confirmed(payload, kind, field, approved)
+                    for kind, field, approved in NATIVE_ASSET_CHECKS),
                 "COMFY_NATIVE_UNSUPPORTED", 502)
         if path == "/flux_klein/models":
             return {"diffusion_models": [MODEL], "text_encoders": [ENCODER], "vaes": [VAE], "loras": []}

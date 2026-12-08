@@ -21,8 +21,14 @@ Task Contract: [`tasks/COMFY-NATIVE-COMPAT-001.toml`](../../tasks/COMFY-NATIVE-C
      (`flux-2-klein-4b-fp8` / `qwen_3_4b` / `flux2-vae`, `loras: []`),
      пустой config и фиксированный T2I-шаблон из одобренного GRAPH.
    - Fallback публикуется только после подтверждения через
-     `/object_info` upstream всех обязательных native-узлов T2I-топологии;
-     иначе `502 COMFY_NATIVE_UNSUPPORTED` (default deny сохраняется).
+     `/object_info` upstream всех обязательных native-узлов T2I-топологии
+     **и точного наличия каждого одобренного файла модели/энкодера/VAE в
+     input-enum своего loader'а** (`unet_name`/`clip_name`/`vae_name`, форма
+     `[choices, properties]`); отсутствие узла, отсутствие/некорректность
+     enum или отсутствие одобренного файла — `502
+     COMFY_NATIVE_UNSUPPORTED` (default deny сохраняется). Это parity с
+     asset-aware staging runtime: каталог не рекламирует файл, которого
+     upstream не имеет.
    - Любой не-404 ответ upstream на legacy-маршрутах оставляет прежнее
      поведение `502 COMFY_UPSTREAM_STATUS`; новые маршруты не добавлены.
    - Запись изображения в `/history/{id}` допускает дополнительные metadata-
@@ -38,7 +44,8 @@ Task Contract: [`tasks/COMFY-NATIVE-COMPAT-001.toml`](../../tasks/COMFY-NATIVE-C
 
 ## Проверки (локальные, без GPU/провайдеров/секретов)
 
-- `python -m pytest tools/test_comfyui_native_compat.py tools/test_comfyui_proxy_policy.py -q` — PASS.
+- `python -m pytest tools/test_comfyui_native_compat.py tools/test_comfyui_proxy_policy.py -q` — PASS
+  (107 кейсов, включая asset-контракт: red-before/green-after на 777d278).
 - `python -m pytest backend/test_integrations_comfyui_client.py -q` — PASS.
 - `tools/agent.ps1 verify` (scope enforce) — см. отчёт пакета.
 

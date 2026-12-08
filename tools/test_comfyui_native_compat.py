@@ -31,6 +31,20 @@ NATIVE_NODES = ("CLIPLoader", "VAELoader", "UNETLoader", "CLIPTextEncode",
 METADATA_KEYS = ("extra", "count")
 APPROVED_CATALOG = {"diffusion_models": [proxy.MODEL], "text_encoders": [proxy.ENCODER],
                     "vaes": [proxy.VAE], "loras": []}
+# Which native object_info input field carries each approved asset file.
+ASSET_FIELDS = {"UNETLoader": "unet_name", "CLIPLoader": "clip_name", "VAELoader": "vae_name"}
+APPROVED_FILES = {"UNETLoader": proxy.MODEL, "CLIPLoader": proxy.ENCODER, "VAELoader": proxy.VAE}
+
+
+def approved_schemas():
+    """Realistic native object_info: loaders expose the approved asset enums.
+
+    ComfyUI reports folder enums as ``input.required.<field>: [[choices], props]``;
+    nodes without an asset enum use an empty schema here."""
+    schemas = {name: {} for name in NATIVE_NODES}
+    for kind, field in ASSET_FIELDS.items():
+        schemas[kind] = {"input": {"required": {field: [[APPROVED_FILES[kind]], {}]}}}
+    return schemas
 
 
 @contextlib.contextmanager
@@ -61,7 +75,8 @@ class NativeUpstream(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         self.server.calls.append((self.command, self.path, raw))
         if self.path == "/object_info":
-            nodes = {name: {} for name in NATIVE_NODES if name != self.server.missing_node}
+            nodes = {name: schema for name, schema in self.server.object_info.items()
+                     if name != self.server.missing_node}
             self.send_json(200, nodes)
         elif self.path == "/prompt":
             value = json.loads(raw)
@@ -102,6 +117,7 @@ def upstream():
     server.calls, server.history = [], {}
     server.missing_node, server.mutate_history = "", None
     server.legacy_status, server.legacy_data = 404, None
+    server.object_info = approved_schemas()
     with serving(server):
         yield server
 
@@ -175,6 +191,59 @@ def test_native_fallback_denied_when_any_required_node_missing(upstream, missing
             status, body = request(server, "GET", path)
             assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
             assert proxy.MODEL.encode() not in body and b"safetensors" not in body
+
+
+@pytest.mark.parametrize("kind", sorted(ASSET_FIELDS))
+def test_native_fallback_denied_when_approved_asset_missing_from_enum(upstream, kind):
+    """Contract: node names alone are not enough — the exact approved asset
+    file must appear in the native object_info input enum (asset-aware
+    staging runtime parity). Otherwise the fixed catalog would advertise a
+    file the server does not have."""
+    field = ASSET_FIELDS[kind]
+    upstream.object_info[kind] = {"input": {"required": {field: [["other-model.safetensors"], {}]}}}
+    with serving(bridge(upstream)) as server:
+        for path in ("/flux_klein/models", "/flux_klein/config", "/flux_klein/workflow_t2i"):
+            status, body = request(server, "GET", path)
+            assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
+            assert b"safetensors" not in body and b'"loras"' not in body
+
+
+@pytest.mark.parametrize("kind", sorted(ASSET_FIELDS))
+@pytest.mark.parametrize("variant", ["no-input", "enum-not-a-list", "field-absent"])
+def test_native_fallback_denied_when_asset_enum_missing_or_invalid(upstream, kind, variant):
+    field = ASSET_FIELDS[kind]
+    if variant == "no-input":
+        schema = {}  # No input schema at all.
+    elif variant == "enum-not-a-list":
+        schema = {"input": {"required": {field: "not-a-list"}}}  # Not a [choices, props] pair.
+    else:
+        schema = {"input": {"required": {"some_other_field": [[], {}]}}}  # Approved field absent.
+    upstream.object_info[kind] = schema
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
+        assert b"safetensors" not in body
+
+
+@pytest.mark.parametrize("kind", sorted(ASSET_FIELDS))
+def test_native_fallback_denied_when_asset_enum_is_empty(upstream, kind):
+    """An empty folder enum means the approved file is absent, not unknown."""
+    field = ASSET_FIELDS[kind]
+    upstream.object_info[kind] = {"input": {"required": {field: [[], {}]}}}
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
+
+
+def test_native_fallback_accepts_asset_beyond_approved_in_larger_enum(upstream):
+    """Extra sibling files in the enum are tolerated; the approved name is
+    matched exactly, not by prefix or alias."""
+    for kind, field in ASSET_FIELDS.items():
+        upstream.object_info[kind] = {"input": {"required": {
+            field: [[APPROVED_FILES[kind], "unrelated-other.safetensors"], {}]}}}
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 200 and json.loads(body) == APPROVED_CATALOG
 
 
 def test_native_fallback_only_triggers_on_upstream_404(upstream):
