@@ -16,6 +16,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ...config import load_provider_endpoint_policy
@@ -148,6 +149,25 @@ LLAMA_CHAT_PROVIDER = "llama-cpp"
 
 def _llama_cpp_chat_enabled() -> bool:
     return os.getenv("LLAMA_CPP_CHAT_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _sse_frame(event: str, data: Any) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _single_event(frame: str):
+    async def generate():
+        yield frame
+
+    return generate()
+
+
+def _stream_response(body: Any) -> StreamingResponse:
+    return StreamingResponse(
+        body,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 def _resolve_phone_chat_model(req: PhoneChatRequest, config: dict[str, Any], plan: str | None = None) -> tuple[str, str, str, float, str]:
@@ -1141,5 +1161,183 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         except Exception:
             pass
         return response
+
+    @router.post("/api/phone/chat/stream")
+    async def phone_chat_stream(req: PhoneChatRequest, request: Request):
+        """Incremental chat for the opt-in local llama.cpp model only.
+
+        This is not a generic proxy: the response carries our own SSE events
+        (delta/done/error), the destination stays env-fixed and the terminal
+        ``done`` event is emitted only after the completed answer and its
+        replay result are durably saved by the shared request lifecycle.
+        """
+
+        _trusted, user_id = trusted_user_id(request)
+        if req.messages[-1].role != "user":
+            raise HTTPException(400, "Последним в чате должно быть сообщение пользователя.")
+        try:
+            _phone_chat_image_payloads(req.images)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if req.toolChoice != "auto":
+            raise HTTPException(400, "Локальный маршрут llama.cpp не поддерживает принудительный инструмент.")
+        lifecycle = deps.request_lifecycle
+        if lifecycle is None:
+            raise HTTPException(503, "Защита повторных запросов чата не настроена.")
+        fingerprint = chat_request_lifecycle.phone_chat_request_fingerprint(
+            messages=req.messages,
+            route=req.route,
+            tool_choice=req.toolChoice,
+            model_id=req.modelId,
+            images=req.images,
+            thread_id=req.threadId,
+        )
+        saved = replay_or_raise(lifecycle.inspect(
+            user_id=user_id,
+            request_id=req.requestId,
+            fingerprint=fingerprint,
+        ))
+        if saved is not None:
+            # Repeated requestId: replay the saved result, never re-run inference.
+            return _stream_response(_single_event(_sse_frame("done", saved)))
+        routed_req = req
+        if req.threadId and deps.connect_db is not None:
+            with deps.connect_db() as conn:
+                thread = phone_chat_history.get_thread(conn, user_id, req.threadId)
+                if thread is None:
+                    raise HTTPException(404, "Чат не найден.")
+                history = phone_chat_history.bounded_history(conn, user_id, req.threadId, int(thread["contextChars"]))
+            messages = [PhoneChatTurn(**item) for item in [*history, req.messages[-1].model_dump()]][-100:]
+            routed_req = req.model_copy(update={"messages": messages, "modelId": req.modelId or thread["chatModelId"]})
+        config = _chat_config(deps)
+        plan = trusted_user_plan(user_id)
+        try:
+            public_model_id, provider, selected_model, _selected_cost, _selected_kind = _resolve_phone_chat_model(routed_req, config, plan)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if provider != LLAMA_CHAT_PROVIDER:
+            raise HTTPException(400, "Потоковый чат доступен только для локальной модели llama.cpp.")
+        llama_status = await fetch_llama_cpp_models_status()
+        listed = {
+            str(row.get("id") or "").strip()
+            for row in llama_status.get("models", [])
+            if isinstance(row, dict)
+        }
+        if not llama_status.get("ok") or selected_model not in listed:
+            raise HTTPException(400, "Эта локальная модель сейчас недоступна.")
+        claim = lifecycle.begin(
+            user_id=user_id,
+            token_cost=0.0,
+            request_id=req.requestId,
+            fingerprint=fingerprint,
+            provider=LLAMA_CHAT_PROVIDER,
+            model=selected_model,
+        )
+        saved = replay_or_raise(claim)
+        if saved is not None:
+            return _stream_response(_single_event(_sse_frame("done", saved)))
+        if str(claim.get("state") or "") != "started" or not isinstance(claim.get("charge"), dict):
+            raise HTTPException(503, "Не удалось безопасно начать запрос чата.")
+        images = _phone_chat_image_payloads(routed_req.images)
+        messages_payload: list[dict[str, Any]] = [
+            {"role": "system", "content": _system_prompt()},
+            *_phone_chat_history(routed_req),
+        ]
+        if images:
+            messages_payload[-1] = {
+                "role": messages_payload[-1]["role"],
+                "content": [
+                    {"type": "text", "text": messages_payload[-1]["content"]},
+                    *[
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:image/{kind};base64,{encoded}"},
+                        }
+                        for kind, encoded in images
+                    ],
+                ],
+            }
+        timeout = max(10, min(180, int(config.get("localTimeoutSeconds") or 45)))
+        provider_body = {"model": selected_model, "messages": messages_payload, "temperature": 0.35, "max_tokens": 1000}
+
+        async def events():
+            saved_reply = False
+            try:
+                async with _phone_chat_semaphore:
+                    pieces: list[str] = []
+                    async for piece in stream_llama_cpp_chat_message(body=provider_body, timeout_seconds=timeout):
+                        pieces.append(piece)
+                        yield _sse_frame("delta", {"text": piece})
+                    reply = "".join(pieces).strip()
+                    if not reply:
+                        raise RuntimeError("Локальный чат не вернул ответ.")
+                    completion = lifecycle.complete(
+                        user_id=user_id,
+                        request_id=req.requestId,
+                        fingerprint=fingerprint,
+                        reply=reply,
+                        provider=LLAMA_CHAT_PROVIDER,
+                        public_model_id=public_model_id,
+                        usage={},
+                        cost_usd=0.0,
+                        token_cost=0.0,
+                        token_kind="free",
+                        reservation_quote=None,
+                        tool_runs=[],
+                        thread_id=req.threadId,
+                        user_content=req.messages[-1].content,
+                    )
+                    if str(completion.get("state") or "") != "succeeded" or not isinstance(completion.get("response"), dict):
+                        raise RuntimeError("PHONE_CHAT_COMPLETION_OUTCOME_INVALID")
+                    saved_reply = True
+                    yield _sse_frame("done", completion["response"])
+            except (asyncio.CancelledError, GeneratorExit):
+                # Client abort: the answer was not fully delivered, so it must
+                # never become a completed record.
+                if not saved_reply:
+                    try:
+                        lifecycle.fail(
+                            user_id=user_id,
+                            request_id=req.requestId,
+                            fingerprint=fingerprint,
+                            status=499,
+                            detail="Запрос чата был прерван.",
+                            error_code="client_abort",
+                        )
+                    except Exception:
+                        pass
+                raise
+            except Exception as exc:
+                if isinstance(exc, ValueError):
+                    status, detail, error_code = 400, str(exc), "invalid_provider_result"
+                elif isinstance(exc, asyncio.TimeoutError):
+                    status, detail, error_code = 504, "Чат отвечает слишком долго. Повторите запрос.", "timeout"
+                elif isinstance(exc, (httpx.HTTPError, RuntimeError)):
+                    status, detail, error_code = (
+                        502,
+                        "Чат временно недоступен. Повторите позже или обратитесь в поддержку.",
+                        "provider_or_completion_error",
+                    )
+                else:
+                    status, detail, error_code = (
+                        502,
+                        "Чат временно недоступен. Повторите позже или обратитесь в поддержку.",
+                        "unexpected_chat_error",
+                    )
+                if not saved_reply:
+                    try:
+                        lifecycle.fail(
+                            user_id=user_id,
+                            request_id=req.requestId,
+                            fingerprint=fingerprint,
+                            status=status,
+                            detail=detail,
+                            error_code=error_code,
+                        )
+                    except Exception:
+                        pass
+                yield _sse_frame("error", {"status": status, "detail": detail})
+
+        return _stream_response(events())
 
     return router

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCircle, Mic, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Send, Share2, Sparkles, Sun, Trash2, Video, Volume2, X } from 'lucide-react'
 
-import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, runChatImageTool, saveChatTools, sendChatMessage, transcribePhoneVoice, updateChatThread, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
+import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
 import { loadImageModels, type PhoneImageModel } from '../phone/features/image/api.ts'
 import { loadPhoneVideoConfig, type PhoneVideoModel } from '../phone/features/video/api.ts'
@@ -487,14 +487,27 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       setImages([])
       setBusy(true)
       setError('')
-      const answer = await sendChatMessage({
-        threadId: thread.id,
-        content: rawContent,
-        modelId,
-        images: attached,
-        requestId: makeId(),
-        toolChoice,
-      })
+      const answer: ChatAnswer = modelId.startsWith('llama:')
+        ? await streamChatMessage({
+            threadId: thread.id,
+            content: rawContent,
+            modelId,
+            images: attached,
+            requestId: makeId(),
+            toolChoice,
+            onDelta: (piece) =>
+              setMessages((items) =>
+                items.map((item) => (item.id === pendingId ? { ...item, content: item.content + piece } : item)),
+              ),
+          })
+        : await sendChatMessage({
+            threadId: thread.id,
+            content: rawContent,
+            modelId,
+            images: attached,
+            requestId: makeId(),
+            toolChoice,
+          })
       const assistantId = answer.messageId || pendingId
       let tools = answer.tools || []
       setMessages((items) =>
@@ -804,7 +817,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                         <Copy />
                       </button>
                     </div>
-                    {message.status === 'pending' ? (
+                    {message.status === 'pending' && !message.content ? (
                       <span className="dc-thinking status-block">
                         <i />
                         <i />
