@@ -508,33 +508,6 @@ def test_translate_presets_webhooks_and_admin(monkeypatch) -> None:
     assert "local_flux_klein" in summary["availableModels"]
 
 
-def test_stage1_bootstrap_platforms_and_database_are_ready() -> None:
-    with TestClient(main.app) as client:
-        web = client.post("/api/app/bootstrap", json={"platform": "web", "language": "ru"}).json()
-        telegram = client.post(
-            "/api/app/bootstrap",
-            json={"platform": "telegram", "userId": "42", "username": "tg_user", "firstName": "Tg", "language": "ru"},
-        ).json()
-        max_app = client.post(
-            "/api/app/bootstrap",
-            json={"platform": "max", "userId": "99", "username": "max_user", "firstName": "Max", "language": "ru"},
-        ).json()
-        platforms = client.get("/api/platforms").json()
-
-    assert web["ok"] is True
-    assert web["features"]["database"] is True
-    # Telegram bootstrap without server-validated initData now degrades to a web
-    # identity (real Telegram identity is covered by test_auth_telegram_v2.py).
-    assert telegram["user"]["id"] == "web_42"
-    assert max_app["user"]["id"] == "max_99"
-    assert platforms["web"]["ready"] is True
-    assert platforms["telegram"]["ready"] is True
-    assert platforms["max"]["ready"] is True
-    # SEC-DIAG-001: database location/existence is operator data and must not
-    # appear on the anonymous platforms payload.
-    assert "database" not in platforms
-
-
 def test_bootstrap_includes_flux_klein_runtime_data(monkeypatch) -> None:
     async def fake_config() -> dict:
         return {

@@ -1,0 +1,59 @@
+manifestVersion = 1
+id = "TEST-BOOTSTRAP-FAST-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Split the slowest observed Windows test by behavior and remove real catalog network attempts from bootstrap checks."
+userOutcome = "Developers can run only the database-startup or affected identity scenario without waiting for unused ComfyUI."
+beforeScenario = "One test mixed app lifespan, three bootstrap requests and the platforms payload; the bootstrap requests made nine real loopback socket attempts."
+afterScenario = "A database startup smoke retains the real app lifespan; two selectable identity cases use real HTTP routes/SQLite but skip unrelated lifespan work; the existing dedicated platforms test retains public readiness/redaction. Provider failures are injected through HTTP transport only."
+nonGoals = [
+  "Change app behavior or network policy, move any required test outside full CI, change global test selection or deploy.",
+]
+declaredFiles = [
+  "backend/test_api.py",
+  "backend/test_api_bootstrap_profile.py",
+  "tasks/TEST-BOOTSTRAP-FAST-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "backend/app/**",
+  "backend/conftest.py",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  ".github/**",
+  "tools/verify.ps1",
+]
+protectedFilesTouched = [
+]
+domain = "backend-auth-bots"
+riskClass = "high-assurance"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 170
+acceptance = [
+  "Web bootstrap succeeds with a real migrated temporary SQLite database and no real ComfyUI connection.",
+  "Unverified Telegram keeps the web identity fallback, MAX keeps the previous legacy identity result; each can run separately.",
+  "Existing platforms readiness/redaction and detailed provider tests still pass. Mocked ComfyUI failure has no real-network attempt.",
+  "Required CI is unchanged and automatically collects the three replacement cases.",
+]
+requiredEvidence = [
+  "Exact green #290 slowest duration, isolated baseline and replacement timings plus socket telemetry and regression tests; Windows verification and formal review remain required.",
+]
+targetedTests = [
+  "python -m pytest -q backend/test_api_bootstrap_profile.py",
+  "python -m pytest -q backend/test_public_status_redaction.py::test_platforms_payload_is_product_safe",
+  "python -m pytest -q backend/test_api.py::test_bootstrap_includes_flux_klein_runtime_data",
+]
+fileGrowthExpectations = [
+  "Existing API test file shrinks; scoped replacement below file-hygiene limits.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "change-existing-ci",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert the two test-file edits and task contract; runtime state and production are unchanged."
