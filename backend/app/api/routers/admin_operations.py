@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from ...services.admin_notifications import list_notifications, mark_notifications_read
 from ...integrations.social_providers import SocialProviderError
+from .polza_admin import create_polza_admin_router
 
 
 class NotificationsReadRequest(BaseModel):
@@ -95,6 +96,7 @@ class AdminOperationsDependencies:
 
 def create_admin_operations_router(deps: AdminOperationsDependencies) -> APIRouter:
     router = APIRouter(prefix="/api/admin")
+    router.include_router(create_polza_admin_router(deps))
 
     @router.get("/openrouter/status")
     async def openrouter_status(request: Request) -> dict[str, Any]:

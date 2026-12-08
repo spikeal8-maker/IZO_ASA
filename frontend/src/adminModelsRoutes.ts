@@ -1,4 +1,4 @@
-export type AdminModelsPage = 'api' | 'config' | 'energy' | 'voice' | 'improve'
+export type AdminModelsPage = 'api' | 'polza' | 'config' | 'energy' | 'voice' | 'improve'
 export type AdminOpenRouterPage = 'text' | 'images' | 'video' | 'audio' | '3d' | 'settings'
 
 export const ADMIN_OPENROUTER_PAGES: Array<{
@@ -30,6 +30,7 @@ export const ADMIN_MODELS_PAGES: Array<{
     title: 'Модели OpenRouter',
     description: 'Каталог облачных моделей, доступность по тарифам, цены и проверка API.',
   },
+  { id: 'polza', label: 'Polza AI', path: '/admin/models/polza', title: 'Polza AI', description: 'Отдельный API-ключ, баланс и проекты цен в рублях.' },
   {
     id: 'config',
     label: 'Config UI',
