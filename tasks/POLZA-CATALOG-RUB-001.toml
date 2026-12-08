@@ -1,0 +1,72 @@
+manifestVersion = 1
+id = "POLZA-CATALOG-RUB-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Deliver the missing RUB catalog normalization on top of the existing POLZA-TRANSPORT-001 adapter (#284, exact head 8bae5666e03f521f4af9a36865ee15e242cb55b7, cherry-picked as a dependent carry): parse the documented top_provider.pricing location with per-million RUB text prices, keep the existing top-level pricing fixture shape as an explicit fallback with a documented precedence rule, add documented input cache read/write separation, and keep the strict RUB display contract (unknown never becomes zero, explicit zero survives, negative/non-finite/wrong-type/USD values are rejected, USD fields are never renamed to RUB)."
+userOutcome = "A future Polza model picker can display trustworthy RUB per-million prices from the real documented /v1/models shape, and never displays an unverified price as zero or as a renamed USD value."
+beforeScenario = "The #284 adapter only reads top-level pricing.prompt_per_million/completion_per_million, so with the actually documented top_provider.pricing response shape no catalog row is ever marked priced, and documented input cache read/write prices are dropped."
+afterScenario = "parse_polza_models marks rows priced from the documented top_provider.pricing (RUB per million tokens, string or numeric, currency-checked), falls back to the legacy top-level pricing only when top_provider has no pricing, fails closed on conflicting prices, exposes inputCacheRead/WritePerMillionRub separately as optional values, and keeps every existing #284 contract byte-compatible."
+nonGoals = [
+  "No admin UI, routes, tables or forms (#286 lane)",
+  "No egress channel or relay changes (#288 lane)",
+  "No billing, tariffs, ledger or OpenRouter behavior changes",
+  "No live Polza requests, keys, POST egress or production changes",
+  "No second Polza client or duplicate transport",
+  "No npm audit rerun (#290 lane) and no changes to #290/#292/#293/#294 branches",
+]
+declaredFiles = [
+  "backend/app/integrations/polza.py",
+  "backend/test_integrations_polza_module.py",
+  "backend/test_polza_catalog_rub.py",
+  "tasks/POLZA-TRANSPORT-001.toml",
+  "tasks/POLZA-CATALOG-RUB-001.toml",
+  "docs/agent-tasks/POLZA-CATALOG-RUB-001.md",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "frontend/**",
+  "backend/app/api/**",
+  "backend/app/services/**",
+  "backend/app/database/**",
+  "backend/app/billing/**",
+  "ops/**",
+  "tools/**",
+  "docs/NOW.md",
+  "docs/generated/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 1
+maxChangedLines = 1200
+acceptance = [
+  "The documented top_provider.pricing shape (gaidy/models.mdx and api-reference/models/catalog.mdx examples: prompt_per_million/completion_per_million as RUB strings, currency RUB) yields pricingVerified rows with exact RUB values",
+  "Legacy top-level pricing keeps working; when both locations exist and disagree, the row fails closed to unpriced instead of silently picking one",
+  "Documented input_cache_read_per_million/input_cache_write_per_million are normalized into separate optional RUB fields; absence stays unknown (null), never zero",
+  "Negative, non-finite (NaN/Infinity), boolean and wrong-type prices are rejected to unknown; explicit zero is preserved as zero; currency USD or missing currency is never presented as RUB",
+  "All pre-existing #284 adapter and transport tests pass unchanged on the same branch (cherry-picked carry, byte-identical)",
+  "No live network calls, no keys, no egress changes; OpenRouter untouched",
+]
+requiredEvidence = [
+  "Exact base SHA equal to origin/main at start and focused offline pytest runs with real exits",
+  "git diff --check, agent verify scope receipt and file_hygiene pass",
+  "Draft dependent PR declaring the hard dependency on unmerged #284 and merge order; no merge without review/CI",
+]
+targetedTests = [
+  "backend/test_polza_catalog_rub.py",
+  "backend/test_integrations_polza_module.py",
+]
+fileGrowthExpectations = [
+  "polza.py grows only inside the existing catalog parsing helpers (top_provider location, precedence, cache fields)",
+  "One new focused test module at or below 500 lines and 24 KiB; carried #284 files unchanged",
+]
+forbiddenOperations = [
+  "No live Polza/OpenRouter calls, keys or paid requests",
+  "No production deploy, restart, VPN/D2 settings or secrets mutation",
+  "No direct main edits, no merging, no duplicate Polza client",
+]
+rollbackBoundary = "Revert the package commits on the feature branch; with #284 unmerged nothing in production changes, and the carried adapter remains exactly as reviewed in #284."
