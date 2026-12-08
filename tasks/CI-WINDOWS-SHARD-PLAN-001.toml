@@ -1,0 +1,57 @@
+manifestVersion = 1
+id = "CI-WINDOWS-SHARD-PLAN-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Plan a three-way Windows pytest trial from measured per-file duration and verify exact collection coverage."
+userOutcome = "Stop rerunning the same test file in multiple jobs, without dropping any test when splitting CI."
+beforeScenario = "No tool can divide the measured full collection or reject stale/partial/duplicate evidence."
+afterScenario = "An offline planner balances modules, keeps explicitly coupled modules on a single runner, and compares each shard to an exact-head serial baseline."
+nonGoals = [
+  "Do not start Windows jobs, change required CI, reduce existing security checks, edit repository workflow, or change deployment.",
+]
+declaredFiles = [
+  "tools/plan_pytest_shards.py",
+  "tools/test_plan_pytest_shards.py",
+  "tasks/CI-WINDOWS-SHARD-PLAN-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  ".github/**",
+  "tools/verify.ps1",
+  "tools/pytest_module_timing.py",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 355
+acceptance = [
+  "Deterministic three-way duration packing, equal total selected nodes and every module assigned once.",
+  "Explicit affinity groups stay together; unknown/overlapping groups are rejected.",
+  "Wrong SHA, unsuccessful or incomplete report, dirty process-leak status, omitted file, duplicate file, altered selection or wrong shard assignment are rejected.",
+  "Matching fixture proves collection parity only; final required CI is not changed.",
+]
+requiredEvidence = [
+  "Exact-input repeatability and targeted positive/negative subprocess tests.",
+  "Existing health and policy untouched.",
+]
+targetedTests = [
+  "python -m pytest -q tools/test_plan_pytest_shards.py",
+]
+fileGrowthExpectations = [
+  "No runtime source changes; new modules within ordinary limits.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "remove-required-check",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Revert the offline planner and tests; no workflow or runtime changes."
