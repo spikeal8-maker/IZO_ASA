@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "CI-PORT-LEASE-READY-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Make READY publication the final filesystem action by the port holder before serving."
+userOutcome = "Startup diagnostics cannot kill an already announced port holder after a filesystem fault."
+beforeScenario = "The child publishes READY, then writes and deletes a diagnostic file also owned by parent cleanup."
+afterScenario = "The holder completes all diagnostic writes before READY; only the parent cleans those files."
+nonGoals = [
+  "Do not claim the original Windows run proven fixed",
+  "No CI changes, retries or exceptions",
+  "No relaxations to process or port ownership",
+  "No deployment",
+]
+declaredFiles = [
+  "tools/agent_system/env_lifecycle.py",
+  "tools/test_agent_env_ready_handoff.py",
+  "tasks/CI-PORT-LEASE-READY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "backend/**",
+  "ops/**",
+  "docs/**",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "architecture"
+maxProductionFiles = 0
+maxChangedLines = 170
+acceptance = [
+  "A deterministic fault injection shows failure on the old READY order and succeeds with the new order",
+  "The holder still validates exact STOP identity and closes both listeners",
+  "Run exact Windows CI before acceptance.",
+]
+requiredEvidence = [
+  "Focused regression red before and green after",
+  "Scope and file hygiene",
+  "Independent Windows confirmation",
+]
+targetedTests = [
+  "python -m pytest --noconftest tools/test_agent_env_ready_handoff.py -q",
+]
+fileGrowthExpectations = [
+  "Existing env_lifecycle.py decreases in size.",
+]
+forbiddenOperations = [
+  "Do not edit other PRs, no merge, no deployment.",
+]
+rollbackBoundary = "Revert this tool-only package; existing CI and release rules unchanged."

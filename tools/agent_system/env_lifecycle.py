@@ -535,8 +535,6 @@ def _holder(
             )
             return 2
         atomic_write_text(startup_file, _render({"status": "READY", "pid": os.getpid()}))
-        _write_startup_diagnostic(diagnostic, "READY_WRITTEN", os.getpid())
-        diagnostic.unlink(missing_ok=True)
         running = True
         while running:
             readable, _, _ = select.select(listeners, [], [], 0.5)
