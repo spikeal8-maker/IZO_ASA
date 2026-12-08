@@ -1,0 +1,83 @@
+manifestVersion = 1
+id = "LOCAL-QWEN-CHAT-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Make a signed-in user's local Qwen chat path real and observable in the normal IZO chat: an opt-in, explicitly provisioned local llama.cpp runtime (fixed loopback-by-default destination from deployment environment only), catalog entries with exact model identity, authenticated chat that consumes the OpenAI-compatible SSE stream and persists the assembled reply through the existing lifecycle/history, proven by a deterministic loopback fixture end-to-end test."
+userOutcome = "With LLAMA_CPP_CHAT_ENABLED set in an isolated deployment, a signed-in user sees the local Qwen model in the chat model list, sends one message, receives the streamed-assembled assistant reply, and sees the same reply after reloading the saved conversation; zero cost and no paid-provider involvement."
+beforeScenario = "The local llama.cpp boundary from LOCAL-TEXT-LLAMACPP-001 exists but is referenced by nothing: no catalog entry, no chat routing, no user-visible path. Ollama and OpenRouter remain the only chat providers."
+afterScenario = "phone_chat.py publishes 'llama:<id>' catalog entries (provider local, zero cost, free) when LLAMA_CPP_CHAT_ENABLED is set, resolves them to a new llama-cpp provider branch that validates the exact model against the live /v1/models catalog, consumes the SSE stream via the existing adapter, and completes through the unchanged lifecycle/history; every failure path denies without provider fallback or false completion; Ollama/OpenRouter defaults are byte-identical in behavior."
+nonGoals = [
+  "Change frontend code, Ollama or OpenRouter behavior, billing economics, quotas or tariffs",
+  "Add product-level token streaming (SSE) to the chat HTTP contract; the reply is assembled from the upstream stream and returned through the existing single-response lifecycle",
+  "Support chat tools (web_search/generate_image) on the llama.cpp path; forced toolChoice is explicitly rejected",
+  "Take the destination from any request, user header or arbitrary URL; change network guard, egress, Compose, DNS or production configuration",
+  "Expose raw unauthenticated Ollama/model APIs as new public paths",
+  "Deploy, restart or mutate any server; run real school inference",
+  "Modify backend/main.py composition shell",
+]
+declaredFiles = [
+  "backend/app/integrations/llama_cpp.py",
+  "backend/app/integrations/__init__.py",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/test_integrations_llama_cpp_module.py",
+  "backend/test_phone_chat_llama_cpp.py",
+  "docs/agent-tasks/LOCAL-TEXT-LLAMACPP-001.md",
+  "docs/agent-tasks/LOCAL-QWEN-CHAT-001.md",
+  "tasks/LOCAL-TEXT-LLAMACPP-001.toml",
+  "tasks/LOCAL-QWEN-CHAT-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "frontend/**",
+  "architecture/**",
+  "docs/generated/**",
+  "ops/**",
+  "backend/app/services/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+]
+domain = "text-generation"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 3
+maxChangedLines = 900
+acceptance = [
+  "LLAMA_CPP_CHAT_ENABLED unset/false: catalog contains no llama entries and a llama:<id> chat request is rejected 400; no provider calls happen",
+  "Enabled: GET /api/phone/chat/models lists each /v1/models id as llama:<id> with provider local, tokenCost 0, tokenKind free; a failed catalog fetch omits entries without breaking the endpoint",
+  "Authenticated chat with llama:<id> validates the exact model against one live catalog fetch, consumes the SSE stream through stream_llama_cpp_chat_message, and persists the assembled reply; reloading thread messages returns the identical text",
+  "Unknown/unlisted model id is rejected 400 before lifecycle claim and without any chat-completion call",
+  "Unauthorized chat is rejected 401 with zero provider calls",
+  "Failed HTTP or partial/terminated-without-[DONE] upstream stream yields the existing bounded 502, a lifecycle failure record and no assistant completion or false completed message",
+  "No fallback to Ollama or OpenRouter on any error; the paid-provider dependency stubs raise if touched (zero paid calls); Ollama/OpenRouter default paths are unchanged and their existing tests pass",
+  "The llama.cpp adapter content is byte-identical to LOCAL-TEXT-LLAMACPP-001 head 7127dad (dependent candidate, not a competing implementation)",
+]
+requiredEvidence = [
+  "Exact base SHA equal to origin/main at start and focused local test runs with real exits",
+  "Deterministic loopback fixture (/v1/models + SSE /v1/chat/completions) driving the real router through FastAPI TestClient with real SQLite lifecycle/history",
+  "Receipt: candidate SHA, test command, visible catalog model, assistant text, identical text after reload, zero paid-provider calls",
+  "agent verify/enforce scope receipt and file_hygiene pass",
+  "Draft dependent PR stating merge order after #292; review and CI remain required before any merge",
+]
+targetedTests = [
+  "backend/test_phone_chat_llama_cpp.py",
+  "backend/test_integrations_llama_cpp_module.py",
+  "backend/test_phone_chat_model_catalog.py",
+  "backend/test_phone_chat_tools.py",
+  "backend/test_phone_chat_idempotency.py",
+  "backend/test_integrations_ollama_module.py",
+]
+fileGrowthExpectations = [
+  "phone_chat.py gains only the opt-in catalog block, the llama: resolution branch, catalog validation and one dispatch line; no existing branch logic changes",
+  "llama_cpp.py and its module tests are the unchanged adapter from LOCAL-TEXT-LLAMACPP-001",
+  "New E2E test file stays at or below 500 lines and 24 KiB",
+]
+forbiddenOperations = [
+  "Direct main push, merge, or bypassing required review/CI",
+  "Any deployment, restart or server mutation; real school inference",
+  "Paid provider calls, credentials or secrets in artifacts",
+  "Widening the default-deny network guard or exposing unauthenticated model APIs",
+  "Registering a second competing adapter implementation or touching #291/#284/#286/#288/#290 lanes",
+]
+rollbackBoundary = "Revert the package commit on the feature branch. With LLAMA_CPP_CHAT_ENABLED unset the router behaves exactly as before (no catalog entries, llama: ids rejected); no data, network or provider state is touched."
