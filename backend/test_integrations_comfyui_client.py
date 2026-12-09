@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from app.integrations.comfyui_client import (
+    NATIVE_T2I_NODES,
     ComfyUIHistoryClient,
     comfyui_flux_klein_available,
     fetch_comfyui_image_bytes,
@@ -44,6 +45,37 @@ def test_availability_probe_checks_required_node_and_uses_four_second_timeout() 
     assert available is True
     assert requests[0].url == "http://127.0.0.1:8188/object_info"
     assert request_timeout(requests[0]) == 4
+
+
+def test_availability_accepts_complete_native_node_set_without_custom_node() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={name: {} for name in NATIVE_T2I_NODES})
+
+    available = asyncio.run(
+        comfyui_flux_klein_available(
+            base_url="http://comfy",
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+    assert available is True
+
+
+def test_availability_rejects_partial_native_node_set() -> None:
+    nodes = {name: {} for name in NATIVE_T2I_NODES}
+    del nodes["ModelSamplingAuraFlow"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=nodes)
+
+    available = asyncio.run(
+        comfyui_flux_klein_available(
+            base_url="http://comfy",
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+    assert available is False
 
 
 def test_availability_and_node_discovery_keep_non_raising_degraded_contract() -> None:

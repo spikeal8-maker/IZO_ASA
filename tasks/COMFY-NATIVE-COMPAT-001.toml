@@ -1,0 +1,78 @@
+manifestVersion = 1
+id = "COMFY-NATIVE-COMPAT-001"
+baseSha = "207061509a16657fdd30d9f6177d26abf2f5dbcc"
+goal = "Make the existing scoped ComfyUI bridge and backend availability probe work against a native ComfyUI server (no FluxKleinOneNode legacy routes) by serving only approved fixed catalog/template responses verified against upstream object_info, and by tolerating extra metadata in history image records without weakening filename/path/POST restrictions."
+userOutcome = "The isolated test IZO (izo-test.asa-lab.ru) can offer ИЗО Base and run Text->Image Studio generation against the school native ComfyUI (RTX3060) through the unchanged default-deny proxy, ending in a completed Job and the same image in Gallery."
+beforeScenario = "Against native ComfyUI the proxy answers 502 for /flux_klein/models, /flux_klein/config and /flux_klein/workflow_t2i (routes not implemented upstream), the backend availability probe only recognises FluxKleinOneNode, and history image records with extra metadata are rejected; Studio generation cannot complete."
+afterScenario = "Legacy catalog routes fall back to source-owned approved responses only when upstream returns 404 and object_info confirms the required native T2I nodes; availability accepts the complete native node set; history image records with extra metadata are cleaned to the validated filename/subfolder/type; every other rejection, allowlist, namespace, filename and POST restriction is unchanged."
+nonGoals = [
+  "Change production topology, guard network policy, Compose files, DNS, VPS or FRP configuration",
+  "Add edit/inpaint/outpaint/faceswap/native-route support beyond the approved text_to_image topology",
+  "Touch billing, user/login, registration, keys or any paid provider",
+  "Repeat paid or long real inference; run real generation inside tests",
+  "Modify backend/main.py composition shell or frontend",
+  "Deploy, restart or mutate the test stand; acceptance on izo-test.asa-lab.ru stays an owner action",
+]
+declaredFiles = [
+  "ops/docker/dev/comfyui_proxy.py",
+  "backend/app/integrations/comfyui_client.py",
+  "tools/test_comfyui_proxy_policy.py",
+  "tools/test_comfyui_native_compat.py",
+  "backend/test_integrations_comfyui_client.py",
+  "tasks/COMFY-NATIVE-COMPAT-001.toml",
+  "docs/agent-tasks/COMFY-NATIVE-COMPAT-001.md",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "frontend/**",
+  "architecture/**",
+  "docs/generated/**",
+  "ops/docker/dev/network_guard.py",
+  "ops/docker/dev/compose.comfyui-shadow.yml",
+  "tools/docker_comfy_bridge_profile.py",
+  "tools/docker_test_bundle.py",
+]
+protectedFilesTouched = [
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 4
+maxChangedLines = 700
+acceptance = [
+  "Native upstream without /flux_klein/* routes: GET /flux_klein/models, /flux_klein/config and /flux_klein/workflow_t2i return only the approved fixed catalog/empty config/template after object_info confirms the required native T2I nodes",
+  "Any object_info that misses a required native node keeps the fallback denied (default deny, no catalog/template disclosure)",
+  "Non-404 upstream failures on legacy routes keep the previous 502 behaviour; unapproved routes stay denied and never reach upstream",
+  "History image records with extra metadata keys are accepted, cleaned to validated filename/subfolder/type only, and metadata never appears in the proxy response",
+  "Filename pattern, subfolder namespace/ownership, output type, single-image limit, POST /prompt topology, client_id and namespace rules are unchanged and still denied on violation",
+  "Backend availability probe accepts the complete native T2I node set or FluxKleinOneNode and keeps the degraded non-raising contract",
+  "Existing proxy policy, bridge profile and backend client tests pass unchanged except deliberate new native cases",
+  "Studio acceptance path (Create -> completed Job -> same image in Gallery) is documented as an owner action with exact steps; no deployment or real generation is performed by this package",
+]
+requiredEvidence = [
+  "Exact base SHA equal to origin/main at start and focused local test runs with real exits",
+  "New positive/negative native-compat tests for the proxy policy with an isolated fake upstream (no GPU, credentials, external hosts or live data)",
+  "Backend availability test covering native node set acceptance and partial-node rejection",
+  "agent verify/enforce scope receipt for the package",
+  "Draft PR with exact diff; review and CI remain required before any merge",
+]
+targetedTests = [
+  "tools/test_comfyui_proxy_policy.py",
+  "tools/test_comfyui_native_compat.py",
+  "backend/test_integrations_comfyui_client.py",
+]
+fileGrowthExpectations = [
+  "comfyui_proxy.py stays a bounded policy renderer/forwarder; the native fallback adds only approved constants and one bounded object_info confirmation fetch",
+  "New native-compat test file stays at or below 500 lines and 24 KiB",
+  "Backend client change stays inside the existing availability probe contract",
+]
+forbiddenOperations = [
+  "Direct main push, merge, or bypassing required review/CI",
+  "Any production or test-stand deployment, restart, Compose/network/firewall change",
+  "Real provider calls, paid inference, credentials in artifacts",
+  "Editing other active Polza branches or duplicating their scope",
+  "Relaxing default-deny, allowlists, namespace or filename restrictions",
+]
+rollbackBoundary = "Revert the package commit on the feature branch; the merged proxy keeps serving legacy FluxKleinOneNode upstreams exactly as before because the fallback only triggers on upstream 404 for the three approved catalog routes. No data, volume, network or provider state is touched."
