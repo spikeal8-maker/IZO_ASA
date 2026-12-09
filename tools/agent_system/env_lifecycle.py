@@ -353,6 +353,7 @@ def env_up(
         atomic_write_text(paths.receipt_path, _render({"documentType": "environment-receipt", **active}))
         startup.unlink(missing_ok=True)
         if environment_status(repo)["status"] != "ACTIVE":
+            print(f"PORT_LEASE_HEALTH_DIAGNOSTIC childExitCode={process.poll()}", file=sys.stderr, flush=True)
             raise EnvironmentLifecycleError("PORT_LEASE_HEALTH_CHECK_FAILED")
         return {
             "status": "ACTIVE", "packageId": identity.package_id, "pid": process.pid,
@@ -535,8 +536,6 @@ def _holder(
             )
             return 2
         atomic_write_text(startup_file, _render({"status": "READY", "pid": os.getpid()}))
-        _write_startup_diagnostic(diagnostic, "READY_WRITTEN", os.getpid())
-        diagnostic.unlink(missing_ok=True)
         running = True
         while running:
             readable, _, _ = select.select(listeners, [], [], 0.5)

@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "CI-WINDOWS-DEPENDENCY-LEASE-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Test the dependency remediation from PR 287 and the port-holder READY handoff repair from PR 289 in a single Windows candidate."
+userOutcome = "The exact candidate reaches the Windows safety suite without the known upstream npm audit blocker."
+beforeScenario = "PR 287 clears npm audit but two runs fail port lease startup, while PR 289 cannot get past npm audit."
+afterScenario = "The one exact candidate has both reviewed ingredients and preserves all CI gates."
+nonGoals = [
+  "No CI gate changes, new audit exceptions, retries or timeout increases",
+  "No Polza, OpenRouter, deployment, or production changes",
+  "No claim a Windows cause is proven before exact CI",
+]
+declaredFiles = [
+  "frontend/package-lock.json",
+  "tools/agent_system/env_lifecycle.py",
+  "tools/test_agent_env_ready_handoff.py",
+  "tasks/CI-WINDOWS-DEPENDENCY-LEASE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "architecture/**",
+  "backend/**",
+  "frontend/src/**",
+  "ops/**",
+  "docs/**",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "architecture"
+maxProductionFiles = 0
+maxChangedLines = 190
+acceptance = [
+  "Use the identical parent PR 287 lockfile and identical PR 289 test",
+  "Preserve the two listener checks and log only child exit status on a failed post-READY probe",
+  "Candidate must pass exact Windows CI and formal review before promotion",
+]
+requiredEvidence = [
+  "Focused regression and scope/checksum verification",
+  "Mandatory exact Windows verification",
+]
+targetedTests = [
+  "python -m pytest --noconftest tools/test_agent_env_ready_handoff.py tools/test_agent_env_lifecycle.py -q -k 'test_holder_does_no_filesystem or test_wait_startup or test_internal_holder_command'",
+]
+fileGrowthExpectations = [
+  "No growth in existing env lifecycle source",
+]
+forbiddenOperations = [
+  "Do not change main directly, lower a check, touch production, or close reference PRs during testing.",
+]
+rollbackBoundary = "Revert this tool-only package. The two reference PRs remain unchanged."
