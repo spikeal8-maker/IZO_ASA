@@ -147,8 +147,12 @@ LLAMA_CHAT_PREFIX = "llama:"
 LLAMA_CHAT_PROVIDER = "llama-cpp"
 
 
-def _llama_cpp_chat_enabled() -> bool:
-    return os.getenv("LLAMA_CPP_CHAT_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+def _llama_cpp_chat_enabled(config: dict[str, Any]) -> bool:
+    return (
+        config.get("enabled") is not False
+        and config.get("localEnabled") is not False
+        and os.getenv("LLAMA_CPP_CHAT_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+    )
 
 
 def _sse_frame(event: str, data: Any) -> str:
@@ -189,7 +193,7 @@ def _resolve_phone_chat_model(req: PhoneChatRequest, config: dict[str, Any], pla
             raise ValueError("Локальная модель чата сейчас отключена.")
         return selected, "local", str(config.get("localModel") or "gemma4:12b"), 0.0, "free"
     if selected.startswith(LLAMA_CHAT_PREFIX):
-        if not _llama_cpp_chat_enabled():
+        if not _llama_cpp_chat_enabled(config):
             raise ValueError("Локальный маршрут llama.cpp сейчас отключён.")
         technical = selected[len(LLAMA_CHAT_PREFIX):].strip()
         if not technical:
@@ -686,11 +690,11 @@ async def phone_chat_llama_cpp(
     deps: PhoneChatDependencies,
     config: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any], str]:
-    if not _llama_cpp_chat_enabled():
+    config = config or _chat_config(deps)
+    if not _llama_cpp_chat_enabled(config):
         raise ValueError("Локальный маршрут llama.cpp сейчас отключён.")
     if req.toolChoice != "auto":
         raise ValueError("Локальный маршрут llama.cpp не поддерживает принудительный инструмент.")
-    config = config or _chat_config(deps)
     model = str(config.get("llamaCppModel") or "").strip()
     if not model:
         raise ValueError("Локальная модель llama.cpp не выбрана.")
@@ -937,7 +941,7 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
-        if _llama_cpp_chat_enabled():
+        if _llama_cpp_chat_enabled(config):
             llama_status = await fetch_llama_cpp_models_status()
             if llama_status.get("ok"):
                 for row in llama_status.get("models", []):

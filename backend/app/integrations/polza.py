@@ -71,6 +71,87 @@ def extract_polza_actual_cost_rub(payload: Any) -> Decimal | None:
     if rub_present and alias_present and rub != alias:
         raise PolzaTransportError("POLZA_COST_CONFLICT")
     return rub if rub_present else alias
+def _unknown_cost(reason: str) -> dict[str, Any]:
+    return {
+        "currency": "RUB",
+        "status": "unknown",
+        "amount": None,
+        "charged": False,
+        "cacheCostIncluded": False,
+        "reason": reason,
+    }
+
+
+def _nonnegative_token_count(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def polza_request_cost_rub(*, usage: Any, catalog_row: Any = None) -> dict[str, Any]:
+    """Resolve the RUB cost of one chat completion; pure, offline, no billing.
+
+    Contract (documented Polza usage fields: prompt_tokens, completion_tokens,
+    total_tokens, cost_rub and its RUB alias cost — polza-ai/docs
+    gaidy/chat-completions.mdx):
+
+    - ``usage.cost_rub`` wins as the actual cost; an explicit zero is a valid
+      actual zero. Missing cost is never presented as an actual zero.
+    - Invalid or conflicting cost fields make the answer ambiguous: the result
+      fails closed to unknown and no estimate is computed on top of it.
+    - Without an actual cost, a verified RUB per-million catalog price
+      (normalized ``parse_polza_models`` row) yields an exact Decimal estimate
+      over the documented prompt/completion token counts only. An estimate is
+      a display hint, never a charge (``charged`` stays False).
+    - The usage payload documents no cache token counters, so cache cost is
+      reported as not included, never computed from unknown rates as zero.
+    - No exchange rate is invented anywhere; the currency is always RUB.
+    """
+
+    if not isinstance(usage, dict):
+        return _unknown_cost("usage_invalid")
+    try:
+        actual = extract_polza_actual_cost_rub({"usage": usage})
+    except PolzaTransportError:
+        return _unknown_cost("actual_invalid")
+    if actual is not None:
+        return {
+            "currency": "RUB",
+            "status": "actual",
+            "amount": actual,
+            "charged": False,
+            "cacheCostIncluded": True,
+            "reason": None,
+        }
+    if (
+        not isinstance(catalog_row, dict)
+        or catalog_row.get("pricingVerified") is not True
+        or str(catalog_row.get("currency") or "").upper() != "RUB"
+    ):
+        return _unknown_cost("price_unverified")
+    input_price = _rub_amount(catalog_row.get("inputPerMillionRub"))
+    output_price = _rub_amount(catalog_row.get("outputPerMillionRub"))
+    if input_price is None or output_price is None:
+        return _unknown_cost("price_unverified")
+    prompt_tokens = _nonnegative_token_count(usage.get("prompt_tokens"))
+    completion_tokens = _nonnegative_token_count(usage.get("completion_tokens"))
+    if prompt_tokens is None or completion_tokens is None:
+        return _unknown_cost("usage_tokens_missing")
+    amount = (Decimal(prompt_tokens) * input_price + Decimal(completion_tokens) * output_price) / Decimal(1000000)
+    return {
+        "currency": "RUB",
+        "status": "estimate",
+        "amount": amount,
+        "charged": False,
+        "cacheCostIncluded": False,
+        "reason": None,
+        "basis": {
+            "promptTokens": prompt_tokens,
+            "completionTokens": completion_tokens,
+            "promptPerMillionRub": str(input_price),
+            "completionPerMillionRub": str(output_price),
+        },
+    }
 
 
 def _text_modalities(model: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -85,16 +166,47 @@ def _text_modalities(model: dict[str, Any]) -> tuple[list[str], list[str]]:
     return cleaned(inputs), cleaned(outputs)
 
 
-def _price_per_million_rub(model: dict[str, Any]) -> tuple[Decimal | None, Decimal | None]:
-    pricing = model.get("pricing")
-    if not isinstance(pricing, dict):
-        return None, None
-    currency = str(pricing.get("currency") or model.get("currency") or "").upper()
-    if currency not in {"RUB", "RUR"}:
-        return None, None
-    input_rub = _rub_amount(pricing.get("prompt_per_million"))
-    output_rub = _rub_amount(pricing.get("completion_per_million"))
-    return (input_rub, output_rub) if input_rub is not None and output_rub is not None else (None, None)
+def _selected_rub_pricing(model: dict[str, Any]) -> tuple[dict[str, Any], tuple[Decimal, Decimal]] | None:
+    """Pick the one trustworthy RUB text-price block, or None (fail closed).
+
+    The documented /v1/models location is ``top_provider.pricing`` with
+    RUB-per-million-token prices (polza-ai/docs gaidy/models.mdx and
+    api-reference/models/catalog.mdx examples); the top-level ``pricing``
+    object is kept as the earlier fixture-shape fallback. A block counts
+    only with an explicit RUB currency and both finite non-negative text
+    prices. When several locations carry valid but different prices the row
+    fails closed instead of silently choosing one; non-RUB (e.g. USD) prices
+    are never presented as RUB.
+    """
+
+    blocks: list[dict[str, Any]] = []
+    top_provider = model.get("top_provider")
+    if isinstance(top_provider, dict) and isinstance(top_provider.get("pricing"), dict):
+        blocks.append(top_provider["pricing"])
+    if isinstance(model.get("pricing"), dict):
+        blocks.append(model["pricing"])
+    selected: tuple[dict[str, Any], tuple[Decimal, Decimal]] | None = None
+    for block in blocks:
+        currency = str(block.get("currency") or model.get("currency") or "").upper()
+        if currency not in {"RUB", "RUR"}:
+            continue
+        input_rub = _rub_amount(block.get("prompt_per_million"))
+        output_rub = _rub_amount(block.get("completion_per_million"))
+        if input_rub is None or output_rub is None:
+            continue
+        pair = (input_rub, output_rub)
+        if selected is None:
+            selected = (block, pair)
+        elif selected[1] != pair:
+            return None
+    return selected
+
+
+def _optional_cache_prices_rub(block: dict[str, Any]) -> tuple[str | None, str | None]:
+    """Documented input cache read/write prices, unknown stays unknown."""
+    read = _rub_amount(block.get("input_cache_read_per_million"))
+    write = _rub_amount(block.get("input_cache_write_per_million"))
+    return (str(read) if read is not None else None, str(write) if write is not None else None)
 
 
 def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
@@ -118,9 +230,15 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
             continue
         seen.add(model_id)
         inputs, outputs = _text_modalities(row)
-        input_price, output_price = _price_per_million_rub(row)
-        priced = input_price is not None and output_price is not None
+        selected = _selected_rub_pricing(row)
+        input_price, output_price = selected[1] if selected is not None else (None, None)
+        priced = selected is not None
+        cache_read, cache_write = _optional_cache_prices_rub(selected[0]) if selected is not None else (None, None)
         context = row.get("context_length")
+        if context is None:
+            top_provider = row.get("top_provider")
+            if isinstance(top_provider, dict):
+                context = top_provider.get("context_length")
         try:
             context_value = max(0, int(context)) if context is not None and not isinstance(context, bool) else 0
         except (ValueError, TypeError, OverflowError):
@@ -137,6 +255,8 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
             "contextLength": context_value,
             "inputPerMillionRub": str(input_price) if priced else None,
             "outputPerMillionRub": str(output_price) if priced else None,
+            "inputCacheReadPerMillionRub": cache_read,
+            "inputCacheWritePerMillionRub": cache_write,
             "currency": "RUB",
             "pricingVerified": priced,
             "priceSource": POLZA_CATALOG_SOURCE if priced else None,
