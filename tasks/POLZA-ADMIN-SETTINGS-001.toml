@@ -1,0 +1,27 @@
+manifestVersion = 1
+id = "POLZA-ADMIN-SETTINGS-001"
+baseSha = "78e55470749c557df73931a7c0e2af6ec822a020"
+goal = "Add independent Polza admin setup and editable RUB text-price drafts."
+userOutcome = "An authorized administrator can store and verify a Polza key, see balance, and maintain per-model price rows without changing OpenRouter."
+beforeScenario = "No Polza key or pricing surface exists in current main."
+afterScenario = "Admin navigation exposes a Polza page with protected key operations, read-only balance, and versioned RUB price drafts."
+nonGoals = ["No live inference, spending, routing or fallback", "No OpenRouter behavior or key change", "No production deploy", "No replacement of draft Polza transport"]
+declaredFiles = [
+  "backend/app/api/routers/admin_operations.py", "backend/app/api/routers/polza_admin.py", "backend/app/integrations/polza_balance.py", "backend/test_polza_admin.py",
+  "frontend/src/AdminApp.tsx", "frontend/src/adminModelsRoutes.ts", "frontend/src/adminPolza.tsx", "frontend/src/adminPolza.css", "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json", "docs/generated/architecture-inventory.md", "docs/generated/frontend-map.json", "docs/generated/frontend-map.md", "docs/admin-panel-guide.md", "docs/admin-change-contract.md", "docs/admin-mutation-audit.md", "tasks/POLZA-ADMIN-SETTINGS-001.toml",
+]
+allowedPatterns = []
+forbiddenPatterns = ["backend/main.py", "frontend/src/LegacyApp.tsx", "frontend/src/newUi.tsx", "frontend/src/adminModels.tsx", "ops/**", "backend/app/billing/**", "backend/app/integrations/polza.py", "docs/NOW.md"]
+protectedFilesTouched = []
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 7
+maxChangedLines = 670
+acceptance = ["Trusted admin only, sensitive bodies bounded, keys never echoed", "Polza-only encrypted key plus read-only balance with fail-closed provider errors", "Price drafts stored as exact RUB per million; stale saves rejected", "Polza has its own admin navigation; existing OpenRouter unchanged"]
+requiredEvidence = ["Mocked key/state/price tests", "Typecheck and frontend build", "Scope check and exact-source review before merge", "Live egress and encrypted restore review before deployment"]
+targetedTests = ["python -m pytest --noconftest backend/test_polza_admin.py -q", "npm run build"]
+fileGrowthExpectations = ["No growth in protected hotspots; only composition in the current admin shell"]
+forbiddenOperations = ["No live provider keys or requests", "No production changes", "No direct main writes", "No activation of pricing or paid requests"]
+rollbackBoundary = "Revert the scoped branch before deploy; no public traffic changed."
