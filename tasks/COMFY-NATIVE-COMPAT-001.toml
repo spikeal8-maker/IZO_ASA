@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "COMFY-NATIVE-COMPAT-001"
-baseSha = "5ee9b3b77710a846ae53667a25a24ccce71b26ad"
+baseSha = "207061509a16657fdd30d9f6177d26abf2f5dbcc"
 goal = "Make the existing scoped ComfyUI bridge and backend availability probe work against a native ComfyUI server (no FluxKleinOneNode legacy routes) by serving only approved fixed catalog/template responses verified against upstream object_info, and by tolerating extra metadata in history image records without weakening filename/path/POST restrictions."
 userOutcome = "The isolated test IZO (izo-test.asa-lab.ru) can offer ИЗО Base and run Text->Image Studio generation against the school native ComfyUI (RTX3060) through the unchanged default-deny proxy, ending in a completed Job and the same image in Gallery."
 beforeScenario = "Against native ComfyUI the proxy answers 502 for /flux_klein/models, /flux_klein/config and /flux_klein/workflow_t2i (routes not implemented upstream), the backend availability probe only recognises FluxKleinOneNode, and history image records with extra metadata are rejected; Studio generation cannot complete."
