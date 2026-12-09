@@ -6,6 +6,7 @@ helper validates identifiers before constructing SQLite ALTER statements.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
 from collections.abc import Mapping
@@ -81,6 +82,16 @@ PHONE_CHAT_REQUEST_LIFECYCLE_MIGRATION = MigrationDefinition(
     version=7,
     name="phone_chat_request_lifecycle",
     checksum="sha256:efc1fe304f3907308c1ab8e9dda8c2876965451a407927b3632c2e89d83835e8",
+)
+
+PHONE_CHAT_PROVIDER_COST_RUB_SCHEMA_SQL = """
+ALTER TABLE phone_chat_messages ADD COLUMN provider_cost_rub TEXT;
+"""
+
+PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION = MigrationDefinition(
+    version=9,
+    name="phone_chat_provider_cost_rub",
+    checksum="sha256:" + hashlib.sha256(PHONE_CHAT_PROVIDER_COST_RUB_SCHEMA_SQL.encode("utf-8")).hexdigest(),
 )
 
 
@@ -312,6 +323,28 @@ def apply_phone_chat_request_lifecycle_migration(
     return record_applied_migration(
         conn,
         PHONE_CHAT_REQUEST_LIFECYCLE_MIGRATION,
+        applied_at=applied_at,
+    )
+
+
+def apply_phone_chat_provider_cost_rub_migration(
+    conn: sqlite3.Connection,
+    *,
+    applied_at: str,
+) -> bool:
+    """Add the additive provider RUB cost column to chat history exactly once."""
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(phone_chat_messages)").fetchall()}
+    if "provider_cost_rub" not in columns:
+        # Keep the additive ALTER inside the caller's transaction so the
+        # ledger record commits or rolls back together with it; executescript
+        # would implicitly commit the schema change before its ledger row and
+        # could orphan the column when startup is interrupted.
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        conn.execute(PHONE_CHAT_PROVIDER_COST_RUB_SCHEMA_SQL)
+    return record_applied_migration(
+        conn,
+        PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,
         applied_at=applied_at,
     )
 

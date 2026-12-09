@@ -586,17 +586,14 @@ def test_init_db_records_legacy_baseline_once(tmp_path, monkeypatch):
             PHONE_CHAT_HISTORY_MIGRATION,
             GENERATION_TRIAL_MIGRATION,
             PHONE_CHAT_REQUEST_LIFECYCLE_MIGRATION,
-            RELEASE_FINISH_MIGRATION,
+            RELEASE_FINISH_MIGRATION, main.PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,
         )
         assert [dict(row) for row in rows] == [
             {"version": migration.version, "name": migration.name,
              "checksum": migration.checksum}
             for migration in migrations
         ]
-        assert (
-            sqlite_user_version(conn)
-            == RELEASE_FINISH_MIGRATION.version
-        )
+        assert sqlite_user_version(conn) == migrations[-1].version
         assert conn.execute(
             "SELECT COUNT(*) FROM admin_notifications"
         ).fetchone()[0] == 0
@@ -604,7 +601,7 @@ def test_init_db_records_legacy_baseline_once(tmp_path, monkeypatch):
 
 def test_init_db_rejects_newer_database_before_schema_mutation(tmp_path, monkeypatch):
     path = tmp_path / "newer-init.sqlite3"
-    newer_version = RELEASE_FINISH_MIGRATION.version + 1
+    newer_version = 10  # one above the supported v9 head
     with open_sqlite(path) as conn:
         conn.execute(f"PRAGMA user_version = {newer_version}")
     monkeypatch.setattr(main, "DB_PATH", path)
