@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-CATALOG-RUB-001"
-baseSha = "207061509a16657fdd30d9f6177d26abf2f5dbcc"
+baseSha = "067a1cb76f59fa097a8739fcf86695940e7c2913"
 goal = "Deliver the missing RUB catalog normalization on top of the existing POLZA-TRANSPORT-001 adapter (#284, exact head 8bae5666e03f521f4af9a36865ee15e242cb55b7, cherry-picked as a dependent carry): parse the documented top_provider.pricing location with per-million RUB text prices, keep the existing top-level pricing fixture shape as an explicit fallback with a documented precedence rule, add documented input cache read/write separation, and keep the strict RUB display contract (unknown never becomes zero, explicit zero survives, negative/non-finite/wrong-type/USD values are rejected, USD fields are never renamed to RUB)."
 userOutcome = "A future Polza model picker can display trustworthy RUB per-million prices from the real documented /v1/models shape, and never displays an unverified price as zero or as a renamed USD value."
 beforeScenario = "The #284 adapter only reads top-level pricing.prompt_per_million/completion_per_million, so with the actually documented top_provider.pricing response shape no catalog row is ever marked priced, and documented input cache read/write prices are dropped."
