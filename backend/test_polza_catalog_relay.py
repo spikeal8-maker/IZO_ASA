@@ -1,19 +1,11 @@
 """POLZA-CATALOG-RELAY-001: the catalog-only relay wire contract.
 
-No real network anywhere: the fake upstream is an in-process fake
-HTTPSConnection, and the targeted real-socket fixtures drive the actual
-server with raw synthetic sockets — an AF_UNIX client/server pair (skipped
-where AF_UNIX is unavailable; it executes for real inside the Linux dev
-image) and a socket pair standing in for the vendor connection. The tests
-prove the relay serves exactly one anonymous credential-free GET, denies
-every other method/path/query, never accepts or forwards an Authorization,
-never follows redirects, bounds bodies, and — beyond a bare idle timeout —
-enforces a TOTAL upstream deadline even when a slow-drip upstream keeps
-making progress with chunks that never finish. The accepted read-only and
-chat relays must stay byte-identical. The app-side no-TCP-fallback and
-last-good-preservation guarantees live in POLZA-READONLY-PRICING-CATALOG-
-001 (test_polza_readonly_catalog.py and test_polza_catalog_socket_e2e.py)
-and are not re-proven here.
+No real network: in-process fakes plus raw synthetic sockets — an AF_UNIX
+pair (skipped where unavailable; runs in the Linux dev image) and a vendor
+pair with real http.client parsing. Proves one anonymous credential-free
+GET, denial of every other method/path/query, no Authorization
+acceptance/forwarding, no redirect following, bounded bodies, a TOTAL
+deadline beyond a bare idle timeout, and byte-identity of the relays.
 """
 import hashlib
 import http.client
@@ -61,13 +53,8 @@ def test_compose_is_profiled_and_has_no_public_port():
 
 
 class FakeResponse:
-    """In-process stand-in for an http.client.HTTPResponse after begin().
-
-    Exposes exactly the surface fetch_catalog uses: status, getheader,
-    chunked, length and fp.read1 — one synthetic raw recv per call, so the
-    deadline/idle contract is observable (reads and per-recv timeouts are
-    recorded).
-    """
+    """In-process stand-in for http.client.HTTPResponse after begin(): the
+    exact surface fetch_catalog uses, with reads and timeouts recorded."""
 
     def __init__(self, status=200, media="application/json", data=b"{}", length=None, chunked=False):
         self.status = status
@@ -93,6 +80,9 @@ class FakeResponse:
             return self.media
         return default
 
+    def close(self):
+        self.closed = True  # models HTTPResponse.close(): releases the detached fp
+
 
 class FakeSock:
     def __init__(self):
@@ -100,6 +90,9 @@ class FakeSock:
 
     def settimeout(self, value):
         self.timeouts.append(value)
+
+    def close(self):
+        pass
 
 
 @pytest.fixture
@@ -261,9 +254,8 @@ def test_eof_terminated_body_is_accepted_within_bounds(upstream):
 
 
 def test_representative_sized_catalog_passes_through_byte_exact(upstream):
-    # Representative realistic scale: above the measured 782055-byte
-    # production response and below the 2 MiB bound, consumed one raw recv
-    # at a time so every recv stays under the idle window and chunk size.
+    # Realistic scale: above the measured 782055-byte production response,
+    # below the 2 MiB bound, consumed one raw recv at a time.
     data = json.dumps({"data": [
         {"id": f"synth/model-{index:03d}", "description": "R" * 1900,
          "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "7.50",
@@ -285,8 +277,7 @@ def test_every_recv_is_bounded_by_idle_and_remaining_budget(upstream):
 
 
 def test_total_deadline_is_shorter_than_the_app_consumer_timeout():
-    # App consumer: CATALOG_TIMEOUT_SECONDS = 15 in
-    # POLZA-READONLY-PRICING-CATALOG-001 (backend/app/services/polza_catalog.py).
+    # App consumer: CATALOG_TIMEOUT_SECONDS = 15 in POLZA-READONLY-PRICING-CATALOG-001.
     assert relay.CATALOG_DEADLINE_SECONDS < 15.0
     assert relay.UPSTREAM_IDLE_TIMEOUT_SECONDS > 0
 
@@ -304,9 +295,8 @@ def test_non_200_or_non_json_upstream_is_one_sanitized_code(response, upstream):
 
 
 def test_relay_bounds_transport_not_schema(upstream):
-    # A 200 JSON-typed body is passed through byte-exact; malformed schemas
-    # fail closed on the consumer side (POLZA-READONLY-PRICING-CATALOG-001),
-    # never by rewriting or guessing inside the relay.
+    # A 200 JSON-typed body passes through byte-exact; malformed schemas fail
+    # closed on the consumer side, never by rewriting inside the relay.
     upstream.response = FakeResponse(data=b"not json at all")
     result = run_handler(get_packet())
     assert status_of(result) == "200" and body_of(result) == b"not json at all"
@@ -327,11 +317,9 @@ def test_upstream_reset_is_bounded_and_sanitized(upstream):
 
 
 def test_slow_drip_body_stops_at_the_total_deadline(monkeypatch):
-    # A synthetic socket pair stands in for the vendor connection: the
-    # upstream keeps making progress with slow chunks that never finish, so
-    # only the enforced TOTAL deadline can stop the read — a bare socket
-    # inactivity timeout would stretch forever and hold the single
-    # serialized server past the consumer's patience. No real network.
+    # The vendor connection is a socket pair; the upstream keeps making
+    # progress with chunks that never finish — only the TOTAL deadline stops
+    # it, never a bare idle timeout that resets. No real network.
     monkeypatch.setattr(relay, "CATALOG_DEADLINE_SECONDS", 2.0)
     monkeypatch.setattr(relay, "UPSTREAM_IDLE_TIMEOUT_SECONDS", 5.0)  # idle > total
     client, server = socket.socketpair()
@@ -372,11 +360,100 @@ def test_slow_drip_body_stops_at_the_total_deadline(monkeypatch):
         server.close()
 
 
+# --- real HTTP parsing over a synthetic socket pair (no network) ----------------
+
+
+def local_upstream(raw: bytes, hold: float = 0.0):
+    """Serve canned raw HTTP/1.1 over a socket pair (real http.client
+    parsing); drains the request first — closing with unread data resets on
+    Windows; `hold` keeps the connection open past an incomplete response."""
+    client, server = socket.socketpair()
+
+    def serve():
+        try:
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                chunk = server.recv(65536)
+                if not chunk:
+                    return
+                buf += chunk
+            server.sendall(raw)
+            if hold:
+                time.sleep(hold)
+        except OSError:
+            pass
+        try:
+            server.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        server.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return client, thread
+
+
+def injected_https(client):
+    """Real request/response machinery with the vendor socket injected.
+    Subclasses HTTPConnection, not HTTPSConnection: patching the module
+    global would break its super() chain; TLS is irrelevant without a
+    network (``context=`` is swallowed)."""
+
+    class InjectedHTTPS(http.client.HTTPConnection):
+        def __init__(self, host, port, **kwargs):
+            super().__init__(host, port, timeout=kwargs.get("timeout"))
+
+        def connect(self):
+            self.sock = client
+
+    return InjectedHTTPS
+
+
+@pytest.mark.parametrize("framing", [
+    b"Content-Length: " + str(len(CATALOG)).encode() + b"\r\nConnection: close\r\n",
+    b"",  # no Content-Length: the body is read to EOF under the same bounds
+])
+def test_will_close_body_is_read_through_the_detached_transport(monkeypatch, framing):
+    # Real parsing: a will_close response (Connection: close, or EOF with no
+    # declared length) detaches and closes conn.sock inside getresponse(), so
+    # the body read must use the separately captured transport — the exact
+    # gap the HTTP contract review found in the deadline fix.
+    raw = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+           + framing + b"\r\n" + CATALOG)
+    client, thread = local_upstream(raw)
+    monkeypatch.setattr(http.client, "HTTPSConnection", injected_https(client))
+    try:
+        result = run_handler(get_packet())
+        assert status_of(result) == "200" and body_of(result) == CATALOG
+    finally:
+        client.close()
+        thread.join(timeout=5)
+
+
+def test_incomplete_response_headers_stop_at_the_synthetic_deadline(monkeypatch):
+    # Headers that start but never complete: the header wait must stop at the
+    # total exchange budget, not a bare socket timeout that resets per byte.
+    # `hold` keeps the pair open past the incomplete headers (no EOF, no 502).
+    monkeypatch.setattr(relay, "CATALOG_DEADLINE_SECONDS", 1.0)
+    monkeypatch.setattr(relay, "UPSTREAM_IDLE_TIMEOUT_SECONDS", 1.0)
+    client, _ = local_upstream(
+        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n", hold=5)
+    monkeypatch.setattr(http.client, "HTTPSConnection", injected_https(client))
+    started = time.monotonic()
+    try:
+        result = run_handler(get_packet())
+        elapsed = time.monotonic() - started
+        assert status_of(result) == "504"
+        assert json.loads(body_of(result)) == {"error": {"code": "RELAY_TIMEOUT"}}
+        assert elapsed < 8.0  # bounded by the synthetic budget, not the stall
+    finally:
+        client.close()  # the daemon server thread exits on its own after hold
+
+
 # --- targeted real-socket fixture (AF_UNIX; skipped on hosts without it) --------
 
 requires_af_unix = pytest.mark.skipif(
-    not hasattr(socket, "AF_UNIX"), reason="AF_UNIX unavailable on this host (runs in the Linux dev image)"
-)
+    not hasattr(socket, "AF_UNIX"), reason="AF_UNIX unavailable on this host (runs in the Linux dev image)")
 
 
 def unix_request(sock_path: str, request_line: str, headers=()) -> str:

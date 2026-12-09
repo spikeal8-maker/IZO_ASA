@@ -19,19 +19,32 @@ upstream message, header, body or redirect target.
 Exact timeout and size guarantees (these are distinct mechanisms):
 - Total upstream deadline: CATALOG_DEADLINE_SECONDS (12s), strictly
   shorter than the app consumer timeout (15s in
-  POLZA-READONLY-PRICING-CATALOG-001). It is enforced during the body
-  read even when the upstream keeps making progress with slow chunks:
-  every raw recv is bounded by the remaining budget and the deadline is
-  re-checked between chunks, so the single serialized server can never be
-  occupied past the caller's patience.
-- Per-recv idle window: UPSTREAM_IDLE_TIMEOUT_SECONDS (5s). It bounds one
-  recv (and therefore the header phase, after which the total deadline is
-  re-checked); it is not the total deadline and not a body limit.
-- Body limit: MAX_RESPONSE_BYTES (2 MiB, above the measured 782055-byte
-  production catalog). A declared Content-Length above the limit fails
-  immediately, chunked framing is rejected, and a truncated declared body
-  fails closed. A body without Content-Length is read to EOF under the
-  same idle window and total deadline.
+  POLZA-READONLY-PRICING-CATALOG-001). It is re-checked before the
+  request, around the header wait and between body chunks, and every
+  raw recv is bounded by the remaining budget, so an upstream that
+  keeps making progress with slow chunks still stops at the deadline
+  and the single serialized server is never occupied past the caller's
+  patience. The guarantee is nominal with respect to DNS: name
+  resolution inside create_connection is not bounded by a socket
+  deadline (a platform limitation), so it is not claimed as
+  DNS-inclusive.
+- Header wait: bounded per recv by the idle window and never by more
+  than the remaining total budget; the total deadline is re-checked as
+  soon as the headers complete.
+- Per-recv idle window: UPSTREAM_IDLE_TIMEOUT_SECONDS (5s). It bounds
+  one recv; it is not the total deadline and not a body limit.
+- Body limit: MAX_RESPONSE_BYTES (2 MiB, above the measured production
+  catalog and above the 780914-byte direct credential-free HTTP/1.1
+  observation). A declared Content-Length above the limit fails
+  immediately, chunked framing is rejected, and a truncated declared
+  body fails closed. A body without Content-Length is read to EOF
+  under the same bounds. The supported wire matches the observed
+  production shape (HTTP/1.1 200, application/json, Content-Length)
+  and is not broadened.
+- Transport handle: getresponse() may detach and close conn.sock on a
+  "Connection: close" response (will_close); the body is then read
+  through a separately captured socket handle, closed together with
+  the response at the end of every request.
 
 Application access is Unix-socket only on a dedicated directory with its
 own owner and group; there is no public port, no TCP listener, and the
@@ -91,12 +104,19 @@ def error(code: str) -> bytes:
 def fetch_catalog(deadline: float) -> tuple[int, bytes]:
     """One fixed-origin credential-free HTTPS GET; never retried.
 
-    The body read enforces BOTH the per-recv idle window and the absolute
-    total deadline: every iteration performs exactly one raw recv bounded
-    by the remaining budget (``resp.fp.read1``) and re-checks the clock, so
-    an upstream that keeps a response alive with slow chunks — making
-    progress yet never finishing — still stops at the total deadline
-    instead of stretching a bare socket inactivity timeout forever.
+    The connected transport is kept in a local handle: getresponse() may
+    detach and close conn.sock when the response says "Connection: close"
+    (will_close), and the body then lives on the detached socket file
+    object while conn.sock is already None. Both bounds are enforced as
+    distinct mechanisms: the header wait is bounded per recv by the idle
+    window and never by more than the remaining total budget (the total
+    deadline is re-checked as soon as the headers complete), and the body
+    read enforces the absolute total deadline even when the upstream keeps
+    making progress with slow chunks — every iteration performs exactly one
+    raw recv bounded by the remaining budget (``resp.fp.read1``) and
+    re-checks the clock. Name resolution is not bounded by a socket
+    deadline (a platform limitation), so the total guarantee is nominal
+    with respect to DNS.
     """
     if deadline - time.monotonic() <= 0:
         raise TimeoutError("RELAY_DEADLINE")
@@ -104,11 +124,22 @@ def fetch_catalog(deadline: float) -> tuple[int, bytes]:
         HOST, PORT, context=TLS,
         timeout=min(CONNECT_TIMEOUT_SECONDS, deadline - time.monotonic()),
     )
+    sock = None
+    resp = None
     try:
         # No Authorization is ever attached: the catalog route is anonymous.
         conn.request("GET", MODELS_PATH, headers={
             "Accept": "application/json", "Accept-Encoding": "identity",
         })
+        # Captured before getresponse(): a will_close response detaches and
+        # closes conn.sock, leaving the body on the detached file object.
+        sock = conn.sock
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("RELAY_DEADLINE")
+        # Bound the header wait: each recv stops at the idle window and
+        # never at more than the remaining total budget.
+        sock.settimeout(min(UPSTREAM_IDLE_TIMEOUT_SECONDS, remaining))
         resp = conn.getresponse()
         if deadline - time.monotonic() <= 0:
             raise TimeoutError("RELAY_DEADLINE")  # header phase consumed it
@@ -133,7 +164,7 @@ def fetch_catalog(deadline: float) -> tuple[int, bytes]:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("RELAY_DEADLINE")
-            conn.sock.settimeout(min(UPSTREAM_IDLE_TIMEOUT_SECONDS, remaining))
+            sock.settimeout(min(UPSTREAM_IDLE_TIMEOUT_SECONDS, remaining))
             chunk = resp.fp.read1(min(RESPONSE_READ_CHUNK, limit - len(data)))
             if not chunk:
                 break  # EOF
@@ -142,7 +173,14 @@ def fetch_catalog(deadline: float) -> tuple[int, bytes]:
             return 502, error("RELAY_UPSTREAM_ERROR")  # oversized or truncated
         return 200, bytes(data)
     finally:
+        # Deadline handles are cleaned up per request: conn.close() releases
+        # an attached transport, resp.close() releases the detached file
+        # object, and the captured handle is closed idempotently either way.
         conn.close()
+        if resp is not None:
+            resp.close()
+        if sock is not None:
+            sock.close()
 
 
 class Server(getattr(socketserver, "UnixStreamServer", socketserver.TCPServer)):
