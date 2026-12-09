@@ -1,16 +1,22 @@
-"""Import-safe Polza model catalog and RUB cost parsers; no HTTP surface."""
+"""Import-safe Polza API transport; RUB costs, fixed endpoints, no live billing."""
 
 from __future__ import annotations
 
+import json
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import httpx
 
+
+POLZA_BASE_URL = "https://polza.ai/api/v1"
 POLZA_PROVIDER_ID = "polza"
 POLZA_PUBLIC_PREFIX = "polza:"
 POLZA_CATALOG_SOURCE = "polza:/api/v1/models"
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
+_ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
 class PolzaTransportError(RuntimeError):
@@ -137,3 +143,112 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
         })
     result.sort(key=lambda model: (model["name"].casefold(), model["id"]))
     return result
+
+
+def _safe_error_code(body: bytes) -> str:
+    try:
+        payload = json.loads(body)
+        error = payload.get("error") if isinstance(payload, dict) else None
+        code = error.get("code") if isinstance(error, dict) else None
+        if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
+            return "POLZA_" + code
+    except (ValueError, TypeError):
+        pass
+    return "POLZA_HTTP_ERROR"
+
+
+async def _read_bounded_body(response: httpx.Response) -> bytes:
+    """Read the body under the finite byte cap before any parsing.
+
+    Identity encoding is mandatory: a compressed body can inflate past the
+    cap while decoding, so any actual non-identity Content-Encoding is
+    rejected before the body is consumed and nothing is read. The cap is
+    enforced while streaming; the remaining budget is checked before each
+    append, so a single oversized chunk cannot extend the buffer past the
+    cap. A rejected response closes the stream without draining the
+    remainder, instead of buffering the whole body first.
+    """
+    for token in (response.headers.get("content-encoding") or "").split(","):
+        encoding = token.strip().lower()
+        if encoding and encoding != "identity":
+            raise PolzaTransportError(
+                "POLZA_CONTENT_ENCODING_UNSUPPORTED", status_code=response.status_code,
+            )
+    data = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(data) + len(chunk) > MAX_RESPONSE_BYTES:
+            raise PolzaTransportError("POLZA_RESPONSE_TOO_LARGE", status_code=response.status_code)
+        data.extend(chunk)
+    return bytes(data)
+
+
+async def _json_request(
+    method: str,
+    endpoint: str,
+    *,
+    api_key: str,
+    json_body: dict[str, Any] | None = None,
+    timeout_seconds: float = 45.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, Any]:
+    if not isinstance(api_key, str) or not api_key.startswith("pza_") or len(api_key) < 8 or len(api_key) > 512:
+        raise ValueError("POLZA_API_KEY_INVALID")
+    if not 1 <= timeout_seconds <= 600:
+        raise ValueError("POLZA_TIMEOUT_INVALID")
+    headers = {
+        "Authorization": f"Bearer {api_key}", "Accept": "application/json",
+        "Accept-Encoding": "identity",
+    }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(timeout_seconds),
+            transport=transport,
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            async with client.stream(
+                method, POLZA_BASE_URL + endpoint, headers=headers, json=json_body,
+            ) as response:
+                body = await _read_bounded_body(response)
+    except httpx.HTTPError:
+        raise PolzaTransportError("POLZA_CONNECTION_FAILED") from None
+    if response.status_code >= 400 or 300 <= response.status_code < 400:
+        raise PolzaTransportError(_safe_error_code(body), status_code=response.status_code)
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        raise PolzaTransportError("POLZA_RESPONSE_INVALID", status_code=response.status_code) from None
+    if not isinstance(parsed, dict):
+        raise PolzaTransportError("POLZA_RESPONSE_INVALID", status_code=response.status_code)
+    return parsed
+
+
+async def fetch_polza_models(
+    *, api_key: str, timeout_seconds: float = 15.0, transport: httpx.AsyncBaseTransport | None = None,
+) -> list[dict[str, Any]]:
+    return parse_polza_models(await _json_request(
+        "GET", "/models", api_key=api_key, timeout_seconds=timeout_seconds, transport=transport,
+    ))
+
+
+async def request_polza_chat_completion(
+    *,
+    api_key: str,
+    model_id: str,
+    messages: list[dict[str, Any]],
+    timeout_seconds: float = 90.0,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, Any]:
+    upstream = _upstream_id(model_id)
+    if not isinstance(messages, list) or not messages or not all(isinstance(item, dict) for item in messages):
+        raise ValueError("POLZA_MESSAGES_INVALID")
+    payload = await _json_request(
+        "POST", "/chat/completions",
+        api_key=api_key, json_body={"model": upstream, "messages": messages, "stream": False},
+        timeout_seconds=timeout_seconds, transport=transport,
+    )
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise PolzaTransportError("POLZA_CHAT_RESPONSE_INVALID")
+    extract_polza_actual_cost_rub(payload)
+    return payload
