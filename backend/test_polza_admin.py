@@ -1,6 +1,7 @@
 """Polza admin must not reveal credentials or activate paid routing."""
 
 import asyncio
+import os
 import sqlite3
 from types import SimpleNamespace
 
@@ -20,6 +21,26 @@ KEY_RESPONSE = {"limit": 5, "limit_remaining": 0, "usage": 5,
                 "label": FAKE, "creator_user_id": "not-returned"}
 
 
+class _MemorySecretStore:  # MemorySecretStore pattern: file holds metadata only, secret stays in memory
+    source = "test-memory"
+
+    def __init__(self, root):
+        self.root, self.values = root, {}
+
+    def path_for(self, name): return self.root / f"{name}.secret"
+    def get(self, name): return self.values.get(name, "")
+    def exists(self, name): return bool(self.get(name))
+
+    def set(self, name, value):
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.path_for(name).write_text('{"updatedAt": "test"}', encoding="utf-8")
+        self.values[name] = value
+
+    def delete(self, name):
+        self.path_for(name).unlink(missing_ok=True)
+        return self.values.pop(name, None) is not None
+
+
 @pytest.fixture
 def admin_app(tmp_path):
     from backend.app.security.linux_secret_store import LinuxSecretStore
@@ -29,7 +50,7 @@ def admin_app(tmp_path):
         return sqlite3.connect(db_file)
     with db() as conn:
         conn.execute("CREATE TABLE admin_settings(key TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT)")
-    store = LinuxSecretStore(tmp_path / "secrets")
+    store = (LinuxSecretStore if os.name == "posix" else _MemorySecretStore)(tmp_path / "secrets")
     store.set("openrouter_api_key", "different-provider")
     audit, called = [], []
     def require_admin(request: Request):
