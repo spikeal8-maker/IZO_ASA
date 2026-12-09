@@ -12,15 +12,32 @@ so any credential on this socket is refused here and never leaves the
 process.
 
 The upstream is exactly one fixed HTTPS origin (polza.ai:443) with default
-TLS validation. Redirects are never followed, nothing is retried, the
-upstream body is bounded above the measured production catalog (782055
-bytes), and errors are bounded and sanitized: a fixed uppercase code only,
-never an upstream message, header, body or redirect target. Application
-access is Unix-socket only on a dedicated directory with its own owner and
-group; there is no public port, no TCP listener, and the process starts
-only when explicitly launched (the companion compose.polza-catalog.yml is
-profiled and off by default). Deployment and activation are out of scope
-for this package.
+TLS validation. Redirects are never followed, nothing is retried, and
+errors are bounded and sanitized: a fixed uppercase code only, never an
+upstream message, header, body or redirect target.
+
+Exact timeout and size guarantees (these are distinct mechanisms):
+- Total upstream deadline: CATALOG_DEADLINE_SECONDS (12s), strictly
+  shorter than the app consumer timeout (15s in
+  POLZA-READONLY-PRICING-CATALOG-001). It is enforced during the body
+  read even when the upstream keeps making progress with slow chunks:
+  every raw recv is bounded by the remaining budget and the deadline is
+  re-checked between chunks, so the single serialized server can never be
+  occupied past the caller's patience.
+- Per-recv idle window: UPSTREAM_IDLE_TIMEOUT_SECONDS (5s). It bounds one
+  recv (and therefore the header phase, after which the total deadline is
+  re-checked); it is not the total deadline and not a body limit.
+- Body limit: MAX_RESPONSE_BYTES (2 MiB, above the measured 782055-byte
+  production catalog). A declared Content-Length above the limit fails
+  immediately, chunked framing is rejected, and a truncated declared body
+  fails closed. A body without Content-Length is read to EOF under the
+  same idle window and total deadline.
+
+Application access is Unix-socket only on a dedicated directory with its
+own owner and group; there is no public port, no TCP listener, and the
+process starts only when explicitly launched (the companion
+compose.polza-catalog.yml is profiled and off by default). Deployment and
+activation are out of scope for this package.
 """
 from __future__ import annotations
 
@@ -51,7 +68,18 @@ HEALTHZ_PATH = "/healthz"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 CONNECT_TIMEOUT_SECONDS = 5
 CONNECTION_TIMEOUT_SECONDS = 5
-CATALOG_DEADLINE_SECONDS = 20.0
+# Enforced TOTAL upstream budget. Strictly shorter than the app consumer
+# timeout (CATALOG_TIMEOUT_SECONDS = 15 in POLZA-READONLY-PRICING-CATALOG-
+# 001) so the relay always answers — or sanitizes — before the consumer
+# gives up, and the single serialized server is never occupied past the
+# caller's patience. Unlike a bare socket timeout this is not reset by an
+# upstream that keeps making progress with slow chunks.
+CATALOG_DEADLINE_SECONDS = 12.0
+# Per-recv idle window; distinct from the total deadline and from the
+# body limit (see the module docstring).
+UPSTREAM_IDLE_TIMEOUT_SECONDS = 5.0
+# One raw recv per loop iteration keeps the deadline check exact.
+RESPONSE_READ_CHUNK = 65536
 TLS = ssl.create_default_context()
 
 
@@ -61,7 +89,15 @@ def error(code: str) -> bytes:
 
 
 def fetch_catalog(deadline: float) -> tuple[int, bytes]:
-    """One fixed-origin credential-free HTTPS GET; never retried."""
+    """One fixed-origin credential-free HTTPS GET; never retried.
+
+    The body read enforces BOTH the per-recv idle window and the absolute
+    total deadline: every iteration performs exactly one raw recv bounded
+    by the remaining budget (``resp.fp.read1``) and re-checks the clock, so
+    an upstream that keeps a response alive with slow chunks — making
+    progress yet never finishing — still stops at the total deadline
+    instead of stretching a bare socket inactivity timeout forever.
+    """
     if deadline - time.monotonic() <= 0:
         raise TimeoutError("RELAY_DEADLINE")
     conn = http.client.HTTPSConnection(
@@ -73,9 +109,9 @@ def fetch_catalog(deadline: float) -> tuple[int, bytes]:
         conn.request("GET", MODELS_PATH, headers={
             "Accept": "application/json", "Accept-Encoding": "identity",
         })
-        if conn.sock is not None:
-            conn.sock.settimeout(max(0.001, deadline - time.monotonic()))
         resp = conn.getresponse()
+        if deadline - time.monotonic() <= 0:
+            raise TimeoutError("RELAY_DEADLINE")  # header phase consumed it
         if resp.status != 200:
             # A 3xx Location or any other non-200 is never followed and
             # never echoed; it collapses into one sanitized code.
@@ -84,10 +120,27 @@ def fetch_catalog(deadline: float) -> tuple[int, bytes]:
         encoding = (resp.getheader("Content-Encoding", "") or "").strip().lower()
         if media != "application/json" or encoding not in ("", "identity"):
             return 502, error("RELAY_UPSTREAM_ERROR")
-        data = resp.read(MAX_RESPONSE_BYTES + 1)
-        if len(data) > MAX_RESPONSE_BYTES:
+        if resp.chunked:
+            # Chunked framing is rejected: the fixed vendor sends a plain
+            # Content-Length body, and framing bytes must never leak through.
             return 502, error("RELAY_UPSTREAM_ERROR")
-        return 200, data
+        length = resp.length
+        if length is not None and length > MAX_RESPONSE_BYTES:
+            return 502, error("RELAY_UPSTREAM_ERROR")  # declared-oversize, no read
+        limit = length if length is not None else MAX_RESPONSE_BYTES + 1
+        data = bytearray()
+        while len(data) < limit:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("RELAY_DEADLINE")
+            conn.sock.settimeout(min(UPSTREAM_IDLE_TIMEOUT_SECONDS, remaining))
+            chunk = resp.fp.read1(min(RESPONSE_READ_CHUNK, limit - len(data)))
+            if not chunk:
+                break  # EOF
+            data.extend(chunk)
+        if len(data) > MAX_RESPONSE_BYTES or (length is not None and len(data) < length):
+            return 502, error("RELAY_UPSTREAM_ERROR")  # oversized or truncated
+        return 200, bytes(data)
     finally:
         conn.close()
 

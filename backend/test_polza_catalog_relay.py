@@ -1,16 +1,19 @@
 """POLZA-CATALOG-RELAY-001: the catalog-only relay wire contract.
 
 No real network anywhere: the fake upstream is an in-process fake
-HTTPSConnection, and the targeted real-socket fixture drives the actual
-AF_UNIX server with a raw Unix-socket client (skipped where AF_UNIX is
-unavailable; it executes for real inside the Linux dev image). The tests
+HTTPSConnection, and the targeted real-socket fixtures drive the actual
+server with raw synthetic sockets — an AF_UNIX client/server pair (skipped
+where AF_UNIX is unavailable; it executes for real inside the Linux dev
+image) and a socket pair standing in for the vendor connection. The tests
 prove the relay serves exactly one anonymous credential-free GET, denies
 every other method/path/query, never accepts or forwards an Authorization,
-never follows redirects, bounds bodies and timeouts, and sanitizes
-failures. The accepted read-only and chat relays must stay byte-identical.
-The app-side no-TCP-fallback and last-good-preservation guarantees live in
-POLZA-READONLY-PRICING-CATALOG-001 (test_polza_readonly_catalog.py and
-test_polza_catalog_socket_e2e.py) and are not re-proven here.
+never follows redirects, bounds bodies, and — beyond a bare idle timeout —
+enforces a TOTAL upstream deadline even when a slow-drip upstream keeps
+making progress with chunks that never finish. The accepted read-only and
+chat relays must stay byte-identical. The app-side no-TCP-fallback and
+last-good-preservation guarantees live in POLZA-READONLY-PRICING-CATALOG-
+001 (test_polza_readonly_catalog.py and test_polza_catalog_socket_e2e.py)
+and are not re-proven here.
 """
 import hashlib
 import http.client
@@ -20,6 +23,7 @@ import json
 import socket
 import ssl
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -57,19 +61,45 @@ def test_compose_is_profiled_and_has_no_public_port():
 
 
 class FakeResponse:
-    def __init__(self, status=200, media="application/json", data=b"{}", headers=None):
+    """In-process stand-in for an http.client.HTTPResponse after begin().
+
+    Exposes exactly the surface fetch_catalog uses: status, getheader,
+    chunked, length and fp.read1 — one synthetic raw recv per call, so the
+    deadline/idle contract is observable (reads and per-recv timeouts are
+    recorded).
+    """
+
+    def __init__(self, status=200, media="application/json", data=b"{}", length=None, chunked=False):
         self.status = status
         self.media = media
-        self.data = data
-        self.headers = headers or {}
+        self.length = len(data) if length is None else length
+        self.chunked = chunked
+        self.reads = []
+        self._data = data
+        self._offset = 0
+        owner = self
+
+        class FakeFP:
+            def read1(self, size):
+                owner.reads.append(size)
+                chunk = owner._data[owner._offset:owner._offset + size]
+                owner._offset += len(chunk)
+                return chunk
+
+        self.fp = FakeFP()
 
     def getheader(self, name, default=None):
         if name == "Content-Type":
             return self.media
-        return self.headers.get(name, default)
+        return default
 
-    def read(self, size=-1):
-        return self.data if size is None or size < 0 else self.data[:size]
+
+class FakeSock:
+    def __init__(self):
+        self.timeouts = []
+
+    def settimeout(self, value):
+        self.timeouts.append(value)
 
 
 @pytest.fixture
@@ -80,7 +110,7 @@ def upstream(monkeypatch):
     class FakeHTTPSConnection:
         def __init__(self, host, port, *, context=None, timeout=None):
             self.host, self.port, self.context, self.timeout = host, port, context, timeout
-            self.sock = None
+            self.sock = FakeSock()
             self.calls = []
             state.instances.append(self)
 
@@ -199,7 +229,7 @@ def test_healthz_answers_without_host_or_upstream(upstream):
 
 
 def test_redirects_are_never_followed_or_echoed(upstream):
-    upstream.response = FakeResponse(status=302, headers={"Location": "https://elsewhere.invalid/steal"})
+    upstream.response = FakeResponse(status=302)
     response = run_handler(get_packet())
     assert status_of(response) == "502"
     assert json.loads(body_of(response)) == {"error": {"code": "RELAY_UPSTREAM_ERROR"}}
@@ -207,9 +237,58 @@ def test_redirects_are_never_followed_or_echoed(upstream):
     assert len(upstream.instances) == 1  # exactly one attempt, never followed
 
 
-def test_oversized_upstream_body_fails_closed(upstream):
-    upstream.response = FakeResponse(data=b"x" * (relay.MAX_RESPONSE_BYTES + 5))
+def test_declared_oversize_fails_before_reading_any_body(upstream):
+    upstream.response = FakeResponse(data=b"", length=relay.MAX_RESPONSE_BYTES + 1)
     assert status_of(run_handler(get_packet())) == "502"
+    assert upstream.response.reads == []  # no buffering for an impossible body
+
+
+def test_chunked_framing_is_rejected(upstream):
+    upstream.response = FakeResponse(data=b"{}", chunked=True)
+    assert status_of(run_handler(get_packet())) == "502"
+    assert upstream.response.reads == []  # framing bytes never leak through
+
+
+def test_truncated_declared_body_fails_closed(upstream):
+    upstream.response = FakeResponse(data=b"x" * 40, length=100)
+    assert status_of(run_handler(get_packet())) == "502"
+
+
+def test_eof_terminated_body_is_accepted_within_bounds(upstream):
+    upstream.response = FakeResponse(data=b'{"data":[]}', length=None)
+    result = run_handler(get_packet())
+    assert status_of(result) == "200" and body_of(result) == b'{"data":[]}'
+
+
+def test_representative_sized_catalog_passes_through_byte_exact(upstream):
+    # Representative realistic scale: above the measured 782055-byte
+    # production response and below the 2 MiB bound, consumed one raw recv
+    # at a time so every recv stays under the idle window and chunk size.
+    data = json.dumps({"data": [
+        {"id": f"synth/model-{index:03d}", "description": "R" * 1900,
+         "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "7.50",
+                                      "completion_per_million": "22.50"}}}
+        for index in range(387)]}, ensure_ascii=False).encode("utf-8")
+    assert len(data) > 782_055
+    upstream.response = FakeResponse(data=data)
+    result = run_handler(get_packet())
+    assert status_of(result) == "200" and body_of(result) == data
+    assert upstream.response.reads
+    assert all(size <= relay.RESPONSE_READ_CHUNK for size in upstream.response.reads)
+
+
+def test_every_recv_is_bounded_by_idle_and_remaining_budget(upstream):
+    run_handler(get_packet())
+    timeouts = upstream.instances[0].sock.timeouts
+    assert timeouts
+    assert all(0 < value <= relay.UPSTREAM_IDLE_TIMEOUT_SECONDS for value in timeouts)
+
+
+def test_total_deadline_is_shorter_than_the_app_consumer_timeout():
+    # App consumer: CATALOG_TIMEOUT_SECONDS = 15 in
+    # POLZA-READONLY-PRICING-CATALOG-001 (backend/app/services/polza_catalog.py).
+    assert relay.CATALOG_DEADLINE_SECONDS < 15.0
+    assert relay.UPSTREAM_IDLE_TIMEOUT_SECONDS > 0
 
 
 @pytest.mark.parametrize("response", [
@@ -245,6 +324,52 @@ def test_upstream_reset_is_bounded_and_sanitized(upstream):
     result = run_handler(get_packet())
     assert status_of(result) == "502"
     assert json.loads(body_of(result)) == {"error": {"code": "RELAY_UPSTREAM_ERROR"}}
+
+
+def test_slow_drip_body_stops_at_the_total_deadline(monkeypatch):
+    # A synthetic socket pair stands in for the vendor connection: the
+    # upstream keeps making progress with slow chunks that never finish, so
+    # only the enforced TOTAL deadline can stop the read — a bare socket
+    # inactivity timeout would stretch forever and hold the single
+    # serialized server past the consumer's patience. No real network.
+    monkeypatch.setattr(relay, "CATALOG_DEADLINE_SECONDS", 2.0)
+    monkeypatch.setattr(relay, "UPSTREAM_IDLE_TIMEOUT_SECONDS", 5.0)  # idle > total
+    client, server = socket.socketpair()
+    progress = {"bytes": 0}
+
+    def drip():
+        try:
+            server.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                           b"Content-Length: 500000\r\n\r\n")
+            while True:
+                server.sendall(b"x" * 64)
+                progress["bytes"] += 64
+                time.sleep(0.04)
+        except OSError:
+            pass  # the relay closes the connection at the deadline
+
+    thread = threading.Thread(target=drip, daemon=True)
+    thread.start()
+
+    class LocalHTTPS(http.client.HTTPConnection):
+        def __init__(self, host, port, **kwargs):
+            super().__init__(host, port, timeout=kwargs.get("timeout"))
+
+        def connect(self):
+            self.sock = client  # the synthetic pair: no TLS, no network
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", LocalHTTPS)
+    started = time.monotonic()
+    try:
+        result = run_handler(get_packet())
+        elapsed = time.monotonic() - started
+        assert status_of(result) == "504"
+        assert json.loads(body_of(result)) == {"error": {"code": "RELAY_TIMEOUT"}}
+        assert elapsed < 8.0  # bounded by the patched 2s deadline, not the drip
+        assert progress["bytes"] > 1024  # the upstream genuinely kept making progress
+    finally:
+        client.close()
+        server.close()
 
 
 # --- targeted real-socket fixture (AF_UNIX; skipped on hosts without it) --------
