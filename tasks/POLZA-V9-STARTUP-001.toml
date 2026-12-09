@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-V9-STARTUP-001"
-baseSha = "d0412e150661e26f86abefb79bfce2d58b90f522"
+baseSha = "19f9c762459572ef911db4ecde692fe013bda960"
 goal = "Make the lane-B migration v9 (additive provider_cost_rub column on phone_chat_messages) a real part of the standard startup path: define PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION (version 9) in the native migration ledger, wire it into init_db after the release-finish migration, raise the supported ledger head to v9, and prove the whole startup chain (fresh, legacy replay and idempotent re-run) with fixture-only tests."
 userOutcome = "A running IZO deployment migrates its chat history to schema v9 exactly once at startup; the accepted POLZA-RUB-SETTLEMENT-001 request-cost resolution has a durable column to write into; no provider, network, billing or default behavior changes."
 beforeScenario = "The v9 provider-cost migration exists only inside the unmerged lane-B experiment stack (9d5589c on base c4a3b1f); on actual main d091946 the startup ledger stops at version 8 (release finish) and phone_chat_messages has no provider_cost_rub column."
