@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-ADMIN-EGRESS-001"
-baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+baseSha = "e345a88edd36aac4f9b67787e5e145d6dd31ef8d"
 goal = "Package the protected Linux test Polza read-only relay over a private Unix socket."
 userOutcome = "Prepare an opt-in closed relay for the admin key check; no application activation."
 beforeScenario = "The isolated test backend cannot resolve or contact polza.ai."
