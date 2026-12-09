@@ -82,8 +82,8 @@ def test_catalog_reads_openai_models_endpoint_and_bounds_rows():
         (httpx.Response(200, json={"data": {"id": "not-a-list"}}), None),
         (httpx.Response(200, json=[]), None),
         (httpx.Response(503, json={"error": "unavailable"}), "HTTPStatusError"),
-        (httpx.Response(200, content=b"not-json"), "JSONDecodeError"),
-        (httpx.Response(200, content=b"x" * (boundary.MAX_CATALOG_BYTES + 1), headers={"Content-Type": "application/json"}), "ValueError"),
+        (httpx.Response(200, content=b"not-json"), "RuntimeError"),
+        (httpx.Response(200, content=b"x" * (boundary.MAX_CATALOG_BYTES + 1), headers={"Content-Type": "application/json"}), "RuntimeError"),
     ],
 )
 def test_catalog_preserves_safe_fallbacks(response: httpx.Response, expected_error: str | None):
@@ -278,6 +278,49 @@ def test_stream_enforces_chunk_limit(monkeypatch):
 
     with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула слишком много фрагментов потока\.$"):
         collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
+
+
+def test_catalog_stops_reading_at_the_byte_cap(monkeypatch):
+    monkeypatch.setattr(boundary, "MAX_CATALOG_BYTES", 64)
+    read_bytes = 0
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        async def body():
+            nonlocal read_bytes
+            for _ in range(200):
+                read_bytes += 4096
+                yield b"x" * 4096
+        return httpx.Response(200, headers={"Content-Type": "application/json"}, content=body())
+
+    result = run(fetch_llama_cpp_models_status(base_url="http://llama.test", transport=httpx.MockTransport(handler)))
+
+    assert result["ok"] is False
+    assert 0 < read_bytes <= 8192  # The cap stops the read mid-stream, not after full buffering.
+
+
+def test_buffered_chat_rejects_malformed_success_json_without_leaking():
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b'{"choices": [{"message": {"content": "SECRET-MARKER"')
+
+    with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула недопустимый ответ\.$") as excinfo:
+        run(request_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
+
+    assert "SECRET-MARKER" not in str(excinfo.value)
+
+
+def test_stream_enforces_absolute_deadline():
+    started = False
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal started
+        started = True
+        await asyncio.sleep(1)
+        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=sse([delta("текст")]))
+
+    with pytest.raises(TimeoutError):
+        collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=0.05, transport=httpx.MockTransport(handler)))
+
+    assert started
 
 
 def test_package_export_matches_module_surface():
