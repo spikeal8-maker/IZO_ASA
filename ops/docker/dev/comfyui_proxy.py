@@ -23,6 +23,10 @@ MODEL = "flux-2-klein-4b-fp8.safetensors"
 ENCODER, VAE = "qwen_3_4b.safetensors", "flux2-vae.safetensors"
 CAPABILITIES = {"/object_info", "/system_stats", "/flux_klein/models",
                 "/flux_klein/config", "/flux_klein/workflow_t2i", "/queue"}
+# Legacy FluxKleinOneNode routes: native ComfyUI lacks them; only an upstream
+# 404 may trigger the approved source-owned fallback below.
+LEGACY_CATALOG_ROUTES = frozenset({"/flux_klein/models", "/flux_klein/config",
+                                    "/flux_klein/workflow_t2i"})
 # Exact application-owned T2I topology. File/HTTP/custom nodes and extra inputs
 # cannot reach the provider. This is validation, not another workflow builder.
 GRAPH = {
@@ -40,11 +44,77 @@ GRAPH = {
     "FK:152": ("VAEDecode", {"samples": ["FK:171", 0], "vae": ["FK:153", 0]}),
     "FK:86": ("SaveImage", {"filename_prefix": "@prefix", "images": ["FK:152", 0]}),
 }
+# Native class types the approved T2I topology depends on; the fallback catalog
+# is published only when upstream object_info confirms every one of them.
+NATIVE_REQUIRED_NODES = frozenset(kind for kind, _ in GRAPH.values())
+# The approved asset file must appear exactly in its loader's native object_info
+# input enum; a missing or invalid enum is treated the same as a missing asset.
+NATIVE_ASSET_CHECKS = (("UNETLoader", "unet_name", MODEL),
+                       ("CLIPLoader", "clip_name", ENCODER),
+                       ("VAELoader", "vae_name", VAE))
+NATIVE_TEMPLATE_VALUES = {"@text": "", "@size": 1024, "@seed": 0, "@shift": 3,
+                          "@one": 1, "@prefix": "one-node-flux-2-klein/FK"}
+
+
+def native_template():
+    """Fixed T2I template for native ComfyUI. The result re-validates through
+    workflow(..., template=True) before any response, so nothing unapproved can be published."""
+    template = {}
+    for key, (kind, expected) in GRAPH.items():
+        inputs = {field: NATIVE_TEMPLATE_VALUES[spec] if isinstance(spec, str) and spec in NATIVE_TEMPLATE_VALUES else spec
+                  for field, spec in expected.items()}
+        template[key] = {"class_type": kind, "inputs": inputs}
+    return template
+
+
+def history_image(item, namespace):
+    """History image adapter: only validated filename/subfolder/type are kept;
+    extra native metadata is discarded and never reaches the response."""
+    require(isinstance(item, dict) and {"filename", "subfolder", "type"} <= set(item))
+    return view_parameters({key: item[key] for key in ("filename", "subfolder", "type")}, namespace)
 
 
 class Denied(Exception):
     def __init__(self, code="COMFY_POLICY_DENIED", status=403):
         self.code, self.status = code, status
+
+
+def native_asset_confirmed(payload, kind, field, approved):
+    """Exact approved-asset check inside one loader enum; ComfyUI reports a folder
+    enum as ``[choices, properties]`` and anything else is not confirmed."""
+    node = payload.get(kind)
+    inputs = node.get("input") if isinstance(node, dict) else None
+    if not isinstance(inputs, dict):
+        return False
+    for group in ("required", "optional"):
+        spec = inputs.get(group)
+        if isinstance(spec, dict) and field in spec:
+            entry = spec[field]
+            return (isinstance(entry, list) and len(entry) == 2
+                    and isinstance(entry[0], list) and approved in entry[0])
+    return False
+
+
+def native_object_info(config, deadline):
+    """Fetch the pinned upstream object_info (bounded, no redirect)."""
+    remaining = deadline - time.monotonic()
+    require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
+    connection, timer = bounded_upstream(config, deadline)
+    try:
+        connection.request("GET", "/object_info",
+                           headers={"Accept": "application/json", "Connection": "close"})
+        response = connection.getresponse()
+        require(response.status == 200, "COMFY_NATIVE_UNSUPPORTED", 502)  # No redirect follow.
+        require(response.getheader("Content-Encoding") in {None, "identity"}, "COMFY_RESPONSE_ENCODING", 502)
+        require(response.getheader("Content-Type", "").split(";")[0] == "application/json", "COMFY_RESPONSE_INVALID", 502)
+        raw = response.read(JSON_LIMIT + 1)
+        require(len(raw) <= JSON_LIMIT, "COMFY_RESPONSE_TOO_LARGE", 502)
+        payload = strict_json(raw)
+        require(isinstance(payload, dict), "COMFY_RESPONSE_INVALID", 502)
+        return payload
+    finally:
+        timer.cancel()
+        connection.close()
 
 
 def require(value, code="COMFY_POLICY_DENIED", status=403):
@@ -112,6 +182,25 @@ class DeadlineSocket(socket.socket):
     def sendall(self, data, flags=0):
         self.set_remaining_timeout()
         return super().sendall(data, flags)
+
+
+def bounded_upstream(config, deadline):
+    """One upstream connection under one absolute deadline; failed setup releases the connection and its own timer."""
+    connection = http.client.HTTPConnection(config["host"], config["port"],
+                                            timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, deadline - time.monotonic()))
+    timer = None
+    try:
+        connection.connect()
+        connection.sock = DeadlineSocket(connection.sock, deadline)
+        timer = threading.Timer(max(0.001, deadline - time.monotonic()), close_socket, args=(connection.sock,))
+        timer.daemon = True
+        timer.start()
+        return connection, timer
+    except BaseException:
+        if timer:
+            timer.cancel()
+        connection.close()
+        raise
 
 
 def configuration(env):
@@ -218,6 +307,19 @@ class Policy:
             return "/view?" + urlencode(params), None
         raise Denied()
 
+    def native_fallback(self, path, deadline):
+        """Source-owned approved responses for a native 404, published only after
+        upstream object_info confirms every required node and approved asset (default deny)."""
+        payload = native_object_info(self.config, deadline)
+        require(NATIVE_REQUIRED_NODES <= set(payload), "COMFY_NATIVE_UNSUPPORTED", 502)
+        require(all(native_asset_confirmed(payload, kind, field, approved) for kind, field, approved in NATIVE_ASSET_CHECKS),
+                "COMFY_NATIVE_UNSUPPORTED", 502)
+        if path == "/flux_klein/models":
+            return {"diffusion_models": [MODEL], "text_encoders": [ENCODER], "vaes": [VAE], "loras": []}
+        if path == "/flux_klein/config":
+            return {}  # Shared provider's prompts/templates are not this instance's data.
+        return workflow(native_template(), self.config["namespace"], template=True)
+
     def response(self, path, data):
         require(isinstance(data, dict), "COMFY_RESPONSE_INVALID", 502)
         namespace = self.config["namespace"]
@@ -250,7 +352,7 @@ class Policy:
                 saved = outputs["FK:86"]
                 require(isinstance(saved, dict) and set(saved) == {"images"}
                         and isinstance(saved["images"], list) and len(saved["images"]) <= 1)
-                clean["FK:86"] = {"images": [view_parameters(item, namespace) for item in saved["images"]]}
+                clean["FK:86"] = {"images": [history_image(item, namespace) for item in saved["images"]]}
                 require(all(item["subfolder"] == namespace + "/" + client[len(namespace) + 1:]
                             for item in clean["FK:86"]["images"]))
             return {pid: {"outputs": clean, "status": {"status_str": status["status_str"],
@@ -337,19 +439,18 @@ class Handler(BaseHTTPRequestHandler):
             remaining = self.deadline - time.monotonic()
             require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
             upstream_deadline = min(self.deadline, time.monotonic() + UPSTREAM_DEADLINE)
-            upstream = http.client.HTTPConnection(config["host"], config["port"],
-                timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, upstream_deadline - time.monotonic()))
-            upstream.connect()
-            upstream.sock = DeadlineSocket(upstream.sock, upstream_deadline)
-            upstream_timer = threading.Timer(max(0.001, upstream_deadline - time.monotonic()),
-                                             close_socket, args=(upstream.sock,))
-            upstream_timer.daemon = True
-            upstream_timer.start()
+            upstream, upstream_timer = bounded_upstream(config, upstream_deadline)
             headers = {"Accept": "application/json", "Connection": "close"}
             if forwarded is not None:
                 headers["Content-Type"] = "application/json"
             upstream.request(self.command, path, body=forwarded, headers=headers)
             response = upstream.getresponse()
+            if response.status == 404 and path in LEGACY_CATALOG_ROUTES:
+                # Native ComfyUI without the legacy routes: approved fallback only, never the upstream body.
+                upstream.close()
+                upstream = None
+                self.reply(200, encoded(self.server.policy.native_fallback(path, upstream_deadline)))
+                return
             require(response.status == 200, "COMFY_UPSTREAM_STATUS", 502)  # No redirect follow.
             require(response.getheader("Content-Encoding") in {None, "identity"}, "COMFY_RESPONSE_ENCODING", 502)
             media = path.startswith("/view?")
