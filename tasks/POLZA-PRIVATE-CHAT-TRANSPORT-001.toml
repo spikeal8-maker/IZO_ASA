@@ -19,5 +19,5 @@ acceptance = ["No UDS opt-in leaves public client HTTPS unchanged; Unix connecti
 requiredEvidence = ["Focused exact client, relay, read-only guard and audit contract tests", "Direct Linux AF_UNIX fixture with fake HTTPS server", "Native enforce, hygiene, unchanged generated maps"]
 targetedTests = ["python -m pytest backend/test_polza_private_transport.py backend/test_polza_chat_relay.py backend/test_polza_egress.py tools/test_admin_mutation_audit.py -q"]
 fileGrowthExpectations = ["Relay and tests remain below native file limits; existing client retains bounded response"]
-forbiddenOperations = ["No deployment, secret changes, or provider request", "No remote or direct main writes"]
+forbiddenOperations = ["No deployment, secret changes, or provider request", "No direct main writes; review through the existing GitHub workflow"]
 rollbackBoundary = "Remove these two opt-in transport parts; no settings, data or external state changed."
