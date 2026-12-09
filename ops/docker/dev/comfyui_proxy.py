@@ -106,8 +106,7 @@ def native_object_info(config, deadline):
     """Fetch the pinned upstream object_info (bounded, no redirect)."""
     remaining = deadline - time.monotonic()
     require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
-    connection = http.client.HTTPConnection(config["host"], config["port"],
-                                            timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, remaining))
+    connection, timer = bounded_upstream(config, deadline)
     try:
         connection.request("GET", "/object_info",
                            headers={"Accept": "application/json", "Connection": "close"})
@@ -122,6 +121,7 @@ def native_object_info(config, deadline):
         require(isinstance(payload, dict), "COMFY_RESPONSE_INVALID", 502)
         return payload
     finally:
+        timer.cancel()
         connection.close()
 
 
@@ -190,6 +190,20 @@ class DeadlineSocket(socket.socket):
     def sendall(self, data, flags=0):
         self.set_remaining_timeout()
         return super().sendall(data, flags)
+
+
+def bounded_upstream(config, deadline):
+    """One upstream connection under one absolute deadline: DeadlineSocket plus
+    its own watchdog; the caller cancels the timer and closes the connection."""
+    connection = http.client.HTTPConnection(config["host"], config["port"],
+                                            timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, deadline - time.monotonic()))
+    connection.connect()
+    connection.sock = DeadlineSocket(connection.sock, deadline)
+    timer = threading.Timer(max(0.001, deadline - time.monotonic()), close_socket,
+                            args=(connection.sock,))
+    timer.daemon = True
+    timer.start()
+    return connection, timer
 
 
 def configuration(env):
@@ -432,14 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             remaining = self.deadline - time.monotonic()
             require(remaining > 0, "COMFY_REQUEST_TIMEOUT", 408)
             upstream_deadline = min(self.deadline, time.monotonic() + UPSTREAM_DEADLINE)
-            upstream = http.client.HTTPConnection(config["host"], config["port"],
-                timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, upstream_deadline - time.monotonic()))
-            upstream.connect()
-            upstream.sock = DeadlineSocket(upstream.sock, upstream_deadline)
-            upstream_timer = threading.Timer(max(0.001, upstream_deadline - time.monotonic()),
-                                             close_socket, args=(upstream.sock,))
-            upstream_timer.daemon = True
-            upstream_timer.start()
+            upstream, upstream_timer = bounded_upstream(config, upstream_deadline)
             headers = {"Accept": "application/json", "Connection": "close"}
             if forwarded is not None:
                 headers["Content-Type"] = "application/json"

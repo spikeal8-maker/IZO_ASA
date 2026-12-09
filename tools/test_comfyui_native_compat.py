@@ -9,6 +9,7 @@ import contextlib
 import http.client
 import importlib.util
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -292,3 +293,65 @@ def test_unapproved_legacy_route_never_reaches_upstream(upstream):
         assert request(server, "GET", "/flux_klein/workflow_edit")[0] >= 400
         assert request(server, "POST", "/upload/image", {})[0] >= 400
     assert not upstream.calls
+
+
+def test_native_object_info_shares_absolute_deadline_and_cancels_own_timer(monkeypatch):
+    """The fallback connection must run under the SAME absolute deadline as the
+    handler's first one, with its own watchdog. Deterministic fakes, no network."""
+    made, timers = [], []
+
+    class FakeConnection:
+        def __init__(self, host, port, timeout=None):
+            self.original, self.peer = socket.socketpair()
+            self.timeout, self.sock, self.connected, self.closed = timeout, self.original, False, False
+            made.append(self)
+        def connect(self):
+            self.connected = True
+        def request(self, *args, **kwargs):
+            pass
+        def getresponse(self):
+            headers = {"Content-Type": "application/json", "Content-Encoding": None}
+            return type("R", (), {"status": 200,
+                                  "getheader": lambda _s, n, default="": headers.get(n, default),
+                                  "read": lambda _s, _size: b'{"UNETLoader": {}}'})()
+        def close(self):
+            self.closed = True
+            self.sock.close()
+            self.peer.close()
+
+    class FakeTimer:
+        def __init__(self, delay, func, args=(), **kwargs):
+            self.delay, self.func, self.args, self.cancelled = delay, func, args, False
+            timers.append(self)
+        def start(self):
+            pass
+        def cancel(self):
+            self.cancelled = True
+
+    monkeypatch.setattr(http.client, "HTTPConnection", FakeConnection)
+    monkeypatch.setattr(threading, "Timer", FakeTimer)
+    deadline = proxy.time.monotonic() + 5
+    assert proxy.native_object_info({"host": "h", "port": 1}, deadline) == {"UNETLoader": {}}
+    connection, timer = made[0], timers[0]
+    assert connection.connected and connection.closed
+    assert isinstance(connection.sock, proxy.DeadlineSocket) and connection.sock.deadline == deadline
+    assert timer.func is proxy.close_socket and timer.args == (connection.sock,)
+    assert 0 < timer.delay <= 5 and timer.cancelled
+
+
+def test_deadline_socket_bounds_every_operation_against_one_clock(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(proxy.time, "monotonic", lambda: clock[0])
+    original, peer = socket.socketpair()
+    with peer:
+        client = proxy.DeadlineSocket(original, clock[0] + 5)
+        peer.sendall(b"abcd")
+        buffer = bytearray(4)
+        client.recv_into(buffer)
+        assert 0 < client.gettimeout() <= proxy.IDLE_TIMEOUT
+        clock[0] += 5
+        with pytest.raises(TimeoutError):
+            client.recv_into(buffer)
+        with pytest.raises(TimeoutError):
+            client.sendall(b"x")
+        client.close()
