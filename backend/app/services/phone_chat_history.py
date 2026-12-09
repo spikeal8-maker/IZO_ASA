@@ -147,6 +147,7 @@ def list_messages(conn: sqlite3.Connection, user_id: str, thread_id: str, *, lim
         "provider": row["provider"] or "", "model": row["model"] or "",
         "tools": _tools_from_json(row["tools_json"]),
         "chargedTokens": round(float(row["charged_tokens"] or 0), 3), "tokenKind": row["token_kind"] or "",
+        "providerCostRub": row["provider_cost_rub"] if "provider_cost_rub" in row.keys() else None,
         "createdAt": row["created_at"], "status": "done",
     } for row in rows]
 
@@ -180,6 +181,7 @@ def add_exchange(
     tools: list[dict[str, Any]],
     charged_tokens: float,
     token_kind: str,
+    provider_cost_rub: str | None = None,
 ) -> dict[str, str]:
     if get_thread(conn, user_id, thread_id) is None:
         raise KeyError("thread_not_found")
@@ -191,8 +193,8 @@ def add_exchange(
         (user_message_id, thread_id, "user", user_content[:8000], now),
     )
     conn.execute(
-        "INSERT INTO phone_chat_messages (id,thread_id,role,content,provider,model,tools_json,charged_tokens,token_kind,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (assistant_message_id, thread_id, "assistant", assistant_content[:12000], provider, model, json.dumps(_public_tools(tools), ensure_ascii=False), charged_tokens, token_kind, now),
+        "INSERT INTO phone_chat_messages (id,thread_id,role,content,provider,model,tools_json,charged_tokens,token_kind,provider_cost_rub,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (assistant_message_id, thread_id, "assistant", assistant_content[:12000], provider, model, json.dumps(_public_tools(tools), ensure_ascii=False), charged_tokens, token_kind, provider_cost_rub, now),
     )
     conn.execute("UPDATE phone_chat_threads SET updated_at=? WHERE id=? AND user_id=?", (now, thread_id, user_id))
     return {"userMessageId": user_message_id, "assistantMessageId": assistant_message_id}

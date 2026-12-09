@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from app.database.migrations import apply_phone_chat_history_migration
+from app.database.migrations import (
+    apply_phone_chat_history_migration,
+    apply_phone_chat_provider_cost_rub_migration,
+)
 from app.services import phone_chat_history
 
 
@@ -11,6 +14,7 @@ def _database() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     apply_phone_chat_history_migration(conn, applied_at="2026-08-24T00:00:00+00:00")
+    apply_phone_chat_provider_cost_rub_migration(conn, applied_at="2026-08-24T00:00:00+00:00")
     return conn
 
 

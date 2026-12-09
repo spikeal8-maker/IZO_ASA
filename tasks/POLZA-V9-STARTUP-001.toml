@@ -1,0 +1,78 @@
+manifestVersion = 1
+id = "POLZA-V9-STARTUP-001"
+baseSha = "d091946c0690574a43dcc49090c804cf6bd41cb3"
+goal = "Make the lane-B migration v9 (additive provider_cost_rub column on phone_chat_messages) a real part of the standard startup path: define PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION (version 9) in the native migration ledger, wire it into init_db after the release-finish migration, raise the supported ledger head to v9, and prove the whole startup chain (fresh, legacy replay and idempotent re-run) with fixture-only tests."
+userOutcome = "A running IZO deployment migrates its chat history to schema v9 exactly once at startup; the accepted POLZA-RUB-SETTLEMENT-001 request-cost resolution has a durable column to write into; no provider, network, billing or default behavior changes."
+beforeScenario = "The v9 provider-cost migration exists only inside the unmerged lane-B experiment stack (9d5589c on base c4a3b1f); on actual main d091946 the startup ledger stops at version 8 (release finish) and phone_chat_messages has no provider_cost_rub column."
+afterScenario = "backend/app/database/migrations.py defines PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION (version 9, additive ALTER TABLE ADD COLUMN guarded by PRAGMA table_info), __init__.py re-exports it, backend/main.py imports it in both import branches, applies it in init_db after the release-finish migration and passes its version as the supported ledger head; phone_chat_history gains the minimal additive write/read of the new column (optional provider_cost_rub keyword, providerCostRub in list_messages, default None keeps every existing caller byte-compatible); the startup-chain test modules assert fresh/legacy/idempotent behavior against it."
+nonGoals = [
+  "Add, change or route any Polza chat request, catalog entry, model selection or provider default",
+  "Open any egress path: no relay change, no POST/chat-completion allowance, no network or Compose change; paid traffic stays not enabled",
+  "Write provider costs from this package (the settlement resolution from POLZA-RUB-SETTLEMENT-001 stays the only cost source); the column is additive and nullable and nothing computes or stores a cost yet",
+  "Touch frontend, integrations, routers, ops, tools, architecture or generated docs",
+  "Duplicate any already-accepted transport, catalog or settlement code from the lane-B stack",
+  "Deploy, restart, mutate servers, run real inference, call providers or use real keys",
+]
+declaredFiles = [
+  "backend/app/database/migrations.py",
+  "backend/app/database/__init__.py",
+  "backend/main.py",
+  "backend/app/services/phone_chat_history.py",
+  "backend/test_polza_v9_startup.py",
+  "backend/test_phone_chat_history.py",
+  "backend/test_database_modules.py",
+  "backend/test_social_account_verification.py",
+  "tasks/POLZA-V9-STARTUP-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/app/integrations/**",
+  "backend/app/api/**",
+  "frontend/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  "docs/generated/**",
+]
+protectedFilesTouched = [
+]
+domain = "data-migration"
+riskClass = "high-assurance"
+changeClass = "schema-migration"
+maxProductionFiles = 4
+maxChangedLines = 400
+acceptance = [
+  "Fresh startup: init_db applies migrations 1..9 in order and the ledger head plus PRAGMA user_version equal PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version (9); phone_chat_messages has provider_cost_rub TEXT NULL",
+  "Legacy replay: a pre-v9 database migrated through the startup chain gains exactly the additive column once, with existing rows preserved (test_polza_v9_startup.py)",
+  "Idempotency: running init_db twice does not duplicate the ledger record or fail; a re-apply on a database that already has the column is a no-op guarded by PRAGMA table_info",
+  "Newer-database guard: a database with user_version above the v9 head is rejected before any schema mutation",
+  "Column write/read: add_exchange with provider_cost_rub persists it and list_messages returns it as providerCostRub; add_exchange without the keyword still works (NULL) so every existing caller is unaffected",
+  "Zero network/provider interaction: all test modules are fixture-only (TestClient, tmp SQLite, example.invalid URLs); no paid/cloud call, no key",
+  "Accepted-code preservation: migrations.py/__init__.py/main.py deltas are pure additions/wiring on top of d091946; the settlement transport (backend/app/integrations/polza.py) and the GET-only relay (ops/**) are untouched and out of the diff",
+]
+requiredEvidence = [
+  "Base SHA equal to the actual main d091946 (contains accepted #296) and focused local test runs with real exits",
+  "The six carried files are byte-identical to the recorded lane-B head 9d5589c where they overlap (per-blob identity receipt); no other lane-B artifact is copied",
+  "Receipt: candidate SHA, test commands and exits, ledger head assertion, column-presence assertion",
+  "agent verify/enforce scope receipt and file_hygiene pass",
+  "Separate follow-up map (not code in this package) for Polza chat egress: a future opt-in fail-closed write-egress package must not extend the GET-only #288 relay nor open unrestricted network",
+]
+targetedTests = [
+  "backend/test_polza_v9_startup.py",
+  "backend/test_phone_chat_history.py",
+  "backend/test_database_modules.py",
+  "backend/test_social_account_verification.py",
+]
+fileGrowthExpectations = [
+  "migrations.py grows one additive schema constant, one MigrationDefinition and one guarded apply function inside the existing module; no existing migration bytes change",
+  "main.py keeps its exact protected line count: the two import branches extend the existing single-line imports inline and the final schema step joins the release-finish and provider-cost applications on one line (semantics identical to the recorded lane-B wiring, protected non-growth contract honored, no budget raised)",
+  "phone_chat_history.py grows one optional parameter and one guarded read field; one new focused startup test module at or below 500 lines and 24 KiB; no module exceeds its existing budget",
+]
+forbiddenOperations = [
+  "No live Polza/OpenRouter/provider calls, keys, paid requests or any POST egress",
+  "No relay, Compose, DNS, tunnel or production configuration change; the GET-only #288 relay stays exactly as accepted",
+  "No Docker Desktop restart, deploy, server mutation or real inference",
+  "No GitHub writes, branch pushes or merges by the worker",
+]
+rollbackBoundary = "Revert the single package commit on the feature branch; until merge the additive v9 migration and the nullable-column write/read change nothing in production and the accepted settlement/transport/relay code stays exactly as reviewed. A merged database keeps the nullable column (additive, backward compatible)."
