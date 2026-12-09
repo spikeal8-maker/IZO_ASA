@@ -142,7 +142,10 @@ def _connect(path):
     return connect
 
 
-def _deps(path, *, trusted: bool = True, openrouter_calls: list[int] | None = None) -> PhoneChatDependencies:
+def _deps(
+    path, *, trusted: bool = True, openrouter_calls: list[int] | None = None,
+    chat_flags: dict[str, bool] | None = None,
+) -> PhoneChatDependencies:
     def require_user(_request):
         if not trusted:
             raise HTTPException(401, "Требуется вход в аккаунт.")
@@ -165,6 +168,7 @@ def _deps(path, *, trusted: bool = True, openrouter_calls: list[int] | None = No
             "apiTokenCosts": {},
             "apiTierAccess": {},
             "usageBillingEnabled": False,
+            **(chat_flags or {}),
         }},
         openrouter_headers=lambda: {},
         record_openrouter_availability=lambda _status: None,
@@ -233,6 +237,24 @@ def test_catalog_omits_local_qwen_when_transport_disabled(tmp_path, monkeypatch,
     assert response.status_code == 200
     assert not [item for item in response.json()["models"] if str(item["id"]).startswith("llama:")]
     assert state.models_calls == 0
+
+
+@pytest.mark.parametrize("flag", ["enabled", "localEnabled"])
+def test_admin_disable_hides_and_blocks_qwen_without_provider_calls(tmp_path, monkeypatch, fixture_server, flag) -> None:
+    state, base_url = fixture_server
+    _configure(monkeypatch, base_url, enabled=True)
+    path = tmp_path / "admin-disable.sqlite3"
+    _database(path)
+
+    with TestClient(_app(_deps(path, chat_flags={flag: False}))) as client:
+        catalog = client.get("/api/phone/chat/models")
+        assert catalog.status_code == 200
+        assert not any(item["id"].startswith("llama:") for item in catalog.json()["models"])
+        payload = _chat_payload(request_id="request-admin-disable", thread_id="")
+        payload.pop("threadId")
+        assert client.post("/api/phone/chat", json=payload).status_code == 400
+
+    assert (state.models_calls, state.chat_calls) == (0, 0)
 
 
 def test_signed_in_user_gets_visible_reply_and_it_persists_after_reload(tmp_path, monkeypatch, fixture_server) -> None:
