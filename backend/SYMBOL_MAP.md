@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 681
 - Classes: 77
-- Routes: 253
+- Routes: 258
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -203,24 +203,24 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `/api/feed/media/{publication_id}` | `feed_media` | 19455 | public/optional/review |
 | GET | `/api/feed/video/{publication_id}` | `feed_video_media` | 19476 | public/optional/review |
 | GET | `/api/feed/publications/{publication_id}/download` | `feed_publication_download` | 19508 | public/optional/review |
-| GET | `/openrouter/status` | `openrouter_status` | 100 | public/optional/review |
-| GET | `/openrouter/catalog/status-v2` | `openrouter_catalog_status` | 110 | public/optional/review |
-| POST | `/openrouter/catalog/refresh-v2` | `openrouter_catalog_refresh` | 115 | public/optional/review |
-| GET | `/openrouter/pricing` | `openrouter_pricing` | 126 | public/optional/review |
-| POST | `/openrouter/exchange/refresh` | `openrouter_exchange_refresh` | 139 | public/optional/review |
-| POST | `/openrouter/config` | `save_openrouter_config` | 146 | public/optional/review |
-| GET | `/notifications-v2` | `notifications` | 168 | public/optional/review |
-| POST | `/notifications/read-v2` | `notifications_read` | 176 | public/optional/review |
-| GET | `/notifications/settings-v2` | `notification_settings` | 192 | public/optional/review |
-| PUT | `/notifications/settings-v2` | `save_notification_settings` | 217 | public/optional/review |
-| GET | `/social-v2` | `social` | 253 | public/optional/review |
-| PUT | `/social-v2` | `save_social` | 307 | public/optional/review |
-| PUT | `/social/{network}/credentials-v2` | `save_social_credentials` | 374 | public/optional/review |
-| DELETE | `/social/{network}/credentials-v2` | `delete_social_credentials` | 417 | public/optional/review |
-| POST | `/social/{network}/check-v2` | `check_social_credentials` | 441 | public/optional/review |
-| POST | `/social/telegram/test-delivery-v2` | `test_telegram_delivery` | 477 | public/optional/review |
-| POST | `/social/max/test-delivery-v2` | `test_max_delivery` | 513 | public/optional/review |
-| POST | `/social/vk/test-delivery-v2` | `test_vk_delivery` | 548 | public/optional/review |
+| GET | `/openrouter/status` | `openrouter_status` | 102 | public/optional/review |
+| GET | `/openrouter/catalog/status-v2` | `openrouter_catalog_status` | 112 | public/optional/review |
+| POST | `/openrouter/catalog/refresh-v2` | `openrouter_catalog_refresh` | 117 | public/optional/review |
+| GET | `/openrouter/pricing` | `openrouter_pricing` | 128 | public/optional/review |
+| POST | `/openrouter/exchange/refresh` | `openrouter_exchange_refresh` | 141 | public/optional/review |
+| POST | `/openrouter/config` | `save_openrouter_config` | 148 | public/optional/review |
+| GET | `/notifications-v2` | `notifications` | 170 | public/optional/review |
+| POST | `/notifications/read-v2` | `notifications_read` | 178 | public/optional/review |
+| GET | `/notifications/settings-v2` | `notification_settings` | 194 | public/optional/review |
+| PUT | `/notifications/settings-v2` | `save_notification_settings` | 219 | public/optional/review |
+| GET | `/social-v2` | `social` | 255 | public/optional/review |
+| PUT | `/social-v2` | `save_social` | 309 | public/optional/review |
+| PUT | `/social/{network}/credentials-v2` | `save_social_credentials` | 376 | public/optional/review |
+| DELETE | `/social/{network}/credentials-v2` | `delete_social_credentials` | 419 | public/optional/review |
+| POST | `/social/{network}/check-v2` | `check_social_credentials` | 443 | public/optional/review |
+| POST | `/social/telegram/test-delivery-v2` | `test_telegram_delivery` | 479 | public/optional/review |
+| POST | `/social/max/test-delivery-v2` | `test_max_delivery` | 515 | public/optional/review |
+| POST | `/social/vk/test-delivery-v2` | `test_vk_delivery` | 550 | public/optional/review |
 | GET | `/api/admin/bots/config-v2` | `admin_bots_config_v2` | 330 | admin |
 | GET | `/api/admin/bots/status-v2` | `admin_bots_status_v2` | 346 | admin |
 | PUT | `/api/admin/bots/config-v2` | `admin_bots_save_config_v2` | 419 | admin |
@@ -269,6 +269,11 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
+| GET | `/settings` | `settings` | 100 | public/optional/review |
+| PUT | `/key` | `save` | 107 | public/optional/review |
+| DELETE | `/key` | `remove` | 123 | public/optional/review |
+| POST | `/key/check` | `check` | 134 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 142 | public/optional/review |
 
 ## Classes
 

@@ -224,6 +224,7 @@
         "frontend/src/adminOpenRouterAuxPages.tsx",
         "frontend/src/adminOpenrouterKey.ts",
         "frontend/src/adminPayments.tsx",
+        "frontend/src/adminPolza.tsx",
         "frontend/src/adminSocial.tsx",
         "frontend/src/adminTextModelCatalog.tsx",
         "frontend/src/adminVideoPublication.ts",
@@ -251,6 +252,7 @@
       ],
       "css": [
         "frontend/src/adminModelsResponsive.css",
+        "frontend/src/adminPolza.css",
         "frontend/src/adminTextModelCatalog.css",
         "frontend/src/authV2.css",
         "frontend/src/crmDossier.css",

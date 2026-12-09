@@ -5,7 +5,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ## Summary
 
-- Routes: 253
+- Routes: 258
 - Registered workers: 9
 - Registered ephemeral tasks: 4
 - SQLite tables: 69
@@ -20,7 +20,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 |---|---:|
 | REVIEW: admin route without detected gate | 8 |
 | admin | 95 |
-| public/optional/review | 90 |
+| public/optional/review | 95 |
 | session | 1 |
 | user | 57 |
 | webhook: MAX secret conditional | 1 |
