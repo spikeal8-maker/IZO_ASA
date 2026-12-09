@@ -20,10 +20,14 @@ declaredFiles = [
   "frontend/src/adminModelsRoutes.ts",
   "frontend/src/adminPolza.tsx",
   "frontend/src/adminPolza.css",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
   "tasks/POLZA-ADMIN-SETTINGS-001.toml",
 ]
-allowedPatterns = [
-]
+allowedPatterns = []
 forbiddenPatterns = [
   "backend/main.py",
   "frontend/src/LegacyApp.tsx",
@@ -34,8 +38,7 @@ forbiddenPatterns = [
   "backend/app/integrations/polza.py",
   "docs/NOW.md",
 ]
-protectedFilesTouched = [
-]
+protectedFilesTouched = []
 domain = "admin-models"
 riskClass = "high-assurance"
 changeClass = "feature"
@@ -53,13 +56,8 @@ requiredEvidence = [
   "Scope check and exact-source review before merge",
   "Live egress and encrypted restore review before deployment",
 ]
-targetedTests = [
-  "python -m pytest --noconftest backend/test_polza_admin.py -q",
-  "npm run build",
-]
-fileGrowthExpectations = [
-  "No growth in protected hotspots; only composition in the current admin shell",
-]
+targetedTests = ["python -m pytest --noconftest backend/test_polza_admin.py -q", "npm run build"]
+fileGrowthExpectations = ["No growth in protected hotspots; only composition in the current admin shell"]
 forbiddenOperations = [
   "No live provider keys or requests",
   "No production changes",
