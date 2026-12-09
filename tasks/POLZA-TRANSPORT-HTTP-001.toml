@@ -1,0 +1,70 @@
+manifestVersion = 1
+id = "POLZA-TRANSPORT-HTTP-001"
+baseSha = "5ee9b3b77710a846ae53667a25a24ccce71b26ad"
+goal = "Incremental delta on top of the pure POLZA-TRANSPORT-001 parser slice: add the callable bounded Polza HTTP client - Accept-Encoding identity is negotiated, any actual non-identity Content-Encoding is rejected before the body is consumed, the remaining byte budget is checked before each append, and a rejected response closes the stream without draining - and restore the eight preserved #284 HTTP contract tests plus the bounded regression module. The combined adapter matches the reviewed 99504d0 fix byte-for-byte. This slice is now registered on the actual accepted main 5ee9b3b (re-registered from the slice-A base dc6639b after PR #284 merged)."
+userOutcome = "A future Polza model picker can fetch catalog and chat responses whose read path stays memory-bounded even against an oversized or compressed upstream body, without any paid provider traffic."
+beforeScenario = "The parser slice has no HTTP surface; the original #284 adapter buffered the whole response body and checked MAX_RESPONSE_BYTES only after the read, and the interim lane-B fix still decoded via aiter_bytes and extended the buffer before checking, letting a compressed or single oversized chunk inflate memory past the cap."
+afterScenario = "The combined adapter streams the body: identity encoding is negotiated, any actual non-identity Content-Encoding is rejected before any body read, the remaining budget is checked before each append, an oversized response is rejected mid-read with the stream closed undrained, and all #284 catalog/chat HTTP contracts are preserved."
+nonGoals = [
+  "No admin UI or routes",
+  "No persistent API-key storage",
+  "No production provider requests",
+  "No user tariff/ledger changes",
+  "No automatic failover",
+  "No POLZA-CATALOG-RUB-001 or POLZA-RUB-SETTLEMENT-001 catalog/settlement deltas",
+  "No deployment",
+  "No publication before rebase/re-registration onto accepted main",
+]
+declaredFiles = [
+  "backend/app/integrations/polza.py",
+  "backend/test_integrations_polza_module.py",
+  "backend/test_polza_client_response_bound.py",
+  "tasks/POLZA-TRANSPORT-HTTP-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "frontend/**",
+  "backend/app/api/**",
+  "backend/app/security/**",
+  "backend/app/database/**",
+  "backend/app/billing/**",
+  "ops/**",
+  "docs/NOW.md",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 450
+acceptance = [
+  "Adapter requests negotiate Accept-Encoding: identity",
+  "Any actual non-identity Content-Encoding is rejected before the body is consumed, with no body read and the stream closed",
+  "MAX_RESPONSE_BYTES is enforced mid-read; the remaining budget is checked before each append so no chunk extends the buffer past the cap",
+  "A rejected or oversized response closes the stream without draining; ordinary 200 and safe 4xx behavior is unchanged",
+  "All preserved #284 HTTP contract tests pass; the combined adapter and the 28 regression outcomes match the reviewed 99504d0 fix",
+]
+requiredEvidence = [
+  "Offline fake-provider tests for the preserved module and the bounded module",
+  "Native checker --target-base exact slice-A SHA (ENFORCE_OK)",
+  "Snapshot parity against 99504d0: adapter blobs and 28 regression outcomes",
+  "git diff --check and scope verification against exact slice A",
+  "Independent exact-HEAD security review before merge",
+]
+targetedTests = [
+  "python -m pytest backend/test_integrations_polza_module.py -q",
+  "python -m pytest backend/test_polza_client_response_bound.py -q",
+]
+fileGrowthExpectations = [
+  "Carried Polza client module stays cohesive and under backend source size thresholds",
+  "One preserved HTTP contract test module plus one focused bounded test module with mocked transport",
+]
+forbiddenOperations = [
+  "No provider paid requests or live Polza key",
+  "No production deploy, restart, database or secrets mutation",
+  "No direct edits to main or protected hotspots",
+]
+rollbackBoundary = "Revert this delta commit on top of slice A; the parser slice and its tests remain valid and unchanged."
