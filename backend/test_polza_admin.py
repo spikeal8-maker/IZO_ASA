@@ -1,0 +1,161 @@
+"""Polza admin must not reveal credentials or activate paid routing."""
+
+import asyncio
+import sqlite3
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.testclient import TestClient
+
+from backend.app.api.routers.polza_admin import KEY_NAME, create_polza_admin_router
+from backend.app.integrations.polza_balance import BALANCE_URL, KEY_URL, check_polza_key
+
+FAKE = "pza_synthetic_test_value"
+ROW = {"modelId": "deepseek/example", "costIn": "0.12450000",
+       "costOut": None, "priceIn": "0", "priceOut": "2.5"}
+KEY_RESPONSE = {"limit": 5, "limit_remaining": 0, "usage": 5,
+                "usage_daily": 2, "usage_weekly": 3, "usage_monthly": 4,
+                "label": FAKE, "creator_user_id": "not-returned"}
+
+
+@pytest.fixture
+def admin_app(tmp_path):
+    from backend.app.security.linux_secret_store import LinuxSecretStore
+
+    db_file = tmp_path / "test.sqlite"
+    def db():
+        return sqlite3.connect(db_file)
+    with db() as conn:
+        conn.execute("CREATE TABLE admin_settings(key TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT)")
+    store = LinuxSecretStore(tmp_path / "secrets")
+    store.set("openrouter_api_key", "different-provider")
+    audit, called = [], []
+    def require_admin(request: Request):
+        if request.headers.get("authorization") != "Test admin":
+            raise HTTPException(403, "ADMIN_REQUIRED")
+        return {"internal_user_id": 1}
+    async def probe(key: str):
+        called.append(key)
+        return {"verified": True, "keyUsageRub": {"limit_remaining": "0"}}
+    def record(*args, **kwargs):
+        audit.append(kwargs["after"])
+    deps = SimpleNamespace(db=db, require_admin=require_admin, secret_get=store.get,
+                           secret_set=store.set, secret_delete=store.delete, record_audit=record)
+    def client():
+        app = FastAPI()
+        app.include_router(create_polza_admin_router(deps, probe), prefix="/api/admin")
+        return TestClient(app, headers={"Authorization": "Test admin"})
+    return client, store, audit, called, db
+
+
+def test_key_requires_admin_and_is_never_returned(admin_app):
+    client, store, audit, called, _ = admin_app
+    c = client()
+    prefix = "/api/admin/polza"
+    for method, route in (("GET", "/settings"), ("PUT", "/key"), ("POST", "/key/check"),
+                          ("DELETE", "/key"), ("PUT", "/pricing")):
+        assert c.request(method, prefix + route, headers={"Authorization": "wrong"}).status_code == 403
+    assert c.post(prefix + "/key/check").json()["reason"] == "NO_KEY"
+    assert c.put(prefix + "/key", json={"key": "sk-or-not-this-provider"}).status_code == 422
+    response = c.put(prefix + "/key", json={"key": FAKE})
+    assert response.json() == {"configured": True}
+    assert response.headers["cache-control"] == "no-store"
+    assert called == [] and store.get(KEY_NAME) == FAKE
+    assert FAKE.encode() not in store.path_for(KEY_NAME).read_bytes()
+    restored = client()
+    assert restored.get(prefix + "/settings").json()["configured"] is True
+    assert restored.post(prefix + "/key/check").json()["verified"] is True
+    assert called == [FAKE] and FAKE not in str(audit)
+    assert c.delete(prefix + "/key").json() == {"configured": False}
+    assert store.get("openrouter_api_key") == "different-provider"
+
+
+def test_pricing_roundtrip_and_stale_update(admin_app):
+    client, _, _, _, db = admin_app
+    prefix = "/api/admin/polza"
+    c = client()
+    assert c.get(prefix + "/settings").json()["pricing"] == {"revision": 0, "rows": []}
+    first = c.put(prefix + "/pricing", json={"revision": 0, "rows": [ROW]})
+    assert first.json()["pricing"] == {"revision": 1, "rows": [ROW]}
+    assert c.put(prefix + "/pricing", json={"revision": 0, "rows": []}).status_code == 409
+    assert client().get(prefix + "/settings").json()["pricing"] == first.json()["pricing"]
+    with db() as conn:
+        assert len(conn.execute("SELECT key FROM admin_settings").fetchall()) == 1
+
+
+@pytest.mark.parametrize("change", [{"costIn": 1.25}, {"priceOut": "-1"}, {"priceIn": "1e10"},
+                                    {"modelId": "https://polza.ai"}, {"priceIn": "0.000000001"}])
+def test_invalid_price_is_rejected(admin_app, change):
+    c = admin_app[0]()
+    response = c.put("/api/admin/polza/pricing", json={"revision": 0, "rows": [{**ROW, **change}]})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("cap", [0, None])
+def test_key_and_balance_are_separate_and_do_not_reflect_upstream_data(cap):
+    called = []
+    def handle(request):
+        assert request.method == "GET" and request.headers["authorization"] == "Bearer " + FAKE
+        called.append(str(request.url))
+        if str(request.url) == KEY_URL:
+            return httpx.Response(200, json={**KEY_RESPONSE, "limit_remaining": cap})
+        assert str(request.url) == BALANCE_URL
+        return httpx.Response(200, json={"amount": "5.12340000", "available": "0", "label": FAKE})
+    status = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(handle)))
+    assert status["verified"] and status["keyUsageRub"]["limit_remaining"] == ("0" if cap == 0 else None)
+    assert status["balanceRub"] == {"amount": "5.12340000", "available": "0"}
+    assert FAKE not in str(status) and called == [KEY_URL, BALANCE_URL]
+
+
+@pytest.mark.parametrize("code,body", [(200, {"data": []}), (403, {"error": FAKE}), (302, {})])
+def test_bad_key_is_not_verified_and_does_not_read_balance(code, body):
+    def handle(request):
+        assert str(request.url) == KEY_URL
+        return httpx.Response(code, json=body, headers={"Location": "https://invalid.example/"})
+    status = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(handle)))
+    assert not status["verified"] and FAKE not in str(status)
+
+
+def test_balance_failure_does_not_relabel_valid_key():
+    def handle(request):
+        return (httpx.Response(200, json=KEY_RESPONSE) if str(request.url) == KEY_URL
+                else httpx.Response(403, json={"error": FAKE}))
+    status = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(handle)))
+    assert status["verified"] and status["balanceReason"] == "ACCESS_DENIED"
+    assert "balanceRub" not in status and FAKE not in str(status)
+
+
+def test_required_relay_uses_fixed_socket_and_never_retries_direct(monkeypatch):
+    from backend.app.integrations import polza_balance
+
+    requests = []
+
+    def fail(request):
+        requests.append(str(request.url))
+        raise httpx.ConnectError("socket unavailable", request=request)
+
+    def transport(**options):
+        assert options == {"uds": "/run/izo-polza/polza.sock", "retries": 0, "trust_env": False}
+        return httpx.MockTransport(fail)
+
+    monkeypatch.setenv("IZO_POLZA_ADMIN_RELAY", "required")
+    monkeypatch.setattr(polza_balance.httpx, "AsyncHTTPTransport", transport)
+    assert asyncio.run(check_polza_key(FAKE)) == {"verified": False, "reason": "PROVIDER_UNAVAILABLE"}
+    assert requests == ["http://localhost/api/v1/key"]
+
+
+def test_required_relay_checks_key_and_balance_at_fixed_paths(monkeypatch):
+    requests = []
+
+    def record(request):
+        requests.append(str(request.url))
+        assert request.headers["authorization"] == "Bearer " + FAKE
+        return httpx.Response(200, json=KEY_RESPONSE if request.url.path.endswith("/key")
+                              else {"amount": "5", "available": "3"})
+
+    monkeypatch.setenv("IZO_POLZA_ADMIN_RELAY", "required")
+    result = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(record)))
+    assert result["verified"] and result["balanceRub"]["available"] == "3"
+    assert requests == ["http://localhost/api/v1/key", "http://localhost/api/v2/balance"]
