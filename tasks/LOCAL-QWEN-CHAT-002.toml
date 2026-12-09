@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "LOCAL-QWEN-CHAT-002"
-baseSha = "2ccd894cce2257261f6acd5d0ec1a71cf15ec47d"
+baseSha = "78e55470749c557df73931a7c0e2af6ec822a020"
 goal = "Make a signed-in user's local Qwen chat path real and observable in the normal IZO chat: an opt-in, explicitly provisioned local llama.cpp runtime (fixed loopback-by-default destination from deployment environment only), catalog entries with exact model identity, authenticated chat that consumes the OpenAI-compatible SSE stream and persists the assembled reply through the existing lifecycle/history, proven by a deterministic loopback fixture end-to-end test."
 userOutcome = "With LLAMA_CPP_CHAT_ENABLED set in an isolated deployment, a signed-in user sees the local Qwen model in the chat model list, sends one message, receives the streamed-assembled assistant reply, and sees the same reply after reloading the saved conversation; zero cost and no paid-provider involvement."
 beforeScenario = "The local llama.cpp boundary from LOCAL-TEXT-LLAMACPP-001 exists but is referenced by nothing: no catalog entry, no chat routing, no user-visible path. Ollama and OpenRouter remain the only chat providers."
@@ -19,6 +19,9 @@ declaredFiles = [
   "backend/test_phone_chat_llama_cpp.py",
   "docs/agent-tasks/LOCAL-QWEN-CHAT-002.md",
   "tasks/LOCAL-QWEN-CHAT-002.toml",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
 ]
 allowedPatterns = [
 ]
@@ -26,7 +29,12 @@ forbiddenPatterns = [
   "backend/main.py",
   "frontend/**",
   "architecture/**",
-  "docs/generated/**",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
   "ops/**",
   "backend/app/services/**",
   "tools/**",
@@ -46,14 +54,15 @@ acceptance = [
   "Unauthorized chat is rejected 401 with zero provider calls",
   "Failed HTTP or partial/terminated-without-[DONE] upstream stream yields the existing bounded 502, a lifecycle failure record and no assistant completion or false completed message",
   "No fallback to Ollama or OpenRouter on any error; the paid-provider dependency stubs stay untouched on this route (zero paid calls); Ollama/OpenRouter default paths are unchanged and their existing tests pass",
-  "The llama.cpp adapter is the accepted LOCAL-TEXT-LLAMACPP-001 head 2ccd894 itself (this provisional base): its module, module tests, shared __init__ exports and manifest are byte-identical to that head and stay out of this diff - no competing implementation and no duplicate manifest",
+  "The llama.cpp adapter is the accepted LOCAL-TEXT-LLAMACPP-001 boundary now merged on actual main 78e5547: its module, module tests and shared __init__ exports are byte-identical to that head and stay out of this diff - no competing implementation and no duplicate manifest",
+  "The stale backend and architecture maps are recovered only by the native generators (tools/generate_backend_map.py, tools/generate_architecture_inventory.py) as pure freshness for the opt-in wiring; no other generated artifact is touched and no hand edit occurs",
 ]
 requiredEvidence = [
-  "Provisional base SHA equal to the accepted #292 head 2ccd894 (re-register baseSha to the actual main once #292 is accepted) and focused local test runs with real exits",
+  "Base SHA equal to actual main 78e5547 (#292 accepted; baseSha re-registered on this refresh) and focused local test runs with real exits",
   "Deterministic loopback fixture (/v1/models + SSE /v1/chat/completions) driving the real router through FastAPI TestClient with real SQLite lifecycle/history",
   "Receipt: candidate SHA, test command, visible catalog model, assistant text, identical text after reload, zero paid-provider calls",
   "agent verify/enforce scope receipt and file_hygiene pass",
-  "Draft dependent PR stating merge order after #292; review and CI remain required before any merge",
+  "#292 is accepted; review and required CI on the exact head remain before any merge, and #294 incremental streaming stacks on this line separately",
 ]
 targetedTests = [
   "backend/test_phone_chat_llama_cpp.py",
