@@ -23,6 +23,8 @@ next_candidate: linux-openrouter-owner-acceptance
 Сверить repository root, origin, clean status, HEAD/origin-main и worktrees.
 Source/release SHA — выше; production подтверждается installed runtime evidence.
 
+Модели и проверка подключений ИЗО: [краткий runbook](izo-model-settings-runbook.md).
+
 ## 2. Активный Linux beta package
 
 Completed: `RELEASE-FINISH-002-HISTORY-RETENTION-FIX`.

@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "IZO-MODEL-SETTINGS-RUNBOOK-001"
+baseSha = "589f7b70fbb48785e47cab363e9bc53b2d2bfc56"
+goal = "Document IZO model settings and the operator diagnosis for Polza and ComfyUI."
+userOutcome = "Users and agents find the live controls and distinguish current behavior from pending work."
+beforeScenario = "The key screen and image workflow do not explain where generation and key checks travel."
+afterScenario = "One linked operations runbook describes current state, settings, and safe checks."
+nonGoals = [
+  "No runtime code, no provider or deployment mutations in this docs slice.",
+]
+declaredFiles = [
+  "docs/izo-model-settings-runbook.md",
+  "docs/NOW.md",
+  "tasks/IZO-MODEL-SETTINGS-RUNBOOK-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "low"
+changeClass = "documentation"
+maxProductionFiles = 3
+maxChangedLines = 170
+acceptance = [
+  "Runbook distinguishes image model and image server, current saved key and reachable check, and future default chat and audio settings.",
+]
+requiredEvidence = [
+  "Exact-base changed-files checks, valid local links, no secrets or unconfirmed live claims.",
+]
+targetedTests = [
+  "git diff --check",
+  "python -m tools.file_hygiene",
+]
+fileGrowthExpectations = [
+  "Only bounded documentation and its task contract.",
+]
+forbiddenOperations = [
+  "No production mutations, real provider requests or direct writes to main from this docs task.",
+]
+rollbackBoundary = "Revert the docs-only commit."
