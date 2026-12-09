@@ -192,10 +192,21 @@ def add_exchange(
         "INSERT INTO phone_chat_messages (id,thread_id,role,content,created_at) VALUES (?,?,?,?,?)",
         (user_message_id, thread_id, "user", user_content[:8000], now),
     )
-    conn.execute(
-        "INSERT INTO phone_chat_messages (id,thread_id,role,content,provider,model,tools_json,charged_tokens,token_kind,provider_cost_rub,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-        (assistant_message_id, thread_id, "assistant", assistant_content[:12000], provider, model, json.dumps(_public_tools(tools), ensure_ascii=False), charged_tokens, token_kind, provider_cost_rub, now),
+    assistant_values = (
+        assistant_message_id, thread_id, "assistant", assistant_content[:12000], provider, model,
+        json.dumps(_public_tools(tools), ensure_ascii=False), charged_tokens, token_kind,
     )
+    if provider_cost_rub is None:
+        # Keep the existing write usable with pre-v9 history; no cost is present to lose.
+        conn.execute(
+            "INSERT INTO phone_chat_messages (id,thread_id,role,content,provider,model,tools_json,charged_tokens,token_kind,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (*assistant_values, now),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO phone_chat_messages (id,thread_id,role,content,provider,model,tools_json,charged_tokens,token_kind,provider_cost_rub,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (*assistant_values, provider_cost_rub, now),
+        )
     conn.execute("UPDATE phone_chat_threads SET updated_at=? WHERE id=? AND user_id=?", (now, thread_id, user_id))
     return {"userMessageId": user_message_id, "assistantMessageId": assistant_message_id}
 

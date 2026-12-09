@@ -81,7 +81,7 @@ class Denied(Exception):
 
 def native_asset_confirmed(payload, kind, field, approved):
     """Exact approved-asset check inside one loader enum; ComfyUI reports a folder
-    enum as ``[choices, properties]`` and anything else is not confirmed."""
+    enum as ``[choices]`` or ``[choices, properties]``; only exact filenames count."""
     node = payload.get(kind)
     inputs = node.get("input") if isinstance(node, dict) else None
     if not isinstance(inputs, dict):
@@ -90,7 +90,8 @@ def native_asset_confirmed(payload, kind, field, approved):
         spec = inputs.get(group)
         if isinstance(spec, dict) and field in spec:
             entry = spec[field]
-            return (isinstance(entry, list) and len(entry) == 2
+            return (isinstance(entry, list) and len(entry) in {1, 2}
+                    and (len(entry) == 1 or isinstance(entry[1], dict))
                     and isinstance(entry[0], list) and approved in entry[0])
     return False
 
