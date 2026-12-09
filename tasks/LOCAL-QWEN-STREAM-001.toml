@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "LOCAL-QWEN-STREAM-001"
-baseSha = "6444b46f4e6e3082eba4a09300cf142171eef48a"
+baseSha = "d0412e150661e26f86abefb79bfce2d58b90f522"
 goal = "Deliver real visible incremental text for the opt-in local llama.cpp model in the signed-in desktop chat: an explicitly negotiated SSE response on a llama-only endpoint (never a generic proxy), consumed by the ordinary desktop chat model flow with incremental rendering, while keeping the existing single-response JSON behavior for Ollama/OpenRouter byte-compatible and reusing the existing auth, requestId lifecycle, persistence and free local billing."
 userOutcome = "A signed-in user who selects the local Qwen model sees the assistant answer appear piece by piece while it is generated, then sees the identical saved answer once after reload; a repeated request replays the saved answer without a second inference; failures never leave a completed partial answer."
 beforeScenario = "PR #293 wires the llama.cpp catalog and chat slice, but the router buffers all upstream pieces into one JSON reply; the desktop chat renders the whole answer at once and no incremental text path exists."

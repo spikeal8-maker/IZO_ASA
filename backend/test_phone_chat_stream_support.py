@@ -207,7 +207,7 @@ def main() -> int:
 
     import uvicorn
 
-    uvicorn.run(build_app(args.db), host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(build_app(args.db), host="127.0.0.1", port=args.port, log_level="warning", ws="none")
     return 0
 
 
