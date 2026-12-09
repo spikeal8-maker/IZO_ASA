@@ -5,13 +5,13 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ## Summary
 
-- Routes: 252
+- Routes: 253
 - Registered workers: 9
 - Registered ephemeral tasks: 4
 - SQLite tables: 69
 - SQLite indexes: 98
 - Foreign-key declarations: 3
-- Frontend/static API literals: 43
+- Frontend/static API literals: 44
 - Route process role: `all-dev-current-monolith`
 
 ## Route authorization
@@ -20,7 +20,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 |---|---:|
 | REVIEW: admin route without detected gate | 8 |
 | admin | 95 |
-| public/optional/review | 89 |
+| public/optional/review | 90 |
 | session | 1 |
 | user | 57 |
 | webhook: MAX secret conditional | 1 |
@@ -133,6 +133,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/phone/audio/speech` | frontend/src/phone/features/audio/api.ts |
 | `/api/phone/chat` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/models` | frontend/src/phone/features/chat/api.ts |
+| `/api/phone/chat/stream` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/threads` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/threads/{dynamic}` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/v1/jobs` | frontend/src/phone/core/jobs.ts |
