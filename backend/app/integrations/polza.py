@@ -71,6 +71,87 @@ def extract_polza_actual_cost_rub(payload: Any) -> Decimal | None:
     if rub_present and alias_present and rub != alias:
         raise PolzaTransportError("POLZA_COST_CONFLICT")
     return rub if rub_present else alias
+def _unknown_cost(reason: str) -> dict[str, Any]:
+    return {
+        "currency": "RUB",
+        "status": "unknown",
+        "amount": None,
+        "charged": False,
+        "cacheCostIncluded": False,
+        "reason": reason,
+    }
+
+
+def _nonnegative_token_count(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def polza_request_cost_rub(*, usage: Any, catalog_row: Any = None) -> dict[str, Any]:
+    """Resolve the RUB cost of one chat completion; pure, offline, no billing.
+
+    Contract (documented Polza usage fields: prompt_tokens, completion_tokens,
+    total_tokens, cost_rub and its RUB alias cost — polza-ai/docs
+    gaidy/chat-completions.mdx):
+
+    - ``usage.cost_rub`` wins as the actual cost; an explicit zero is a valid
+      actual zero. Missing cost is never presented as an actual zero.
+    - Invalid or conflicting cost fields make the answer ambiguous: the result
+      fails closed to unknown and no estimate is computed on top of it.
+    - Without an actual cost, a verified RUB per-million catalog price
+      (normalized ``parse_polza_models`` row) yields an exact Decimal estimate
+      over the documented prompt/completion token counts only. An estimate is
+      a display hint, never a charge (``charged`` stays False).
+    - The usage payload documents no cache token counters, so cache cost is
+      reported as not included, never computed from unknown rates as zero.
+    - No exchange rate is invented anywhere; the currency is always RUB.
+    """
+
+    if not isinstance(usage, dict):
+        return _unknown_cost("usage_invalid")
+    try:
+        actual = extract_polza_actual_cost_rub({"usage": usage})
+    except PolzaTransportError:
+        return _unknown_cost("actual_invalid")
+    if actual is not None:
+        return {
+            "currency": "RUB",
+            "status": "actual",
+            "amount": actual,
+            "charged": False,
+            "cacheCostIncluded": True,
+            "reason": None,
+        }
+    if (
+        not isinstance(catalog_row, dict)
+        or catalog_row.get("pricingVerified") is not True
+        or str(catalog_row.get("currency") or "").upper() != "RUB"
+    ):
+        return _unknown_cost("price_unverified")
+    input_price = _rub_amount(catalog_row.get("inputPerMillionRub"))
+    output_price = _rub_amount(catalog_row.get("outputPerMillionRub"))
+    if input_price is None or output_price is None:
+        return _unknown_cost("price_unverified")
+    prompt_tokens = _nonnegative_token_count(usage.get("prompt_tokens"))
+    completion_tokens = _nonnegative_token_count(usage.get("completion_tokens"))
+    if prompt_tokens is None or completion_tokens is None:
+        return _unknown_cost("usage_tokens_missing")
+    amount = (Decimal(prompt_tokens) * input_price + Decimal(completion_tokens) * output_price) / Decimal(1000000)
+    return {
+        "currency": "RUB",
+        "status": "estimate",
+        "amount": amount,
+        "charged": False,
+        "cacheCostIncluded": False,
+        "reason": None,
+        "basis": {
+            "promptTokens": prompt_tokens,
+            "completionTokens": completion_tokens,
+            "promptPerMillionRub": str(input_price),
+            "completionPerMillionRub": str(output_price),
+        },
+    }
 
 
 def _text_modalities(model: dict[str, Any]) -> tuple[list[str], list[str]]:
