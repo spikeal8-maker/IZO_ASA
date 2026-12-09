@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "LOCAL-QWEN-STREAM-001"
-baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+baseSha = "bef73e0eb4a57fdd7e75990e5ba0e8f849d48697"
 goal = "Deliver real visible incremental text for the opt-in local llama.cpp model in the signed-in desktop chat: an explicitly negotiated SSE response on a llama-only endpoint (never a generic proxy), consumed by the ordinary desktop chat model flow with incremental rendering, while keeping the existing single-response JSON behavior for Ollama/OpenRouter byte-compatible and reusing the existing auth, requestId lifecycle, persistence and free local billing."
 userOutcome = "A signed-in user who selects the local Qwen model sees the assistant answer appear piece by piece while it is generated, then sees the identical saved answer once after reload; a repeated request replays the saved answer without a second inference; failures never leave a completed partial answer."
 beforeScenario = "PR #293 wires the llama.cpp catalog and chat slice, but the router buffers all upstream pieces into one JSON reply; the desktop chat renders the whole answer at once and no incremental text path exists."
@@ -14,21 +14,13 @@ nonGoals = [
   "Touch PR #291/#284/#286/#288/#290 lanes or rerun npm audit",
 ]
 declaredFiles = [
-  "backend/app/integrations/llama_cpp.py",
-  "backend/app/integrations/__init__.py",
   "backend/app/api/routers/phone_chat.py",
-  "backend/test_integrations_llama_cpp_module.py",
-  "backend/test_phone_chat_llama_cpp.py",
   "backend/test_phone_chat_stream.py",
   "backend/test_phone_chat_stream_support.py",
   "frontend/src/phone/features/chat/api.ts",
   "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
   "frontend/e2e-desktop-chat-stream.mjs",
-  "docs/agent-tasks/LOCAL-TEXT-LLAMACPP-001.md",
-  "docs/agent-tasks/LOCAL-QWEN-CHAT-002.md",
   "docs/agent-tasks/LOCAL-QWEN-STREAM-001.md",
-  "tasks/LOCAL-TEXT-LLAMACPP-001.toml",
-  "tasks/LOCAL-QWEN-CHAT-002.toml",
   "tasks/LOCAL-QWEN-STREAM-001.toml",
 ]
 allowedPatterns = [
@@ -59,7 +51,7 @@ acceptance = [
   "The desktop chat renders deltas incrementally through the real client path; browser acceptance is executed or an exact blocker is reported separately from backend evidence",
 ]
 requiredEvidence = [
-  "Exact base SHA equal to origin/main at start and focused local test runs with real exits",
+  "Provisional base SHA equal to the #293 wiring head bef73e0 (re-register baseSha to the actual main once #292/#293 are accepted) and focused local test runs with real exits",
   "Incremental backend streaming evidence: delta order and timing from the delayed fixture, not only a final buffer",
   "Receipt: candidate SHA, catalog entry, assistant text, identical text after reload, replay without second inference, zero paid calls",
   "agent verify/enforce scope receipt and file_hygiene pass",
@@ -77,7 +69,7 @@ targetedTests = [
 ]
 fileGrowthExpectations = [
   "phone_chat.py gains only the llama-only SSE endpoint and small shared helpers; existing JSON handlers are untouched",
-  "llama_cpp.py, its tests and the #293 wiring content are unchanged carries from PR #292/#293",
+  "llama_cpp.py, its tests and the #293 wiring content are the provisional base itself (accepted #292 head + #293 head, byte-identical, out of this diff) - no carry copies and no competing adapter",
   "frontend changes stay inside api.ts (one stream function) and DesktopChatWorkspace.tsx (one branch in submit)",
   "New test files stay at or below 500 lines and 24 KiB each",
 ]
