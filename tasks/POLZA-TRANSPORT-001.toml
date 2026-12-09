@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-TRANSPORT-001"
-baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+baseSha = "7f1dde4d91f1a5ee7163ea7411c7d3aeca917034"
 goal = "Introduce an import-safe Polza AI model catalog and RUB actual-cost parser slice only - the pure, offline half of the reviewed transport contract - without any callable HTTP client, route or provider traffic. The bounded HTTP transport (identity-only encoding, mid-read byte cap) follows as the dependent POLZA-TRANSPORT-HTTP-001 slice on top of this one."
 userOutcome = "Future Polza transport and admin work builds on an isolated, tested pure parsing block for model identities and RUB costs; no network-capable surface exists yet."
 beforeScenario = "IZO_ASA exposes OpenRouter integration, but no isolated Polza API adapter, no namespaced Polza catalog and no RUB actual-cost parser."
