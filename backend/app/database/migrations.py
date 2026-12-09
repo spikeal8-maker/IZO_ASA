@@ -335,7 +335,13 @@ def apply_phone_chat_provider_cost_rub_migration(
     """Add the additive provider RUB cost column to chat history exactly once."""
     columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(phone_chat_messages)").fetchall()}
     if "provider_cost_rub" not in columns:
-        conn.executescript(PHONE_CHAT_PROVIDER_COST_RUB_SCHEMA_SQL)
+        # Keep the additive ALTER inside the caller's transaction so the
+        # ledger record commits or rolls back together with it; executescript
+        # would implicitly commit the schema change before its ledger row and
+        # could orphan the column when startup is interrupted.
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        conn.execute(PHONE_CHAT_PROVIDER_COST_RUB_SCHEMA_SQL)
     return record_applied_migration(
         conn,
         PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,

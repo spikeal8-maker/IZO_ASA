@@ -144,3 +144,42 @@ def test_future_schema_version_is_still_rejected(monkeypatch):
         conn.execute("PRAGMA user_version = 10")
     with pytest.raises(RuntimeError, match="DATABASE_SCHEMA_VERSION_UNSUPPORTED"):
         main.init_db()
+
+
+def test_interrupted_v9_step_leaves_no_orphan_and_repeat_startup_completes(monkeypatch):
+    """The additive column and its ledger row commit together, never alone.
+
+    A failure between the v9 ALTER and its ledger record must roll the
+    column back with the caller's transaction (no schema ahead of the
+    ledger), and the repeated startups after recovery must still land
+    exactly one ledger entry.
+    """
+    from app.database import migrations as migrations_module
+
+    real_record = migrations_module.record_applied_migration
+
+    def interrupt_v9_ledger(conn, migration, *, applied_at):
+        if migration is migrations_module.PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION:
+            raise RuntimeError("simulated interruption before the v9 ledger commit")
+        return real_record(conn, migration, applied_at=applied_at)
+
+    monkeypatch.setattr(migrations_module, "record_applied_migration", interrupt_v9_ledger)
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        main.init_db()
+
+    with closing(main.db()) as conn:
+        tables = {str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "phone_chat_messages" in tables:
+            columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(phone_chat_messages)")}
+            assert "provider_cost_rub" not in columns, "the column must not survive without its ledger row"
+        if "schema_migrations" in tables:
+            orphan = conn.execute(
+                "SELECT 1 FROM schema_migrations WHERE version = ?",
+                (PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version,),
+            ).fetchone()
+            assert orphan is None
+
+    monkeypatch.undo()
+    _standard_startups(monkeypatch, 2)
+    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert len(_v9_ledger_rows()) == 1, "repeat startups after recovery must not duplicate the v9 ledger entry"
