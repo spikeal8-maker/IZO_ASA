@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ...config import load_provider_endpoint_policy
+from ...integrations.llama_cpp import fetch_llama_cpp_models_status, stream_llama_cpp_chat_message
 from ...integrations.ollama import request_ollama_chat_message
 from ...integrations.openrouter import (
     extract_openrouter_generation_cost,
@@ -138,6 +139,21 @@ def _chat_config(deps: PhoneChatDependencies) -> dict[str, Any]:
     return config.get("chat") if isinstance(config.get("chat"), dict) else config["improve"]
 
 
+# Opt-in local llama.cpp chat runtime. The destination is fixed by the
+# deployment environment (LLAMA_CPP_BASE_URL, loopback by default) and is
+# never taken from a request, header or user-supplied URL.
+LLAMA_CHAT_PREFIX = "llama:"
+LLAMA_CHAT_PROVIDER = "llama-cpp"
+
+
+def _llama_cpp_chat_enabled(config: dict[str, Any]) -> bool:
+    return (
+        config.get("enabled") is not False
+        and config.get("localEnabled") is not False
+        and os.getenv("LLAMA_CPP_CHAT_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+    )
+
+
 def _resolve_phone_chat_model(req: PhoneChatRequest, config: dict[str, Any], plan: str | None = None) -> tuple[str, str, str, float, str]:
     published_api = {
         str(value) for value in config.get("publishedApiModels", config.get("enabledApiModels", []))
@@ -156,6 +172,13 @@ def _resolve_phone_chat_model(req: PhoneChatRequest, config: dict[str, Any], pla
         if config.get("enabled") is False or config.get("localEnabled") is False:
             raise ValueError("Локальная модель чата сейчас отключена.")
         return selected, "local", str(config.get("localModel") or "gemma4:12b"), 0.0, "free"
+    if selected.startswith(LLAMA_CHAT_PREFIX):
+        if not _llama_cpp_chat_enabled(config):
+            raise ValueError("Локальный маршрут llama.cpp сейчас отключён.")
+        technical = selected[len(LLAMA_CHAT_PREFIX):].strip()
+        if not technical:
+            raise ValueError("Эта модель чата сейчас недоступна.")
+        return selected, LLAMA_CHAT_PROVIDER, technical, 0.0, "free"
     if config.get("enabled") is False or selected not in published_api or selected not in enabled_api:
         raise ValueError("Эта модель чата сейчас недоступна.")
     if plan is not None:
@@ -642,6 +665,54 @@ async def phone_chat_openrouter(
     raise RuntimeError("Чат превысил допустимое число вызовов инструментов.")
 
 
+async def phone_chat_llama_cpp(
+    req: PhoneChatRequest,
+    deps: PhoneChatDependencies,
+    config: dict[str, Any] | None = None,
+) -> tuple[str, dict[str, Any], str]:
+    config = config or _chat_config(deps)
+    if not _llama_cpp_chat_enabled(config):
+        raise ValueError("Локальный маршрут llama.cpp сейчас отключён.")
+    if req.toolChoice != "auto":
+        raise ValueError("Локальный маршрут llama.cpp не поддерживает принудительный инструмент.")
+    model = str(config.get("llamaCppModel") or "").strip()
+    if not model:
+        raise ValueError("Локальная модель llama.cpp не выбрана.")
+    images = _phone_chat_image_payloads(req.images)
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": _system_prompt()},
+        *_phone_chat_history(req),
+    ]
+    if images:
+        messages[-1] = {
+            "role": messages[-1]["role"],
+            "content": [
+                {"type": "text", "text": messages[-1]["content"]},
+                *[
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/{kind};base64,{encoded}"},
+                    }
+                    for kind, encoded in images
+                ],
+            ],
+        }
+    timeout = max(10, min(180, int(config.get("localTimeoutSeconds") or 45)))
+    body = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0.35,
+        "max_tokens": 1000,
+    }
+    pieces: list[str] = []
+    async for piece in stream_llama_cpp_chat_message(body=body, timeout_seconds=timeout):
+        pieces.append(piece)
+    reply = "".join(pieces).strip()
+    if not reply:
+        raise RuntimeError("Локальный чат не вернул ответ.")
+    return reply[:8000], {"choices": [{"message": {"role": "assistant", "content": reply}}]}, model
+
+
 async def route_phone_chat(
     req: PhoneChatRequest,
     deps: PhoneChatDependencies,
@@ -652,10 +723,13 @@ async def route_phone_chat(
         **config,
         "localModel": technical_model if provider == "local" else config.get("localModel"),
         "apiModel": technical_model if provider == "api" else config.get("apiModel"),
+        "llamaCppModel": technical_model if provider == LLAMA_CHAT_PROVIDER else config.get("llamaCppModel"),
     }
     async with _phone_chat_semaphore:
         if provider == "local":
             reply, payload, model = await phone_chat_ollama(req, deps, selected_config)
+        elif provider == LLAMA_CHAT_PROVIDER:
+            reply, payload, model = await phone_chat_llama_cpp(req, deps, selected_config)
         else:
             reply, payload, model = await phone_chat_openrouter(req, deps, selected_config)
     return reply, payload, provider, model, public_model_id, token_cost, token_kind
@@ -847,6 +921,26 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
+        if _llama_cpp_chat_enabled(config):
+            llama_status = await fetch_llama_cpp_models_status()
+            if llama_status.get("ok"):
+                for row in llama_status.get("models", []):
+                    if not isinstance(row, dict):
+                        continue
+                    model_id = str(row.get("id") or "").strip()
+                    if not model_id:
+                        continue
+                    models.append({
+                        "id": f"{LLAMA_CHAT_PREFIX}{model_id}",
+                        "name": model_id,
+                        "provider": "local",
+                        "tokenCost": 0,
+                        "tokenKind": "free",
+                        "description": "Локальная модель llama.cpp на вашем сервере · сообщения бесплатны",
+                        "available": True,
+                        "unavailableReason": "",
+                        "contextChars": int(config.get("contextChars") or 60000),
+                    })
         default_model = str(config.get("defaultModel") or "local:izo-chat")
         available_ids = {str(item["id"]) for item in models if item.get("available", True)}
         if default_model not in available_ids:
@@ -895,6 +989,15 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             _public_id, selected_provider, selected_model, selected_cost, selected_kind = _resolve_phone_chat_model(routed_req, config, plan)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if selected_provider == LLAMA_CHAT_PROVIDER:
+            llama_status = await fetch_llama_cpp_models_status()
+            listed = {
+                str(row.get("id") or "").strip()
+                for row in llama_status.get("models", [])
+                if isinstance(row, dict)
+            }
+            if not llama_status.get("ok") or selected_model not in listed:
+                raise HTTPException(400, "Эта локальная модель сейчас недоступна.")
         reservation_quote: dict[str, Any] | None = None
         if selected_provider == "api" and config.get("usageBillingEnabled", True):
             try:

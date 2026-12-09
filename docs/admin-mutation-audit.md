@@ -86,7 +86,7 @@ SHA. Это не `DEPLOYED` и не `OPERATIONALLY VERIFIED`.
   "evidence_artifact_algorithm": "sha256-normalized-text-v1",
   "evidence_artifacts": [
     {"path": "backend/main.py", "fingerprint": "sha256:18aa1f684876a150696a4dbf6d1124bab6aa6fb52af35b9c1f46885fc8a0302f"},
-    {"path": "backend/SYMBOL_MAP.md", "fingerprint": "sha256:3e396d997c85c4c3248d5d8972f86ca7dd4941d7e7e51a3e8548569a1847f538"},
+    {"path": "backend/SYMBOL_MAP.md", "fingerprint": "sha256:ace925e567bd6650182c51ac6b9663158521ddfbe5dcc3dc18a7f37396057bb3"},
     {"path": "backend/test_admin_v2.py", "fingerprint": "sha256:128fc73fef200acf94711a98930a96ba8519e6ff4d31298359f63a4d0c5ba198"},
     {"path": "backend/test_admin_password_reset.py", "fingerprint": "sha256:d4402e432c242407474c5847952ea81bb707ac40303b55d38f4f46ca16106628"},
     {"path": "backend/test_admin_actions.py", "fingerprint": "sha256:6379e9bd7ed0c5788e830b56c1d2ba1d2707361e934ba74a62cedd48dd2f5912"},
