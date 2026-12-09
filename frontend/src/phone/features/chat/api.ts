@@ -1,4 +1,4 @@
-import { phoneFetch } from '../../core/http.ts'
+import { PhoneTransportError, phoneFetch } from '../../core/http.ts'
 import { waitForPhoneJob } from '../../core/jobs.ts'
 
 
@@ -114,6 +114,98 @@ export async function sendChatMessage(input: {
       modelId: input.modelId, route: 'auto', toolChoice: input.toolChoice || 'auto', requestId: input.requestId, images: input.images,
     }),
   })
+}
+
+export type ChatAnswer = {
+  reply: string
+  modelId: string
+  chargedTokens: number
+  tokenKind: 'daily' | 'main'
+  tools: PhoneChatTool[]
+  messageId?: string | null
+}
+
+// Incremental chat for the local llama.cpp model only: the backend emits our
+// own SSE events (delta/done/error) and the terminal done arrives only after
+// the answer is durably saved. Ollama/OpenRouter keep the JSON path.
+export async function streamChatMessage(input: {
+  threadId: string
+  content: string
+  modelId: string
+  images: string[]
+  requestId: string
+  toolChoice?: 'auto' | 'web_search' | 'generate_image'
+  onDelta: (text: string) => void
+  signal?: AbortSignal
+}): Promise<ChatAnswer> {
+  let response: Response
+  try {
+    response = await fetch('/api/phone/chat/stream', {
+      method: 'POST', credentials: 'include', signal: input.signal,
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: input.content }], threadId: input.threadId,
+        modelId: input.modelId, route: 'auto', toolChoice: input.toolChoice || 'auto', requestId: input.requestId, images: input.images,
+      }),
+    })
+  } catch {
+    throw new PhoneTransportError(0, 'Нет соединения с сервером.')
+  }
+  if (!response.ok || !response.body) {
+    let detail: unknown
+    try {
+      detail = (await response.json() as { detail?: unknown }).detail
+    } catch {
+      detail = null
+    }
+    const fallback = response.status === 401
+      ? 'Нужно снова войти в аккаунт.'
+      : 'Сервис временно недоступен. Попробуйте ещё раз или обратитесь в поддержку.'
+    const message = typeof detail === 'string' && detail.trim() ? detail.trim() : fallback
+    throw new PhoneTransportError(response.status, message)
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let answer: ChatAnswer | null = null
+  let failure = ''
+  const handleFrame = (frame: string) => {
+    let event = 'message'
+    let data = ''
+    for (const line of frame.split('\n')) {
+      if (line.startsWith('event: ')) event = line.slice(7).trim()
+      else if (line.startsWith('data: ')) data += line.slice(6)
+    }
+    if (!data) return
+    if (event === 'delta') {
+      const parsed = JSON.parse(data) as { text?: unknown }
+      if (typeof parsed.text === 'string' && parsed.text) input.onDelta(parsed.text)
+    } else if (event === 'done') {
+      const parsed = JSON.parse(data) as Partial<ChatAnswer>
+      answer = {
+        reply: String(parsed.reply || ''), modelId: String(parsed.modelId || input.modelId),
+        chargedTokens: Number(parsed.chargedTokens || 0), tokenKind: (parsed.tokenKind || 'free') as ChatAnswer['tokenKind'],
+        tools: Array.isArray(parsed.tools) ? parsed.tools : [], messageId: parsed.messageId ?? null,
+      }
+    } else if (event === 'error') {
+      const parsed = JSON.parse(data) as { detail?: unknown }
+      failure = typeof parsed.detail === 'string' && parsed.detail.trim() ? parsed.detail.trim() : 'Сервис временно недоступен. Попробуйте ещё раз или обратитесь в поддержку.'
+    }
+  }
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary >= 0) {
+      handleFrame(buffer.slice(0, boundary))
+      buffer = buffer.slice(boundary + 2)
+      boundary = buffer.indexOf('\n\n')
+    }
+  }
+  if (failure) throw new PhoneTransportError(502, failure)
+  if (!answer) throw new PhoneTransportError(0, 'Сервис временно недоступен. Попробуйте ещё раз или обратитесь в поддержку.')
+  return answer
 }
 
 export async function saveChatTools(threadId: string, messageId: string, tools: PhoneChatTool[]): Promise<void> {
