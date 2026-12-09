@@ -247,6 +247,30 @@ def test_native_fallback_accepts_asset_beyond_approved_in_larger_enum(upstream):
         assert status == 200 and json.loads(body) == APPROVED_CATALOG
 
 
+def test_native_fallback_accepts_deployed_one_element_loader_enums(upstream):
+    for kind, field in ASSET_FIELDS.items():
+        upstream.object_info[kind] = {"input": {"required": {field: [[APPROVED_FILES[kind]]]}}}
+    with serving(bridge(upstream)) as server:
+        for path in ("/flux_klein/models", "/flux_klein/config", "/flux_klein/workflow_t2i"):
+            status, body = request(server, "GET", path)
+            assert status == 200
+            if path == "/flux_klein/models":
+                assert json.loads(body) == APPROVED_CATALOG
+
+
+@pytest.mark.parametrize("shape", ["alias", "bad-metadata", "third-slot"])
+def test_native_fallback_does_not_relax_exact_assets_or_enum_shape(upstream, shape):
+    kind = "UNETLoader"
+    field = ASSET_FIELDS[kind]
+    approved = APPROVED_FILES[kind]
+    entries = {"alias": [["nested/" + approved]], "bad-metadata": [[approved], "invalid"],
+               "third-slot": [[approved], {}, {}]}
+    upstream.object_info[kind] = {"input": {"required": {field: entries[shape]}}}
+    with serving(bridge(upstream)) as server:
+        status, body = request(server, "GET", "/flux_klein/models")
+        assert status == 502 and json.loads(body)["error"] == "COMFY_NATIVE_UNSUPPORTED"
+
+
 def test_native_fallback_only_triggers_on_upstream_404(upstream):
     upstream.legacy_status = 500
     with serving(bridge(upstream)) as server:

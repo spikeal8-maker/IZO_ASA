@@ -1,0 +1,93 @@
+manifestVersion = 1
+id = "LOCAL-QWEN-STREAM-001"
+baseSha = "d0412e150661e26f86abefb79bfce2d58b90f522"
+goal = "Deliver real visible incremental text for the opt-in local llama.cpp model in the signed-in desktop chat: an explicitly negotiated SSE response on a llama-only endpoint (never a generic proxy), consumed by the ordinary desktop chat model flow with incremental rendering, while keeping the existing single-response JSON behavior for Ollama/OpenRouter byte-compatible and reusing the existing auth, requestId lifecycle, persistence and free local billing."
+userOutcome = "A signed-in user who selects the local Qwen model sees the assistant answer appear piece by piece while it is generated, then sees the identical saved answer once after reload; a repeated request replays the saved answer without a second inference; failures never leave a completed partial answer."
+beforeScenario = "PR #293 wires the llama.cpp catalog and chat slice, but the router buffers all upstream pieces into one JSON reply; the desktop chat renders the whole answer at once and no incremental text path exists."
+afterScenario = "POST /api/phone/chat/stream (llama-cpp provider only, opt-in env, env-fixed destination) emits our own SSE delta events while streaming and a terminal done event only after lifecycle.complete durably saved the nonempty answer and replay result; role-only streams, premature EOF, upstream failure and client abort end in lifecycle.fail with no completed record and no paid fallback; the desktop chat model flow consumes the stream through fetch reader rendering and keeps JSON behavior for other models."
+nonGoals = [
+  "Stream or change Ollama/OpenRouter responses; add generic proxying of any upstream",
+  "Change billing economics, quotas, tariffs, daily limits or free local semantics",
+  "Accept API keys or arbitrary destinations from request, header or URL",
+  "Change frontend beyond the desktop chat stream consumption path",
+  "Deploy, restart, mutate servers, production data, global network or paid providers",
+  "Touch PR #291/#284/#286/#288/#290 lanes or rerun npm audit",
+]
+declaredFiles = [
+  "backend/app/api/routers/phone_chat.py",
+  "backend/test_phone_chat_stream.py",
+  "backend/test_phone_chat_stream_support.py",
+  "frontend/src/phone/features/chat/api.ts",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/e2e-desktop-chat-stream.mjs",
+  "docs/agent-tasks/LOCAL-QWEN-STREAM-001.md",
+  "tasks/LOCAL-QWEN-STREAM-001.toml",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "frontend/package.json",
+  "frontend/package-lock.json",
+  "architecture/**",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "ops/**",
+  "backend/app/services/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+]
+domain = "text-generation"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 6
+maxChangedLines = 2800
+acceptance = [
+  "The stream endpoint rejects any non-llama-cpp model, disabled transport and unlisted model with 400 before lifecycle claim; Ollama/OpenRouter JSON behavior is unchanged and their tests pass",
+  "With the deterministic delayed fixture, the SSE response delivers the first text delta before the second piece and before the terminal done event; done carries the saved response and is emitted only after persistence",
+  "After completion, thread messages contain the identical assistant text exactly once; a repeated requestId replays the saved result as done without another inference; a conflicting payload obeys the existing 409 contract",
+  "Role-only plus [DONE], premature EOF without [DONE], upstream HTTP failure and client abort produce lifecycle.fail, no assistant/completed record and no paid fallback",
+  "Free local billing semantics and daily limits are preserved: chargedTokens 0, tokenKind free, zero paid-provider calls",
+  "The desktop chat renders deltas incrementally through the real client path; browser acceptance is executed or an exact blocker is reported separately from backend evidence",
+  "The stale backend symbol map, architecture inventory and frontend map are recovered only by the native generators (tools/generate_backend_map.py, tools/generate_architecture_inventory.py, tools/generate_frontend_map.mjs) as pure freshness for the stream route and stream client; no other generated artifact is touched and no hand edit occurs",
+]
+requiredEvidence = [
+  "Base SHA equal to the published #293 head e473a6d (#292 accepted into main 78e5547; #293 published with the administrator global enabled/localEnabled disable gates; baseSha re-registered on this refresh) and focused local test runs with real exits",
+  "Incremental backend streaming evidence: delta order and timing from the delayed fixture, not only a final buffer",
+  "Receipt: candidate SHA, catalog entry, assistant text, identical text after reload, replay without second inference, zero paid calls",
+  "agent verify/enforce scope receipt and file_hygiene pass",
+  "#292 is accepted and #293 is published (e473a6d); review and required CI on the exact head remain before any merge",
+]
+targetedTests = [
+  "backend/test_phone_chat_stream.py",
+  "backend/test_phone_chat_llama_cpp.py",
+  "backend/test_phone_chat_stream_support.py import-only smoke",
+  "backend/test_integrations_llama_cpp_module.py",
+  "backend/test_phone_chat_idempotency.py",
+  "backend/test_phone_chat_model_catalog.py",
+  "backend/test_phone_chat_tools.py",
+  "backend/test_integrations_ollama_module.py",
+]
+fileGrowthExpectations = [
+  "phone_chat.py gains only the llama-only SSE endpoint and small shared helpers; existing JSON handlers are untouched",
+  "llama_cpp.py, its tests and the #293 wiring content are the published #293 head e473a6d itself (the adapter stays byte-identical to accepted main 78e5547, out of this diff) - no carry copies and no competing adapter",
+  "frontend changes stay inside api.ts (one stream function) and DesktopChatWorkspace.tsx (one branch in submit)",
+  "New test files stay at or below 500 lines and 24 KiB each",
+]
+forbiddenOperations = [
+  "Direct main push, merge, or bypassing required review/CI",
+  "Any deployment, restart or server mutation; real school inference",
+  "Paid provider calls, credentials or secrets in artifacts",
+  "Widening the default-deny network guard or exposing unauthenticated model APIs",
+  "Registering a competing adapter or touching #291/#284/#286/#288/#290 lanes",
+]
+rollbackBoundary = "Revert the package commits on the feature branch. With LLAMA_CPP_CHAT_ENABLED unset nothing changes for any user; the stream endpoint rejects and the JSON chat path is byte-identical; no data, network or provider state is touched."

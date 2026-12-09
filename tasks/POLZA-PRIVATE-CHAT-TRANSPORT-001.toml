@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-PRIVATE-CHAT-TRANSPORT-001"
-baseSha = "6444b46f4e6e3082eba4a09300cf142171eef48a"
+baseSha = "e35f7ca1d032f4576415207e230a9f4410751f52"
 goal = "Pair the opt-in Polza client with a fixed-path private Unix-socket chat relay."
 userOutcome = "The closed IZO deployment has a testable transport for an admin-approved Polza chat model without opening general outbound access."
 beforeScenario = "The read-only relay cannot carry model inference and the client has no verified private socket path."
