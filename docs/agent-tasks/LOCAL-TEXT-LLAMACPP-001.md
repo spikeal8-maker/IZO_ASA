@@ -17,6 +17,9 @@ Task Contract: [`tasks/LOCAL-TEXT-LLAMACPP-001.toml`](../../tasks/LOCAL-TEXT-LLA
 1. `backend/app/integrations/llama_cpp.py` (новый модуль, по образцу `ollama.py`):
    - `llama_cpp_base_url` — origin из `LLAMA_CPP_BASE_URL`, по умолчанию
      loopback `http://127.0.0.1:8080`; никаких новых конфигурационных файлов.
+     Общий клиент согласует только `Accept-Encoding: identity` и не использует
+     ambient proxy-окружение (`trust_env=False`) — локальный сервис не должен
+     ходить через системный прокси; все тесты инъецируют MockTransport.
    - `parse_llama_cpp_models` / `fetch_llama_cpp_models_status` — каталог
      `GET /v1/models` в форме OpenAI `data[]`; неизвестные ключи отбрасываются,
      строки ограничены `MAX_CATALOG_MODELS`, размер — `MAX_CATALOG_BYTES`
@@ -28,7 +31,8 @@ Task Contract: [`tasks/LOCAL-TEXT-LLAMACPP-001.toml`](../../tasks/LOCAL-TEXT-LLA
    - `stream_llama_cpp_chat_message` — SSE-поток того же эндпоинта; `stream`
      принудительно `True`; выдаются только текстовые инкременты
      `choices[0].delta.content`; обязательное завершение `data: [DONE]`;
-     сжатое тело отвергается до чтения (только identity); кап байтов
+     любое сжатое тело отвергается общим guard'ом до чтения/декода (тот же
+     guard в каталоге и буферизованном чате); кап байтов
      проверяется на encoded-чанках до сборки строк; абсолютный дедлайн
      ограничивает только upstream-await'ы и никогда не остаётся открытым
      через yield (consumer не отменяется); повреждённый фрагмент, чужой

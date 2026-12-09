@@ -27,12 +27,19 @@ def llama_cpp_base_url(value: str | None = None) -> str:
 
 
 def _client_options(timeout_seconds: float, transport: httpx.AsyncBaseTransport | None) -> dict[str, Any]:
-    options: dict[str, Any] = {"timeout": timeout_seconds}
+    options: dict[str, Any] = {"timeout": timeout_seconds, "trust_env": False, "headers": {"Accept-Encoding": "identity"}}
     return options if transport is None else {**options, "transport": transport}
+
+
+def _require_identity_encoding(response: httpx.Response) -> None:
+    """Refuse a compressed body before any read or decode; the message never carries upstream content."""
+    if response.headers.get("content-encoding", "").strip().lower() not in {"", "identity"}:
+        raise RuntimeError("llama.cpp вернула сжатый поток.")
 
 
 async def _read_bounded(response: httpx.Response, limit: int, message: str) -> bytes:
     """Enforce a hard byte cap DURING the read; the fixed message never carries upstream content."""
+    _require_identity_encoding(response)
     chunks: list[bytes] = []
     total = 0
     async for chunk in response.aiter_bytes():
@@ -184,8 +191,7 @@ async def stream_llama_cpp_chat_message(
         try:
             if response.status_code >= 400:
                 raise RuntimeError(f"llama.cpp вернула ошибку {response.status_code}.")
-            if response.headers.get("content-encoding", "").strip().lower() not in {"", "identity"}:
-                raise RuntimeError("llama.cpp вернула сжатый поток.")
+            _require_identity_encoding(response)
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
             if content_type != "text/event-stream":
                 raise RuntimeError("llama.cpp вернула неподдерживаемый формат потока.")
