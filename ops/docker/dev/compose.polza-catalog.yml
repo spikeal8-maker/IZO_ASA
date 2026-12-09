@@ -1,0 +1,55 @@
+# Isolated catalog-only Polza relay — source candidate, OFF by default.
+# This file is never referenced by the live compose.yml, exposes no public
+# port, and starts only when explicitly invoked with the polza-catalog
+# profile. Deployment/activation is a separate owner-approved step; the
+# app-side consumer (POLZA-READONLY-PRICING-CATALOG-001) stays offline
+# until this private route is provisioned.
+#
+# Host prerequisites (deliberately not created by this file):
+#   - the dedicated socket directory must pre-exist, owned 10007:10001,
+#     mode 0750 (the relay refuses to start otherwise);
+#   - IZO_POLZA_CATALOG_RELAY_FILE must point at the verified sidecar
+#     source polza_catalog_relay.py.
+#
+# App-side consumer wiring once provisioned (overlay on the live backend):
+#   environment: POLZA_CATALOG_UNIX_SOCKET=/run/izo-polza-catalog/catalog.sock
+#   volumes: read-only bind of the same dedicated socket directory at
+#            /run/izo-polza-catalog.
+services:
+  polza-catalog:
+    profiles: ["polza-catalog"]
+    image: ${IZO_POLZA_RELAY_IMAGE:?verified local IZO Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /polza_catalog_relay.py]
+    user: "10007:10001"
+    networks: [polza-catalog-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_CATALOG_RELAY_FILE:?verified sidecar source required}
+        target: /polza_catalog_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_CATALOG_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-catalog
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-catalog/catalog.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"200"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+networks:
+  polza-catalog-egress: {}
