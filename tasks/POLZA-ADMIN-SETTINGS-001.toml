@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-ADMIN-SETTINGS-001"
-baseSha = "51e215553c1ee06f3ea388b33d0fa683cc61fb06"
+baseSha = "78e55470749c557df73931a7c0e2af6ec822a020"
 goal = "Add independent Polza admin setup and editable RUB text-price drafts."
 userOutcome = "An authorized administrator can store and verify a Polza key, see balance, and maintain per-model price rows without changing OpenRouter."
 beforeScenario = "No Polza key or pricing surface exists in current main."
