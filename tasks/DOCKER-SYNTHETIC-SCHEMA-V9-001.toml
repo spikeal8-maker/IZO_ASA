@@ -1,0 +1,65 @@
+manifestVersion = 1
+id = "DOCKER-SYNTHETIC-SCHEMA-V9-001"
+baseSha = "039c52d115a5367b550ca6a103f065ebc288c0d5"
+goal = "Restore the Linux synthetic release identity gate for explicitly supported schema v9."
+userOutcome = "Product candidates can be verified on a clean synthetic Linux runtime without changing live data or weakening upgrade guards."
+beforeScenario = "Exact run 48423738999 refuses the source v9 contract before any image build because the test bundle allowlist is still 7 and 8."
+afterScenario = "The TEST-only bundle explicitly accepts v9 for fresh synthetic state, verifies actual schema identity, preserves 7/8 and still rejects unsupported or cross-schema updates."
+nonGoals = [
+  "Production deployment or migration",
+  "Support for arbitrary future schemas",
+  "Workflow or trust policy changes",
+  "Access to production data or keys",
+]
+declaredFiles = [
+  "tools/docker_test_bundle_format.py",
+  "tools/test_docker_bundle_schema.py",
+  "tasks/DOCKER-SYNTHETIC-SCHEMA-V9-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  "tools/agent_system/**",
+  "tools/docker_test_bundle_runtime.py",
+]
+protectedFilesTouched = [
+]
+domain = "docker-delivery"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 150
+acceptance = [
+  "Fresh synthetic v9 is accepted and verified under the v9 contract",
+  "Unknown v10, wrong reported versions and cross-schema install/update remain rejected",
+  "Previously accepted v7 and v8 retain their behavior",
+  "No production config, migration, bypass or gate changes",
+]
+requiredEvidence = [
+  "Focused schema and Docker bundle regressions",
+  "Native enforce and file-hygiene checks",
+  "Exact Linux Release Identity job runs for this candidate",
+]
+targetedTests = [
+  "tools/test_docker_bundle_schema.py",
+  "tools/test_docker_test_bundle_build.py",
+  "tools/test_docker_synthetic_runtime.py",
+  "tools/test_docker_test_bundle_runtime.py",
+]
+fileGrowthExpectations = [
+  "No new infrastructure; existing bounded test and helper files only.",
+]
+forbiddenOperations = [
+  "direct-main",
+  "production-deploy",
+  "real-provider-call",
+  "secret-use",
+  "gate-disable",
+  "foreign-resource-removal",
+]
+rollbackBoundary = "Revert this tool/test-only branch. No live images, data, settings or services changed."
