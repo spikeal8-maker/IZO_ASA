@@ -1,0 +1,13 @@
+.polza-admin { display: grid; gap: 1rem; }
+.polza-admin .card { padding: 1rem; min-width: 0; }
+.polza-admin h2 { margin: 0 0 .6rem; }
+.polza-admin p { margin: .5rem 0 1rem; }
+.polza-admin [role='status']:empty { display: none; }
+.polza-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin: .65rem 0; }
+.polza-controls label { display: grid; gap: .3rem; }
+.polza-admin input, .polza-admin button { min-height: 2rem; }
+.polza-table { overflow-x: auto; }
+.polza-admin table { border-collapse: collapse; text-align: left; }
+.polza-admin :is(td, th) { padding: .35rem .5rem; }
+.polza-table input { width: 7rem; }
+.polza-table td:first-child input { width: 14rem; }
