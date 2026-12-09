@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "LOCAL-TEXT-LLAMACPP-001"
-baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+baseSha = "5ee9b3b77710a846ae53667a25a24ccce71b26ad"
 goal = "Add a separately scoped, import-safe OpenAI-compatible HTTP boundary for a local llama.cpp server (school Qwen 35B XL): GET /v1/models catalog parsing and POST /v1/chat/completions with both buffered and streamed (SSE) consumption, proven by mocked loopback tests plus negative cases, without wiring chat routing or any deployment."
 userOutcome = "A future chat/local-provider slice can expose the school llama.cpp model as a first-class local text provider through this verified boundary; this package itself changes no user-visible behavior."
 beforeScenario = "The backend has an Ollama local adapter and an OpenRouter API adapter; there is no OpenAI-compatible boundary for a local llama.cpp server, so the school Qwen model cannot be offered through a controlled, mocked, loopback-only path."
