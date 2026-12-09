@@ -296,8 +296,7 @@ def test_unapproved_legacy_route_never_reaches_upstream(upstream):
 
 
 def test_native_object_info_shares_absolute_deadline_and_cancels_own_timer(monkeypatch):
-    """The fallback connection must run under the SAME absolute deadline as the
-    handler's first one, with its own watchdog. Deterministic fakes, no network."""
+    """Fallback and handler connections share one absolute deadline and own watchdog; deterministic fakes, no network."""
     made, timers = [], []
 
     class FakeConnection:
@@ -337,6 +336,15 @@ def test_native_object_info_shares_absolute_deadline_and_cancels_own_timer(monke
     assert isinstance(connection.sock, proxy.DeadlineSocket) and connection.sock.deadline == deadline
     assert timer.func is proxy.close_socket and timer.args == (connection.sock,)
     assert 0 < timer.delay <= 5 and timer.cancelled
+
+    # A setup failure after the watchdog exists must still release both itself.
+    def no_start(self):
+        raise RuntimeError("thread start failed")
+    monkeypatch.setattr(FakeTimer, "start", no_start)
+    with pytest.raises(RuntimeError):
+        proxy.bounded_upstream({"host": "h", "port": 1}, deadline)
+    connection, timer = made[1], timers[1]
+    assert connection.closed and timer.cancelled and connection.sock.fileno() == -1
 
 
 def test_deadline_socket_bounds_every_operation_against_one_clock(monkeypatch):

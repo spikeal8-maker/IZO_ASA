@@ -23,8 +23,8 @@ MODEL = "flux-2-klein-4b-fp8.safetensors"
 ENCODER, VAE = "qwen_3_4b.safetensors", "flux2-vae.safetensors"
 CAPABILITIES = {"/object_info", "/system_stats", "/flux_klein/models",
                 "/flux_klein/config", "/flux_klein/workflow_t2i", "/queue"}
-# Legacy FluxKleinOneNode routes. A native ComfyUI does not implement them;
-# only an upstream 404 may trigger the approved source-owned fallback below.
+# Legacy FluxKleinOneNode routes: native ComfyUI lacks them; only an upstream
+# 404 may trigger the approved source-owned fallback below.
 LEGACY_CATALOG_ROUTES = frozenset({"/flux_klein/models", "/flux_klein/config",
                                     "/flux_klein/workflow_t2i"})
 # Exact application-owned T2I topology. File/HTTP/custom nodes and extra inputs
@@ -44,12 +44,11 @@ GRAPH = {
     "FK:152": ("VAEDecode", {"samples": ["FK:171", 0], "vae": ["FK:153", 0]}),
     "FK:86": ("SaveImage", {"filename_prefix": "@prefix", "images": ["FK:152", 0]}),
 }
-# Native class types the approved T2I topology depends on. The fallback catalog
+# Native class types the approved T2I topology depends on; the fallback catalog
 # is published only when upstream object_info confirms every one of them.
 NATIVE_REQUIRED_NODES = frozenset(kind for kind, _ in GRAPH.values())
-# The approved asset file must also appear, exactly, in the native object_info
-# input enum of its loader (asset-aware staging runtime parity). A missing or
-# invalid enum is treated the same as a missing asset: unsupported.
+# The approved asset file must appear exactly in its loader's native object_info
+# input enum; a missing or invalid enum is treated the same as a missing asset.
 NATIVE_ASSET_CHECKS = (("UNETLoader", "unet_name", MODEL),
                        ("CLIPLoader", "clip_name", ENCODER),
                        ("VAELoader", "vae_name", VAE))
@@ -58,10 +57,8 @@ NATIVE_TEMPLATE_VALUES = {"@text": "", "@size": 1024, "@seed": 0, "@shift": 3,
 
 
 def native_template():
-    """Approved fixed T2I template for native ComfyUI without legacy routes.
-
-    The result re-validates through workflow(..., template=True) before any
-    response, so the fallback can never publish an unapproved topology."""
+    """Fixed T2I template for native ComfyUI. The result re-validates through
+    workflow(..., template=True) before any response, so nothing unapproved can be published."""
     template = {}
     for key, (kind, expected) in GRAPH.items():
         inputs = {field: NATIVE_TEMPLATE_VALUES[spec] if isinstance(spec, str) and spec in NATIVE_TEMPLATE_VALUES else spec
@@ -71,10 +68,8 @@ def native_template():
 
 
 def history_image(item, namespace):
-    """History image record adapter: native ComfyUI may attach extra metadata.
-
-    Only the validated filename/subfolder/type fields are kept; unknown keys
-    are discarded and never reach the response."""
+    """History image adapter: only validated filename/subfolder/type are kept;
+    extra native metadata is discarded and never reaches the response."""
     require(isinstance(item, dict) and {"filename", "subfolder", "type"} <= set(item))
     return view_parameters({key: item[key] for key in ("filename", "subfolder", "type")}, namespace)
 
@@ -85,10 +80,8 @@ class Denied(Exception):
 
 
 def native_asset_confirmed(payload, kind, field, approved):
-    """Exact approved-asset check inside one loader's object_info input enum.
-
-    ComfyUI reports a folder enum as ``[choices, properties]``; anything else
-    (missing schema/field, non-list enum) is not confirmed."""
+    """Exact approved-asset check inside one loader enum; ComfyUI reports a folder
+    enum as ``[choices, properties]`` and anything else is not confirmed."""
     node = payload.get(kind)
     inputs = node.get("input") if isinstance(node, dict) else None
     if not isinstance(inputs, dict):
@@ -113,8 +106,7 @@ def native_object_info(config, deadline):
         response = connection.getresponse()
         require(response.status == 200, "COMFY_NATIVE_UNSUPPORTED", 502)  # No redirect follow.
         require(response.getheader("Content-Encoding") in {None, "identity"}, "COMFY_RESPONSE_ENCODING", 502)
-        require(response.getheader("Content-Type", "").split(";")[0] == "application/json",
-                "COMFY_RESPONSE_INVALID", 502)
+        require(response.getheader("Content-Type", "").split(";")[0] == "application/json", "COMFY_RESPONSE_INVALID", 502)
         raw = response.read(JSON_LIMIT + 1)
         require(len(raw) <= JSON_LIMIT, "COMFY_RESPONSE_TOO_LARGE", 502)
         payload = strict_json(raw)
@@ -193,17 +185,22 @@ class DeadlineSocket(socket.socket):
 
 
 def bounded_upstream(config, deadline):
-    """One upstream connection under one absolute deadline: DeadlineSocket plus
-    its own watchdog; the caller cancels the timer and closes the connection."""
+    """One upstream connection under one absolute deadline; failed setup releases the connection and its own timer."""
     connection = http.client.HTTPConnection(config["host"], config["port"],
                                             timeout=min(IDLE_TIMEOUT, UPSTREAM_DEADLINE, deadline - time.monotonic()))
-    connection.connect()
-    connection.sock = DeadlineSocket(connection.sock, deadline)
-    timer = threading.Timer(max(0.001, deadline - time.monotonic()), close_socket,
-                            args=(connection.sock,))
-    timer.daemon = True
-    timer.start()
-    return connection, timer
+    timer = None
+    try:
+        connection.connect()
+        connection.sock = DeadlineSocket(connection.sock, deadline)
+        timer = threading.Timer(max(0.001, deadline - time.monotonic()), close_socket, args=(connection.sock,))
+        timer.daemon = True
+        timer.start()
+        return connection, timer
+    except BaseException:
+        if timer:
+            timer.cancel()
+        connection.close()
+        raise
 
 
 def configuration(env):
@@ -311,15 +308,11 @@ class Policy:
         raise Denied()
 
     def native_fallback(self, path, deadline):
-        """Source-owned approved responses for a native ComfyUI 404.
-
-        Published only after upstream object_info confirms every required
-        native T2I node and every approved asset file inside its loader's
-        input enum; anything else stays denied (default deny)."""
+        """Source-owned approved responses for a native 404, published only after
+        upstream object_info confirms every required node and approved asset (default deny)."""
         payload = native_object_info(self.config, deadline)
         require(NATIVE_REQUIRED_NODES <= set(payload), "COMFY_NATIVE_UNSUPPORTED", 502)
-        require(all(native_asset_confirmed(payload, kind, field, approved)
-                    for kind, field, approved in NATIVE_ASSET_CHECKS),
+        require(all(native_asset_confirmed(payload, kind, field, approved) for kind, field, approved in NATIVE_ASSET_CHECKS),
                 "COMFY_NATIVE_UNSUPPORTED", 502)
         if path == "/flux_klein/models":
             return {"diffusion_models": [MODEL], "text_encoders": [ENCODER], "vaes": [VAE], "loras": []}
@@ -453,8 +446,7 @@ class Handler(BaseHTTPRequestHandler):
             upstream.request(self.command, path, body=forwarded, headers=headers)
             response = upstream.getresponse()
             if response.status == 404 and path in LEGACY_CATALOG_ROUTES:
-                # Native ComfyUI without the legacy custom routes: serve only
-                # the approved source-owned fallback, never the upstream body.
+                # Native ComfyUI without the legacy routes: approved fallback only, never the upstream body.
                 upstream.close()
                 upstream = None
                 self.reply(200, encoded(self.server.policy.native_fallback(path, upstream_deadline)))
