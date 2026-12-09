@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import socket
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -11,9 +13,11 @@ import httpx
 
 
 POLZA_BASE_URL = "https://polza.ai/api/v1"
+_POLZA_PRIVATE_BASE_URL = "http://polza-relay.invalid/api/v1"
 POLZA_PROVIDER_ID = "polza"
 POLZA_PUBLIC_PREFIX = "polza:"
 POLZA_CATALOG_SOURCE = "polza:/api/v1/models"
+POLZA_PRIVATE_SOCK_ENV = "POLZA_PRIVATE_SOCK_PATH"
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 _ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
@@ -302,6 +306,28 @@ async def _read_bounded_body(response: httpx.Response) -> bytes:
     return bytes(data)
 
 
+def private_transport_from_env() -> httpx.AsyncBaseTransport | None:
+    """Opt-in private Unix-socket transport for closed deployments; None by default.
+
+    When ``POLZA_PRIVATE_SOCK_PATH`` is unset or empty the client keeps its
+    existing default behaviour untouched (opt-in disabled by default). When it
+    is set, every request in this package goes through a transport bound to
+    that absolute Unix-socket path with the same fixed methods and paths; a
+    connection failure fails closed as POLZA_CONNECTION_FAILED and never
+    retries over the direct/cloud route, so there is no silent fallback. The
+    API key is only ever sent as the request Authorization header and is
+    never logged or echoed by this module.
+    """
+    path = (os.getenv(POLZA_PRIVATE_SOCK_ENV) or "").strip()
+    if not path:
+        return None
+    if not os.path.isabs(path):
+        raise ValueError("POLZA_PRIVATE_SOCK_INVALID")
+    if not hasattr(socket, "AF_UNIX"):
+        raise ValueError("POLZA_PRIVATE_TRANSPORT_UNAVAILABLE")
+    return httpx.AsyncHTTPTransport(uds=path)
+
+
 async def _json_request(
     method: str,
     endpoint: str,
@@ -315,6 +341,13 @@ async def _json_request(
         raise ValueError("POLZA_API_KEY_INVALID")
     if not 1 <= timeout_seconds <= 600:
         raise ValueError("POLZA_TIMEOUT_INVALID")
+    base_url = POLZA_BASE_URL
+    if transport is None:
+        transport = private_transport_from_env()
+        if transport is not None:
+            # The private relay accepts HTTP only on its filesystem socket.
+            # Its outbound request still uses HTTPS with certificate validation.
+            base_url = _POLZA_PRIVATE_BASE_URL
     headers = {
         "Authorization": f"Bearer {api_key}", "Accept": "application/json",
         "Accept-Encoding": "identity",
@@ -327,10 +360,10 @@ async def _json_request(
             trust_env=False,
         ) as client:
             async with client.stream(
-                method, POLZA_BASE_URL + endpoint, headers=headers, json=json_body,
+                method, base_url + endpoint, headers=headers, json=json_body,
             ) as response:
                 body = await _read_bounded_body(response)
-    except httpx.HTTPError:
+    except (httpx.HTTPError, OSError):
         raise PolzaTransportError("POLZA_CONNECTION_FAILED") from None
     if response.status_code >= 400 or 300 <= response.status_code < 400:
         raise PolzaTransportError(_safe_error_code(body), status_code=response.status_code)
