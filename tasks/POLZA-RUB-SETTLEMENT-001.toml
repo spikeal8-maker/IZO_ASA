@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "POLZA-RUB-SETTLEMENT-001"
-baseSha = "3e2ec5b9ce3d1f642664b468767f7f9c740111f6"
+baseSha = "e345a88edd36aac4f9b67787e5e145d6dd31ef8d"
 goal = "Close the RUB cost resolution for one Polza AI chat request as a pure offline function on top of the already-merged #284 adapter and #295 catalog normalization (this package is provisional, stacked on the #295 catalog head 3e2ec5b; no promotion until that head is accepted main): usage.cost_rub (RUB alias cost) is the actual cost with zero valid, missing/invalid cost never presented as an actual zero, ambiguous cost fails closed without estimate fallback, and a verified RUB per-million catalog price may only produce a token-based estimate (prompt_tokens/completion_tokens) explicitly marked as an estimate and never as a charge; documented cache rates are not applied and never counted as zero because the usage payload documents no cache token counters."
 userOutcome = "The future Polza chat connection has one trustworthy Decimal RUB cost function: actual provider cost when reported, a clearly-marked estimate from verified catalog prices otherwise, and unknown otherwise — with no invented exchange rate, no ledger effect and no second request."
 beforeScenario = "main has only the OpenRouter USD settlement path with a usd_rub exchange rate; the merged #284 adapter parses actual cost_rub and the merged #295 catalog normalizes verified RUB prices, but no isolated RUB request-cost resolution exists, so any Polza price use would risk USD multiplication, fake zeros or unmarked estimates."
