@@ -1,25 +1,16 @@
-"""Mocked-loopback characterization tests for the local llama.cpp boundary.
-
-Every test fakes the OpenAI-compatible server with httpx.MockTransport: no
-real server, GPU, credentials, external host or paid provider is contacted.
-"""
+"""Mocked-loopback characterization tests for the local llama.cpp boundary; every test fakes the server with httpx.MockTransport (no real server, GPU, credentials, external host or paid provider)."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
 
 from app.integrations import llama_cpp as boundary
-from app.integrations.llama_cpp import (
-    fetch_llama_cpp_models_status,
-    llama_cpp_base_url,
-    parse_llama_cpp_models,
-    request_llama_cpp_chat_message,
-    stream_llama_cpp_chat_message,
-)
+from app.integrations.llama_cpp import fetch_llama_cpp_models_status, llama_cpp_base_url, parse_llama_cpp_models, request_llama_cpp_chat_message, stream_llama_cpp_chat_message
 
 MODEL_ID = "qwen3-35b-xl-school"
 
@@ -46,6 +37,15 @@ def delta(text):
     return {"choices": [{"delta": {"role": "assistant", "content": text}, "index": 0}]}
 
 
+def counted_body(chunks, counter):
+    async def body():
+        for payload in chunks:
+            counter[0] += 1
+            yield payload
+
+    return body()
+
+
 def test_base_url_uses_environment_and_removes_trailing_slashes(monkeypatch):
     monkeypatch.setenv("LLAMA_CPP_BASE_URL", "http://llama.internal:8080///")
     assert llama_cpp_base_url() == "http://llama.internal:8080"
@@ -67,7 +67,6 @@ def test_catalog_reads_openai_models_endpoint_and_bounds_rows():
         return httpx.Response(200, json={"data": rows, "object": "list"})
 
     result = run(fetch_llama_cpp_models_status(base_url="http://llama.test", transport=httpx.MockTransport(handler)))
-
     assert result["ok"] is True
     assert result["baseUrl"] == "http://llama.test"
     assert result["models"][0] == {"id": MODEL_ID, "ownedBy": "school"}
@@ -91,7 +90,6 @@ def test_catalog_preserves_safe_fallbacks(response: httpx.Response, expected_err
         return response
 
     result = run(fetch_llama_cpp_models_status(base_url="http://llama.test", transport=httpx.MockTransport(handler)))
-
     if expected_error is None:
         assert result == {"ok": True, "baseUrl": "http://llama.test", "models": []}
     else:
@@ -130,7 +128,6 @@ def test_buffered_chat_forces_stream_off_and_returns_content():
         base_url="http://llama.test/",
         transport=httpx.MockTransport(handler),
     ))
-
     assert content == "готово"
     assert payload["usage"]["completion_tokens"] == 1
     assert len(seen) == 1
@@ -207,7 +204,6 @@ def test_stream_forces_stream_on_and_yields_text_increments():
         base_url="http://llama.test",
         transport=httpx.MockTransport(handler),
     ))
-
     assert pieces == ["Раз ", "два ", "три"]
     assert seen[0].method == "POST"
     assert seen[0].url.path == "/v1/chat/completions"
@@ -222,18 +218,12 @@ def test_stream_requires_done_termination():
         collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
 
 
-def test_stream_rejects_malformed_chunk():
+@pytest.mark.parametrize("content", [
+    b'data: {"choices": [{"delta": ' + b'\n\ndata: [DONE]\n\n',
+    b'data: "just-a-string"\n\ndata: [DONE]\n\n',
+])
+def test_stream_rejects_malformed_chunk(content):
     async def handler(_request: httpx.Request) -> httpx.Response:
-        content = b'data: {"choices": [{"delta": ' + b'\n\ndata: [DONE]\n\n'
-        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=content)
-
-    with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула повреждённый фрагмент потока\.$"):
-        collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
-
-
-def test_stream_rejects_non_chunk_json_object():
-    async def handler(_request: httpx.Request) -> httpx.Response:
-        content = b'data: "just-a-string"\n\ndata: [DONE]\n\n'
         return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=content)
 
     with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула повреждённый фрагмент потока\.$"):
@@ -258,44 +248,30 @@ def test_stream_status_error_never_leaks_response_body():
     assert "secret" not in str(excinfo.value)
 
 
-def test_stream_enforces_byte_limit(monkeypatch):
-    monkeypatch.setattr(boundary, "MAX_STREAM_BYTES", 32)
+@pytest.mark.parametrize(("limit_name", "limit_value", "events", "expected"), [
+    ("MAX_STREAM_BYTES", 32, [delta("x" * 24)] * 6, "слишком большой поток"),
+    ("MAX_STREAM_CHUNKS", 2, [delta("x")] * 6, "слишком много фрагментов потока"),
+])
+def test_stream_enforces_stream_limits(monkeypatch, limit_name, limit_value, events, expected):
+    monkeypatch.setattr(boundary, limit_name, limit_value)
 
     async def handler(_request: httpx.Request) -> httpx.Response:
-        events = sse([delta("x" * 24)] * 6)
-        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=events)
+        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=sse(events))
 
-    with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула слишком большой поток\.$"):
-        collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
-
-
-def test_stream_enforces_chunk_limit(monkeypatch):
-    monkeypatch.setattr(boundary, "MAX_STREAM_CHUNKS", 2)
-
-    async def handler(_request: httpx.Request) -> httpx.Response:
-        events = sse([delta("x")] * 6)
-        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=events)
-
-    with pytest.raises(RuntimeError, match=r"^llama\.cpp вернула слишком много фрагментов потока\.$"):
+    with pytest.raises(RuntimeError, match=rf"^llama\.cpp вернула {re.escape(expected)}\.$"):
         collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
 
 
 def test_catalog_stops_reading_at_the_byte_cap(monkeypatch):
     monkeypatch.setattr(boundary, "MAX_CATALOG_BYTES", 64)
-    read_bytes = 0
+    read_chunks = [0]
 
     async def handler(_request: httpx.Request) -> httpx.Response:
-        async def body():
-            nonlocal read_bytes
-            for _ in range(200):
-                read_bytes += 4096
-                yield b"x" * 4096
-        return httpx.Response(200, headers={"Content-Type": "application/json"}, content=body())
+        return httpx.Response(200, headers={"Content-Type": "application/json"}, content=counted_body([b"x" * 4096] * 200, read_chunks))
 
     result = run(fetch_llama_cpp_models_status(base_url="http://llama.test", transport=httpx.MockTransport(handler)))
-
     assert result["ok"] is False
-    assert 0 < read_bytes <= 8192  # The cap stops the read mid-stream, not after full buffering.
+    assert 0 < read_chunks[0] <= 2  # The cap stops the read mid-stream, not after full buffering.
 
 
 def test_buffered_chat_rejects_malformed_success_json_without_leaking():
@@ -319,21 +295,43 @@ def test_stream_enforces_absolute_deadline():
 
     with pytest.raises(TimeoutError):
         collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=0.05, transport=httpx.MockTransport(handler)))
-
     assert started
 
 
-def test_package_export_matches_module_surface():
-    from app.integrations import (
-        fetch_llama_cpp_models_status as exported_catalog,
-        llama_cpp_base_url as exported_base_url,
-        parse_llama_cpp_models as exported_parse,
-        request_llama_cpp_chat_message as exported_chat,
-        stream_llama_cpp_chat_message as exported_stream,
-    )
+@pytest.mark.parametrize(("extra_headers", "chunk", "limit", "expected", "reads"), [
+    ({"Content-Encoding": "gzip"}, b"x" * 4096, None, "сжатый поток", 0),
+    ({}, b"x" * 2048, 4096, "слишком большой поток", 3),
+])
+def test_stream_refuses_compressed_and_caps_encoded_bytes(monkeypatch, extra_headers, chunk, limit, expected, reads):
+    if limit is not None:
+        monkeypatch.setattr(boundary, "MAX_STREAM_BYTES", limit)
+    read_chunks = [0]
 
-    assert exported_catalog is fetch_llama_cpp_models_status
-    assert exported_base_url is llama_cpp_base_url
-    assert exported_parse is parse_llama_cpp_models
-    assert exported_chat is request_llama_cpp_chat_message
-    assert exported_stream is stream_llama_cpp_chat_message
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"Content-Type": "text/event-stream", **extra_headers}, content=counted_body([chunk] * 100, read_chunks))
+
+    with pytest.raises(RuntimeError, match=rf"^llama\.cpp вернула {re.escape(expected)}\.$"):
+        collect(stream_llama_cpp_chat_message(body={}, timeout_seconds=3, transport=httpx.MockTransport(handler)))
+
+    assert read_chunks[0] == reads  # gzip: refused on the header, zero bytes read. Cap: 2048x3 > 4096 mid-accumulation, no complete line.
+
+
+def test_stream_deadline_never_cancels_a_slow_consumer():
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=sse([delta("раз"), delta("два")]))
+
+    async def consume():
+        pieces = []
+        async for piece in stream_llama_cpp_chat_message(body={}, timeout_seconds=0.2, transport=httpx.MockTransport(handler)):
+            pieces.append(piece)
+            await asyncio.sleep(0.5)  # The consumer deliberately outlives the deadline between pulls.
+        return pieces
+
+    assert run(consume()) == ["раз", "два"]  # No timeout may stay open across a yield and cancel this frame.
+
+
+def test_package_export_matches_module_surface():
+    from app import integrations
+
+    for name in ("fetch_llama_cpp_models_status", "llama_cpp_base_url", "parse_llama_cpp_models", "request_llama_cpp_chat_message", "stream_llama_cpp_chat_message"):
+        assert getattr(integrations, name) is getattr(boundary, name)

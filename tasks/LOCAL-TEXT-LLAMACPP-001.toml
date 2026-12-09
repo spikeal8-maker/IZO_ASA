@@ -42,7 +42,7 @@ maxChangedLines = 700
 acceptance = [
   "GET /v1/models catalog parses the OpenAI data[] shape into bounded model rows and keeps the non-raising degraded contract on any invalid/failed response",
   "Buffered /v1/chat/completions returns choices[0].message.content and the raw payload, and raises a status-only error on HTTP >= 400 without leaking the response body",
-  "Streamed /v1/chat/completions consumes SSE deltas, yields text increments, terminates on data: [DONE], and rejects malformed chunks, missing termination and oversized streams",
+  "Streamed /v1/chat/completions consumes SSE deltas, yields text increments, terminates on data: [DONE], rejects malformed chunks, missing termination, oversized streams and compressed bodies (identity-only before any read), enforces the encoded-byte cap before line accumulation, and scopes its absolute deadline to upstream awaits only so a slow consumer is never cancelled",
   "All tests run against httpx.MockTransport loopback only; no real server, credentials, external hosts or paid providers are used",
   "The module defaults to a loopback base URL and adds no configuration, egress or routing changes",
 ]

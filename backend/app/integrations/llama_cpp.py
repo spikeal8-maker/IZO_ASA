@@ -1,8 +1,7 @@
-"""Small, import-safe OpenAI-compatible HTTP boundary for local llama.cpp servers.
+"""Import-safe OpenAI-compatible HTTP boundary for local llama.cpp servers.
 
-This module is a discovery/generation boundary only: it is not wired into any
-route, service or configuration. Tests fake it with loopback transports and
-must never reach a real server, credentials or paid providers.
+Discovery/generation only, never wired into any route or service; tests fake
+loopback transports and must never reach a real server, credentials or providers.
 """
 
 from __future__ import annotations
@@ -27,20 +26,13 @@ def llama_cpp_base_url(value: str | None = None) -> str:
     return (value if value is not None else os.getenv("LLAMA_CPP_BASE_URL", DEFAULT_LLAMA_CPP_BASE_URL)).rstrip("/")
 
 
-def _client_options(
-    timeout_seconds: float,
-    transport: httpx.AsyncBaseTransport | None,
-) -> dict[str, Any]:
+def _client_options(timeout_seconds: float, transport: httpx.AsyncBaseTransport | None) -> dict[str, Any]:
     options: dict[str, Any] = {"timeout": timeout_seconds}
-    if transport is not None:
-        options["transport"] = transport
-    return options
+    return options if transport is None else {**options, "transport": transport}
 
 
 async def _read_bounded(response: httpx.Response, limit: int, message: str) -> bytes:
-    """Read a response body while enforcing a hard byte cap, so an oversized
-    upstream answer is rejected mid-read instead of after full buffering. The
-    error is a fixed message: no upstream content ever enters the exception."""
+    """Enforce a hard byte cap DURING the read; the fixed message never carries upstream content."""
     chunks: list[bytes] = []
     total = 0
     async for chunk in response.aiter_bytes():
@@ -52,11 +44,7 @@ async def _read_bounded(response: httpx.Response, limit: int, message: str) -> b
 
 
 def parse_llama_cpp_models(payload: Any) -> list[dict[str, Any]]:
-    """Parse the OpenAI ``/v1/models`` ``data[]`` shape into bounded rows.
-
-    Unknown keys are discarded; malformed rows and anything beyond the row
-    limit never reach the caller. Invalid payloads degrade to an empty list.
-    """
+    """Parse the OpenAI ``/v1/models`` ``data[]`` shape into bounded rows; unknown keys drop and invalid payloads degrade to [] without raising."""
 
     if not isinstance(payload, dict):
         return []
@@ -113,11 +101,7 @@ async def request_llama_cpp_chat_message(
     base_url: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[str, Any]:
-    """POST a buffered ``/v1/chat/completions`` request and return its text.
-
-    ``stream`` is forced off regardless of the caller body. HTTP failures
-    raise a status-only error that never embeds the response body.
-    """
+    """POST a buffered ``/v1/chat/completions`` (``stream`` forced off) and return its text; HTTP failures raise status-only errors that never embed the body."""
 
     resolved_base_url = llama_cpp_base_url(base_url)
     request_body = {**body, "stream": False}
@@ -161,47 +145,73 @@ async def stream_llama_cpp_chat_message(
     base_url: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> AsyncIterator[str]:
-    """Consume an SSE ``/v1/chat/completions`` stream and yield text increments.
+    """Consume an SSE ``/v1/chat/completions`` stream and yield text increments (``stream`` forced on).
 
-    ``stream`` is forced on. The stream must terminate with ``data: [DONE]``
-    inside bounded size/chunk limits; anything else raises a status-only error.
+    Compressed bodies are refused before any read; the encoded-byte cap is checked pre-accumulation; the absolute deadline scopes upstream awaits only, never open across a yield; must end with ``data: [DONE]``; everything else is status-only.
     """
 
     resolved_base_url = llama_cpp_base_url(base_url)
     request_body = {**body, "stream": True}
+    deadline = asyncio.get_running_loop().time() + timeout_seconds
+
+    async def upstream_lines(response: httpx.Response) -> AsyncIterator[bytes]:
+        """Yield raw lines; the cap guards encoded chunks pre-accumulation and the deadline scopes only the awaits."""
+        consumed = 0
+        pending = b""
+        chunks = response.aiter_bytes().__aiter__()
+        while True:
+            try:
+                async with asyncio.timeout(deadline - asyncio.get_running_loop().time()):
+                    chunk = await chunks.__anext__()
+            except StopAsyncIteration:
+                if pending:
+                    yield pending
+                return
+            consumed += len(chunk)
+            if consumed > MAX_STREAM_BYTES:
+                raise RuntimeError("llama.cpp вернула слишком большой поток.")
+            pending += chunk
+            while b"\n" in pending:
+                line, pending = pending.split(b"\n", 1)
+                yield line
+
     async with httpx.AsyncClient(**_client_options(timeout_seconds, transport)) as client:
-        async with asyncio.timeout(timeout_seconds):  # One absolute deadline for the whole streamed exchange.
-            async with client.stream("POST", f"{resolved_base_url}/v1/chat/completions", json=request_body) as response:
-                if response.status_code >= 400:
-                    raise RuntimeError(f"llama.cpp вернула ошибку {response.status_code}.")
-                content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-                if content_type != "text/event-stream":
-                    raise RuntimeError("llama.cpp вернула неподдерживаемый формат потока.")
-                finished = False
-                consumed_bytes = 0
-                consumed_chunks = 0
-                async for line in response.aiter_lines():
-                    consumed_bytes += len(line.encode()) + 1
-                    if consumed_bytes > MAX_STREAM_BYTES:
-                        raise RuntimeError("llama.cpp вернула слишком большой поток.")
-                    text = line.strip()
-                    if not text.startswith("data:"):
-                        continue
-                    data = text[len("data:"):].strip()
-                    if data == "[DONE]":
-                        finished = True
-                        break
-                    if not data:
-                        continue
-                    consumed_chunks += 1
-                    if consumed_chunks > MAX_STREAM_CHUNKS:
-                        raise RuntimeError("llama.cpp вернула слишком много фрагментов потока.")
-                    try:
-                        chunk = json.loads(data)
-                    except (json.JSONDecodeError, ValueError):
-                        raise RuntimeError("llama.cpp вернула повреждённый фрагмент потока.") from None
-                    piece = _sse_delta_content(chunk)
-                    if piece:
-                        yield piece
+        request = client.build_request("POST", f"{resolved_base_url}/v1/chat/completions", json=request_body)
+        async with asyncio.timeout(deadline - asyncio.get_running_loop().time()):
+            response = await client.send(request, stream=True)
+        lines = upstream_lines(response)
+        finished = False
+        try:
+            if response.status_code >= 400:
+                raise RuntimeError(f"llama.cpp вернула ошибку {response.status_code}.")
+            if response.headers.get("content-encoding", "").strip().lower() not in {"", "identity"}:
+                raise RuntimeError("llama.cpp вернула сжатый поток.")
+            content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if content_type != "text/event-stream":
+                raise RuntimeError("llama.cpp вернула неподдерживаемый формат потока.")
+            consumed_chunks = 0
+            async for line in lines:
+                text = line.decode("utf-8", "replace").strip()
+                if not text.startswith("data:"):
+                    continue
+                data = text[len("data:"):].strip()
+                if data == "[DONE]":
+                    finished = True
+                    break
+                if not data:
+                    continue
+                consumed_chunks += 1
+                if consumed_chunks > MAX_STREAM_CHUNKS:
+                    raise RuntimeError("llama.cpp вернула слишком много фрагментов потока.")
+                try:
+                    chunk = json.loads(data)
+                except (json.JSONDecodeError, ValueError):
+                    raise RuntimeError("llama.cpp вернула повреждённый фрагмент потока.") from None
+                piece = _sse_delta_content(chunk)
+                if piece:
+                    yield piece
+        finally:
+            await lines.aclose()
+            await response.aclose()
     if not finished:
         raise RuntimeError("llama.cpp завершила поток без сигнала окончания.")
