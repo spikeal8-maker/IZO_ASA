@@ -1,9 +1,9 @@
 manifestVersion = 1
 id = "POLZA-RUB-SETTLEMENT-001"
-baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
-goal = "Close the RUB cost resolution for one Polza AI chat request as a pure offline function on top of the existing #284 adapter and #295 catalog normalization (both cherry-picked as dependent carries, both unmerged): usage.cost_rub (RUB alias cost) is the actual cost with zero valid, missing/invalid cost never presented as an actual zero, ambiguous cost fails closed without estimate fallback, and a verified RUB per-million catalog price may only produce a token-based estimate (prompt_tokens/completion_tokens) explicitly marked as an estimate and never as a charge; documented cache rates are not applied and never counted as zero because the usage payload documents no cache token counters."
+baseSha = "3e2ec5b9ce3d1f642664b468767f7f9c740111f6"
+goal = "Close the RUB cost resolution for one Polza AI chat request as a pure offline function on top of the already-merged #284 adapter and #295 catalog normalization (this package is provisional, stacked on the #295 catalog head 3e2ec5b; no promotion until that head is accepted main): usage.cost_rub (RUB alias cost) is the actual cost with zero valid, missing/invalid cost never presented as an actual zero, ambiguous cost fails closed without estimate fallback, and a verified RUB per-million catalog price may only produce a token-based estimate (prompt_tokens/completion_tokens) explicitly marked as an estimate and never as a charge; documented cache rates are not applied and never counted as zero because the usage payload documents no cache token counters."
 userOutcome = "The future Polza chat connection has one trustworthy Decimal RUB cost function: actual provider cost when reported, a clearly-marked estimate from verified catalog prices otherwise, and unknown otherwise — with no invented exchange rate, no ledger effect and no second request."
-beforeScenario = "main has only the OpenRouter USD settlement path with a usd_rub exchange rate; the #284 adapter parses actual cost_rub but no isolated RUB request-cost resolution exists, so any Polza price use would risk USD multiplication, fake zeros or unmarked estimates."
+beforeScenario = "main has only the OpenRouter USD settlement path with a usd_rub exchange rate; the merged #284 adapter parses actual cost_rub and the merged #295 catalog normalizes verified RUB prices, but no isolated RUB request-cost resolution exists, so any Polza price use would risk USD multiplication, fake zeros or unmarked estimates."
 afterScenario = "polza_request_cost_rub() resolves one request: status actual (cost_rub wins, zero valid), status estimate (verified RUB per-million prices over documented prompt/completion token counts, charged=False, cacheCostIncluded=False), or status unknown with a reason; ambiguous cost payloads fail closed; no I/O, no retry, no ledger mutation."
 nonGoals = [
   "No ledger, tariff, reservation, settlement or billing wiring (future POLZA-CHAT-BILLING lane)",
@@ -11,17 +11,13 @@ nonGoals = [
   "No admin UI, routes, egress, keys or live Polza calls",
   "No fabricated cache-token usage keys or per-token cache accounting",
   "No retry, fallback or second request after an ambiguous answer",
-  "No changes to #284/#286/#288/#290/#292/#293/#294/#295 branch heads",
+  "No changes to #286/#288/#290/#292/#293/#294 branch heads",
+  "No re-declaration or duplication of the merged #284/#295 manifests or code",
 ]
 declaredFiles = [
   "backend/app/integrations/polza.py",
-  "backend/test_integrations_polza_module.py",
-  "backend/test_polza_catalog_rub.py",
   "backend/test_polza_rub_settlement.py",
-  "tasks/POLZA-TRANSPORT-001.toml",
-  "tasks/POLZA-CATALOG-RUB-001.toml",
   "tasks/POLZA-RUB-SETTLEMENT-001.toml",
-  "docs/agent-tasks/POLZA-CATALOG-RUB-001.md",
   "docs/agent-tasks/POLZA-RUB-SETTLEMENT-001.md",
 ]
 allowedPatterns = [
@@ -38,6 +34,12 @@ forbiddenPatterns = [
   "docs/NOW.md",
   "docs/generated/**",
   "architecture/**",
+  "tasks/POLZA-TRANSPORT-001.toml",
+  "tasks/POLZA-TRANSPORT-HTTP-001.toml",
+  "tasks/POLZA-CATALOG-RUB-001.toml",
+  "backend/test_integrations_polza_module.py",
+  "backend/test_polza_catalog_rub.py",
+  "backend/test_polza_client_response_bound.py",
 ]
 protectedFilesTouched = [
 ]
@@ -47,24 +49,25 @@ changeClass = "provider-integration"
 maxProductionFiles = 1
 maxChangedLines = 1600
 acceptance = [
-  "usage.cost_rub wins as the actual RUB cost; an explicit zero is a valid actual zero; the RUB alias cost stays consistent with #284 semantics",
+  "usage.cost_rub wins as the actual RUB cost; an explicit zero is a valid actual zero; the RUB alias cost stays consistent with the merged #284 semantics",
   "Missing cost without usable tokens or prices resolves to unknown (never an actual zero); invalid/conflicting cost fields fail closed to unknown without an estimate fallback",
   "A verified catalog price yields status estimate with an exact Decimal amount over documented prompt_tokens/completion_tokens, charged=False, and cache cost reported as not included rather than zero",
   "Unverified/missing catalog prices, non-integer/negative/bool token counts and non-dict usage resolve to unknown with a reason; no invented exchange rate appears anywhere",
-  "All carried #284 and #295 tests pass unchanged; no OpenRouter, ledger, network or key behavior is touched",
+  "The accepted bounded HTTP transport and the merged #284/#295 tests pass unchanged (byte-identical beneath the new pure functions); no OpenRouter, ledger, network or key behavior is touched",
 ]
 requiredEvidence = [
-  "Exact base SHA equal to origin/main at start and focused offline pytest runs with real exits",
+  "Provisional base SHA equal to the #295 catalog head 3e2ec5b with the original #296 branch head fe7c34d preserved as a merge ancestor (fast-forward compatible), plus focused offline pytest runs with real exits",
   "git diff --check, agent verify scope receipt and file_hygiene pass",
-  "Draft dependent PR declaring the hard dependency on unmerged #284 and #295 with merge order; no merge without review/CI",
+  "Exact next re-registration documented: after #295 is accepted into main, merge that main and re-register baseSha to it before promotion; no merge without review/CI",
 ]
 targetedTests = [
   "backend/test_polza_rub_settlement.py",
   "backend/test_polza_catalog_rub.py",
   "backend/test_integrations_polza_module.py",
+  "backend/test_polza_client_response_bound.py",
 ]
 fileGrowthExpectations = [
-  "polza.py grows one pure function plus constants inside the existing module; no transport or parsing changes",
+  "polza.py grows one pure function plus helpers inside the existing module as a pure additive block; transport and parsing bytes stay unchanged",
   "One new focused test module at or below 500 lines and 24 KiB; carried files unchanged",
 ]
 forbiddenOperations = [
@@ -72,4 +75,4 @@ forbiddenOperations = [
   "No production deploy, restart, VPN/D2 settings or secrets mutation",
   "No direct main edits, no merging, no retry/fallback semantics",
 ]
-rollbackBoundary = "Revert the package commits on the feature branch; with #284/#295 unmerged nothing in production changes and the carried adapters remain exactly as reviewed."
+rollbackBoundary = "Revert the package commits on the feature branch; until promotion the provisional stack changes nothing in production and the accepted adapters remain exactly as reviewed."

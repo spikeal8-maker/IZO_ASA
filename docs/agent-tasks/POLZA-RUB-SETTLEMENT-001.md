@@ -2,20 +2,24 @@
 
 Task Contract: [`tasks/POLZA-RUB-SETTLEMENT-001.toml`](../../tasks/POLZA-RUB-SETTLEMENT-001.toml).
 
-**Жёсткие зависимости (обе не слиты):** пакет содержит cherry-pick
-#284 POLZA-TRANSPORT-001 (`8bae566`) и #295 POLZA-CATALOG-RUB-001
-(`6d54f99`) byte-identical как зависимых кандидатов. Порядок мержа:
-**#284 → #295 → этот PR**, только с exact-head review/CI. Ветки
+**База (provisional):** зависимости уже в main — #284 POLZA-TRANSPORT-001
+(A+B) смёрджен, каталог #295 POLZA-CATALOG-RUB-001 — точный head `3e2ec5b`,
+на котором стоит этот стек. Пакет **не продвигается, пока `3e2ec5b` не
+станет принятым main**; после его мержа — merge фактического main и
+перерегистрация baseSha (единственная строка) перед promotion.
+Исходная head-ветка #296 `fe7c34d` сохранена merge-предком
+(fast-forward-совместима); её pre-B транспорт **не переносится**. Ветки
 #286/#288/#290/#292/#293/#294 не затрагиваются.
 
 ## Что уже существовало (сверка, без дублирования)
 
 - main: `chat_billing.py` — OpenRouter USD-механика (quote/reservation/
   settlement, курс USD→RUB). Изолированного Polza RUB-расчёта в продукте нет.
-- #284: `extract_polza_actual_cost_rub` — парсинг фактической стоимости
-  (`cost_rub`/алиас `cost`), но расчёта по токенам и маркировки estimate нет.
-- #295: нормализация каталога (верифицированные RUB-цены за 1М токенов,
-  кеш read/write) — готовый источник цен для оценки.
+- main (#284): `extract_polza_actual_cost_rub` — парсинг фактической
+  стоимости (`cost_rub`/алиас `cost`), но расчёта по токенам и маркировки
+  estimate нет.
+- main (#295): нормализация каталога (верифицированные RUB-цены за 1М
+  токенов, кеш read/write) — готовый источник цен для оценки.
 - Документация polza-ai/docs `gaidy/chat-completions.mdx`: usage содержит
   только `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_rub`,
   `cost`. **Токенных счётчиков кеша в usage не задокументировано** — их
@@ -50,12 +54,13 @@ catalog_row=None) -> dict` — чистая, офлайн, без I/O и поб�
 ## Проверки (локально, офлайн)
 
 - `python -m pytest test_polza_rub_settlement.py test_polza_catalog_rub.py
-  test_integrations_polza_module.py -q` — **44 passed**: 12 новых кейсов
+  test_integrations_polza_module.py test_polza_client_response_bound.py -q`
+  — **51 passed**: 12 новых кейсов
   (документированный пример usage 25/20/45 + cost_rub 0.15; валидный ноль;
   алиас; приоритет над estimate; точная оценка 0.0006375 и 0.01875 RUB;
   end-to-end из нормализованной строки; fail closed без fallback; неизвестный
   кеш ≠ ноль; невалиды токенов; отсутствие цены; явный RUB и `charged=False`
-  во всех исходах) + перенесённые тесты #284/#295 без изменений.
+  во всех исходах) + 39 перенесённых тестов #284/#295 без изменений.
 - `tools/agent.ps1 verify`, `tools/file_hygiene` — см. отчёт пакета.
 
 ## Что остаётся до обычного чата (одна связка, вне этого пакета)
