@@ -204,19 +204,19 @@ routers.
     }
   ],
   "model_pages": [
-    {"id": "api", "label": "OpenRouter", "path": "/admin/models/openrouter/text"},
-    {"id": "config", "label": "Config UI", "path": "/admin/models/config-ui"},
-    {"id": "energy", "label": "Энергопотребление", "path": "/admin/models/energy"},
-    {"id": "voice", "label": "Голосовой ввод", "path": "/admin/models/voice-input"},
-    {"id": "improve", "label": "Улучшение промпта", "path": "/admin/models/prompt-improvement"}
+{"id":"api","label":"OpenRouter","path":"/admin/models/openrouter/text"}, {"id":"polza","label":"Polza AI","path":"/admin/models/polza"},
+{"id":"config","label":"Config UI","path":"/admin/models/config-ui"},
+{"id":"energy","label":"Энергопотребление","path":"/admin/models/energy"},
+{"id":"voice","label":"Голосовой ввод","path":"/admin/models/voice-input"},
+{"id":"improve","label":"Улучшение промпта","path":"/admin/models/prompt-improvement"}
   ],
   "openrouter_pages": [
-    {"id": "text", "label": "Текст", "path": "/admin/models/openrouter/text"},
-    {"id": "images", "label": "Изображения", "path": "/admin/models/openrouter/images"},
-    {"id": "video", "label": "Видео", "path": "/admin/models/openrouter/video"},
-    {"id": "audio", "label": "Звук", "path": "/admin/models/openrouter/audio"},
-    {"id": "3d", "label": "3D", "path": "/admin/models/openrouter/3d"},
-    {"id": "settings", "label": "Настройки", "path": "/admin/models/openrouter/settings"}
+{"id":"text","label":"Текст","path":"/admin/models/openrouter/text"},
+{"id":"images","label":"Изображения","path":"/admin/models/openrouter/images"},
+{"id":"video","label":"Видео","path":"/admin/models/openrouter/video"},
+{"id":"audio","label":"Звук","path":"/admin/models/openrouter/audio"},
+{"id":"3d","label":"3D","path":"/admin/models/openrouter/3d"},
+{"id":"settings","label":"Настройки","path":"/admin/models/openrouter/settings"}
   ]
 }
 ```
