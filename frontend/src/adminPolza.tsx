@@ -9,7 +9,7 @@ import {
   formatRubScaled,
   groupRows,
   makerLabel,
-  quotedUnitsLabel,
+  providerRubLabel, quotedUnitsLabel,
   type CatalogBusinessRow,
   type CatalogGroup,
 } from './polzaCatalogBusiness'
@@ -96,7 +96,9 @@ function economicsCell(economics: ReturnType<typeof directionEconomics>) {
 }
 
 function providerPriceCell(value: string | null | undefined, row: CatalogBusinessRow, native = false) {
-  const quote = row.pricingVerified && value != null ? value + ' ₽' : native ? quotedUnitsLabel(row) : '—'
+  const tokenQuote = row.pricingVerified && value != null ? providerRubLabel(value) + ' ₽' : ''
+  const unitQuote = native && row.quotedUnits?.length ? quotedUnitsLabel(row) : ''
+  const quote = [tokenQuote, unitQuote].filter(Boolean).join('; ') || '—'
   return quote !== '—' && row.pricingConditional ? quote + ' (условная ставка)' : quote
 }
 

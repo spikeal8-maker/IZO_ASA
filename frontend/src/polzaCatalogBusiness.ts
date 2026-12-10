@@ -63,24 +63,23 @@ export interface DirectionEconomics {
 const NOT_COMPARABLE = 'Цена провайдера в другой единице — не сравнимо'
 const NO_DRAFT = 'Цена ИЗО не задана'
 
-// Exact draft economics for one direction per 1M units. The provider price
-// comes only from the verified RUB per-million pair; a distinct quoted unit
-// (per_request, stt_per_minute, ...) is never converted into a token price and
-// makes the row not comparable. Conditional prices do not yield estimates.
-// Contribution is exact fixed-point BigInt at 10^-8 RUB; margin only over
-// positive revenue with equal units (truncated toward zero); zero stays zero,
-// negative stays negative, unknown unavailable.
+// Python Decimal serializes values smaller than 0.000001 at scale 8 in this form.
+export function providerRubLabel(value: string): string {
+  const m = /^([0-9])(?:\.([0-9]))?E-([78])$/.exec(value)
+  if (!m || (m[3] === '8' && m[2] !== undefined)) return value
+  return formatRubScaled(m[3] === '8' ? BigInt(m[1]) : 10n * BigInt(m[1]) + BigInt(m[2] ?? '0'))
+}
+
 export function directionEconomics(
   row: CatalogBusinessRow, draft: string | null | undefined, direction: Direction,
 ): DirectionEconomics {
   if (row.pricingConditional) return { comparable: false, contributionScaled: null,
     marginBps: null, basis: 'unavailable', reason: 'Условная ставка' }
   const provider = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
-  const comparable = row.pricingVerified === true && typeof provider === 'string' && parseRubScaled(provider) !== null
-  if (!comparable) {
+  const providerScaled = typeof provider === 'string' ? parseRubScaled(providerRubLabel(provider)) : null
+  if (!row.pricingVerified || row.quotedUnits?.length || providerScaled === null) {
     return { comparable: false, contributionScaled: null, marginBps: null, basis: 'unavailable', reason: NOT_COMPARABLE }
   }
-  const providerScaled = parseRubScaled(provider)!
   const draftScaled = parseRubScaled(draft ?? null)
   if (draftScaled === null) {
     return { comparable: true, contributionScaled: null, marginBps: null, basis: 'unavailable', reason: NO_DRAFT }
@@ -110,7 +109,7 @@ export function catalogDateLabel(row: CatalogBusinessRow): string {
 export function quotedUnitsLabel(row: CatalogBusinessRow): string {
   const units = row.quotedUnits
   if (!Array.isArray(units) || units.length === 0) return '—'
-  return units.map((entry) => `${UNIT_LABELS[entry.unit] ?? entry.unit}: ${entry.amount}`).join('; ')
+  return units.map((entry) => `${UNIT_LABELS[entry.unit] ?? entry.unit}: ${providerRubLabel(entry.amount)}`).join('; ')
 }
 
 export interface GroupedRows { group: CatalogGroup; rows: CatalogBusinessRow[] }

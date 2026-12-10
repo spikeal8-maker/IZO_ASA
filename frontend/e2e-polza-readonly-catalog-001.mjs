@@ -176,6 +176,7 @@ try {
     '   "created": 1771748872,',
     '   "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "7.50", "completion_per_million": "22.50"}}},',
     '  {"id": "acme/bare"},',
+    '  {"id": "acme/mixed", "type": "chat", "pricing": {"currency": "RUB", "prompt_per_million": "0.00000001", "completion_per_million": "3", "per_request": "9"}},',
     '  {"id": "acme/stt", "type": "stt", "pricing": {"currency": "RUB", "stt_per_minute": "1.25"}},',
     ']}',
     'state = {"revision": 1, "fetchedAt": "2026-12-09T00:00:00+00:00", "lastError": None, "rows": parse_polza_models(catalog)}',
@@ -186,7 +187,7 @@ try {
     'print("SEEDED_ROWS", len(state["rows"]))',
     'conn.close()',
   ].join('\n'), dbPath], { encoding: 'utf-8', cwd: backendDir })
-  assert(seed.includes('SEEDED_ROWS 3'), `catalog seeding failed: ${seed.trim()}`)
+  assert(seed.includes('SEEDED_ROWS 4'), `catalog seeding failed: ${seed.trim()}`)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await cardTitle.waitFor({ state: 'visible', timeout: 60000 })
   const deepseekRow = page.locator('tr', { hasText: 'deepseek/v4-chat' })
@@ -204,6 +205,8 @@ try {
   await stt.getByText(/за минуту распознавания.*1\.25/).waitFor()
   assert(await stt.locator('td').nth(5).textContent() === '—', 'native quote displayed only once')
   await tabs.getByRole('button', { name: /^Текст / }).click()
+  const mixed = page.locator('tr', { hasText: 'acme/mixed' })
+  await mixed.getByText('0.00000001 ₽; ₽ за запрос: 9', { exact: true }).waitFor()
   await page.screenshot({ path: path.join(evidence, '02-catalog-last-good.png'), fullPage: true })
   step('seeded-last-good-renders-provider-prices-and-nulls')
 
