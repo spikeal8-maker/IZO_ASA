@@ -16,7 +16,7 @@ async function adminFetch(path: string, init: RequestInit = {}) {
 }
 
 type VoiceRoute = 'local' | 'qwen' | 'api' | 'auto'
-type TestProvider = VoiceRoute
+type TestProvider = VoiceRoute | 'polza'
 type VoiceConfig = {
   localModel: string
   qwenModel: string
@@ -42,6 +42,7 @@ type VoiceData = {
   ollama: RuntimeStatus
   qwen: RuntimeStatus
   openrouterConfigured: boolean
+  polzaASR?: { ready: boolean; socketReady: boolean; keyConfigured: boolean; models: string[] }
   openrouterAudioModels: OpenRouterModel[]
   openrouterAudioModelsError?: string | null
 }
@@ -50,10 +51,21 @@ type TestResult = { ok?: boolean; text?: string; provider?: string; model?: stri
 const LABELS: Record<VoiceRoute, string> = {
   local: 'Ollama', qwen: 'Qwen ASR', api: 'OpenRouter', auto: 'Автоматически',
 }
-const PROVIDER_LABELS: Record<TestProvider, string> = LABELS
+const PROVIDER_LABELS: Record<TestProvider, string> = { ...LABELS, polza: 'Polza AI' }
+const POLZA_MODEL_LABELS: Record<string, string> = { 'ai-sage/gigaam-v3': 'GigaAM v3', 'openai/whisper-large-v3-turbo': 'Whisper Large v3 Turbo' }
+const POLZA_ERRORS: Record<string, string> = {
+  POLZA_ASR_CONFIRM_UPLOAD: 'Сначала подтвердите отправку записи.',
+  POLZA_ASR_NOT_CONFIGURED: 'Канал голоса Polza AI ещё не подключён.',
+  POLZA_ASR_KEY_UNAVAILABLE: 'Добавьте ключ в разделе Polza AI.',
+  POLZA_ASR_KEY_REJECTED: 'Polza AI отклонила ключ.',
+  POLZA_ASR_PROVIDER_BALANCE: 'Проверьте баланс в Polza AI.',
+  POLZA_ASR_INVALID_RECORDING: 'Не удалось подготовить запись.',
+  POLZA_ASR_DURATION_INVALID: 'Запись должна быть от 0,5 до 120 секунд.',
+}
+
 
 function errorText(detail: unknown, fallback: string) {
-  if (typeof detail === 'string' && detail.trim()) return detail
+  if (typeof detail === 'string' && detail.trim()) return POLZA_ERRORS[detail] || detail
   if (detail && typeof detail === 'object' && 'message' in detail && typeof detail.message === 'string') return detail.message
   return fallback
 }
@@ -90,6 +102,7 @@ export default function AdminVoice({ embedded = false }: { embedded?: boolean })
   const [message, setMessage] = useState('')
   const [testFile, setTestFile] = useState<File | null>(null)
   const [testProvider, setTestProvider] = useState<TestProvider>('api')
+  const [polzaModel, setPolzaModel] = useState('ai-sage/gigaam-v3')
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const [recording, setRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
@@ -147,11 +160,16 @@ export default function AdminVoice({ embedded = false }: { embedded?: boolean })
     if (response?.ok) await load()
   }
 
-  const test = async (file = testFile) => {
-    if (!file) return
+  const test = async (file = testFile, confirmCloud = false) => {
+    if (!file || (testProvider === 'polza' && (!confirmCloud || !data?.polzaASR?.ready))) return
     setBusy(true); setTestResult(null); setMessage('')
     const form = new FormData(); form.append('file', file)
-    const response = await adminFetch(`/admin/assistants/voice-test?provider=${testProvider}&language=ru`, { method: 'POST', body: form }).catch(() => null)
+    const query = new URLSearchParams({ provider: testProvider, language: 'ru' })
+    if (testProvider === 'polza') {
+      query.set('polza_confirmed', 'true')
+      query.set('polza_model', polzaModel)
+    }
+    const response = await adminFetch(`/admin/assistants/voice-test?${query}`, { method: 'POST', body: form }).catch(() => null)
     const body = response ? await response.json().catch(() => ({})) as TestResult : { detail: 'Сервер не ответил.' }
     setBusy(false)
     setTestResult(response?.ok ? body : { ...body, ok: false, detail: errorText(body.detail, `Ошибка сервера ${response?.status || ''}`) })
@@ -249,13 +267,14 @@ export default function AdminVoice({ embedded = false }: { embedded?: boolean })
         <div className="voice-test-body">
           <div className="voice-recorder">
             <button className={`voice-record-button${recording ? ' recording' : ''}`} type="button" disabled={busy} onClick={() => void startRecording()} aria-label={recording ? 'Стоп' : 'Начать запись'}>{recording ? <Square size={25} fill="currentColor" /> : <Mic2 size={30} />}</button>
-            {recording ? <><span className="voice-timer">00:{String(recordingSeconds).padStart(2, '0')}</span><strong>Идёт запись</strong><p>Говорите. Максимальная длительность {MAX_RECORDING_SECONDS} секунд.</p></> : <><strong>{busy ? 'Распознаю запись...' : 'Начать запись'}</strong><p>Браузер запросит доступ к микрофону. После остановки тест запустится автоматически.</p></>}
+            {recording ? <><span className="voice-timer">00:{String(recordingSeconds).padStart(2, '0')}</span><strong>Идёт запись</strong><p>Говорите. Максимальная длительность {MAX_RECORDING_SECONDS} секунд.</p></> : <><strong>{busy ? 'Распознаю запись...' : 'Начать запись'}</strong><p>{testProvider === 'polza' ? 'После записи вы сами подтвердите отправку.' : 'Браузер запросит доступ к микрофону. После остановки тест запустится автоматически.'}</p></>}
           </div>
           <div className="voice-test-options">
-            <div className="voice-field"><label>Проверить через</label><select value={testProvider} onChange={(event) => setTestProvider(event.target.value as TestProvider)} disabled={recording || busy}><option value="local" disabled={!data.ollama.ok}>Ollama{data.ollama.ok ? '' : ' — недоступна'}</option><option value="qwen" disabled={!data.qwen.ok}>Qwen ASR{data.qwen.ok ? '' : ' — не запущена'}</option><option value="api" disabled={!data.openrouterConfigured}>OpenRouter{data.openrouterConfigured ? '' : ' — нет ключа'}</option><option value="auto">Автоматически: Qwen → Ollama → OpenRouter</option></select><small>Тестируется именно этот выбор, даже до сохранения настроек.</small></div>
+            <div className="voice-field"><label>Проверить через</label><select value={testProvider} onChange={(event) => setTestProvider(event.target.value as TestProvider)} disabled={recording || busy}><option value="local" disabled={!data.ollama.ok}>Ollama{data.ollama.ok ? '' : ' — недоступна'}</option><option value="qwen" disabled={!data.qwen.ok}>Qwen ASR{data.qwen.ok ? '' : ' — не запущена'}</option><option value="api" disabled={!data.openrouterConfigured}>OpenRouter{data.openrouterConfigured ? '' : ' — нет ключа'}</option><option value="polza" disabled={!data.polzaASR?.ready}>Polza AI{data.polzaASR?.ready ? '' : data.polzaASR?.socketReady ? ' ? нет ключа' : ' ? не подключена'}</option><option value="auto">Автоматически: Qwen → Ollama → OpenRouter</option></select><small>Тестируется именно этот выбор, даже до сохранения настроек.</small></div>
             <label className="voice-upload"><Upload size={15} /><span>Загрузить файл</span><input type="file" accept="audio/wav,audio/webm,audio/ogg,audio/mpeg,audio/mp4" onChange={(event) => { setTestFile(event.target.files?.[0] || null); setTestResult(null) }} /></label>
           </div>
-          {testFile && !recording && <><div className="voice-file-name"><FileAudio size={13} /> {testFile.name}</div><button className="voice-run" type="button" disabled={busy} onClick={() => void test()}><Mic2 size={15} />{busy ? 'Распознаю...' : 'Распознать выбранный файл'}</button></>}
+          {testProvider === 'polza' && <div className="voice-field"><label htmlFor="polza-asr-model">Модель Polza AI для теста</label><select id="polza-asr-model" value={polzaModel} onChange={(event) => setPolzaModel(event.target.value)} disabled={busy || recording}>{(data.polzaASR?.models || []).map((model) => <option key={model} value={model}>{POLZA_MODEL_LABELS[model] || model}</option>)}</select><small>Запись будет передана в Polza AI только после нажатия кнопки отправки. Тест платный по тарифу модели.</small></div>}
+          {testFile && !recording && <><div className="voice-file-name"><FileAudio size={13} /> {testFile.name}</div><button className="voice-run" type="button" disabled={busy || (testProvider === 'polza' && !data.polzaASR?.ready)} onClick={() => void test(undefined, testProvider === 'polza')}><Mic2 size={15} />{busy ? 'Распознаю...' : testProvider === 'polza' ? 'Отправить запись в Polza AI' : 'Распознать выбранный файл'}</button></>}
           {testResult && <div className={`voice-result${testResult.ok ? '' : ' error'}`}><strong>{testResult.text || errorText(testResult.detail, 'Тест не выполнен.')}</strong>{testResult.ok && <small>{PROVIDER_LABELS[testResult.provider as TestProvider] || testResult.provider} · {testResult.model} · {testResult.latencyMs} мс</small>}</div>}
         </div>
       </div>
