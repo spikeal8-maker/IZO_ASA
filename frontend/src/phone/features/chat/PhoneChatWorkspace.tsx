@@ -272,11 +272,11 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
         // Capture for Polza if enabled (before legacy dispatch)
         if (polzaSelected) {
-            polzaVoice.capture({
-          blob,
-          durationMs: duration,
-          model: polzaModel,
-          language: 'ru',
+          polzaVoice.capture({
+            blob,
+            durationMs: duration,
+            model: polzaModel,
+            language: 'ru',
           })
           return
         }
@@ -329,12 +329,13 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
         }} />
         <button type="button" aria-label="Добавить изображение" onClick={() => fileRef.current?.click()}><Plus /></button>
         <button className={selectedModel?.tokenKind === 'main' ? 'phone-chat-model main' : 'phone-chat-model daily'} type="button" onClick={() => setModelOpen(true)}><Settings2 /><span>{selectedModel?.name || 'ИЗО Чат'}</span><ChevronDown /></button>
-        <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" onPointerDown={(event) => { event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
+        <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" disabled={polzaVoice.busy} onPointerDown={(event) => { if (polzaVoice.busy) return; event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
         <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
       </div>
       {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
+          {polzaVoice.transcribing && <p className="phone-chat-polza-status" role="status">Отправляем запись и распознаём…</p>}
           {polzaVoice.pending && (
         <div className="phone-chat-polza-confirm" role="dialog" aria-label="Подтверждение отправки записи">
           <p>{polzaVoice.notice}</p>

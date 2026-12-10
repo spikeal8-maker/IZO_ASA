@@ -693,13 +693,14 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
 
           // Capture for Polza if enabled (before legacy dispatch)
           if (polzaSelected) {
-            polzaVoice.capture({
-            blob,
-            durationMs: duration,
-            model: polzaModel,
-            language: 'ru',
+            const captured = polzaVoice.capture({
+              blob,
+              durationMs: duration,
+              model: polzaModel,
+              language: 'ru',
             })
-            setVoicePhase('idle')
+            if (captured) setVoicePhase('idle')
+            else setVoicePhase('error')
             return
           }
 
@@ -1148,7 +1149,9 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                 className={voicePhase === 'recording' || voicePhase === 'requesting' ? 'recording' : ''}
                 type="button"
                 aria-label="Удерживайте, чтобы говорить"
+                disabled={polzaVoice.busy}
                 onPointerDown={(event) => {
+                  if (polzaVoice.busy) return
                   event.preventDefault()
                   event.currentTarget.setPointerCapture(event.pointerId)
                   void startVoice(event.pointerId)
@@ -1167,6 +1170,12 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
           {authed && polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
+          {polzaVoice.transcribing && (
+            <p className="dc-polza-status" role="status">
+              <span className="dc-status-spinner" aria-hidden="true" />
+              Отправляем запись и распознаём…
+            </p>
+          )}
           {polzaVoice.pending && (
             <div className="dc-polza-confirm" role="dialog" aria-label="Подтверждение отправки записи">
               <p>{polzaVoice.notice}</p>

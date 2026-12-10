@@ -208,6 +208,8 @@
 .dc-composer-status.is-error { color: var(--danger); }
 .dc-composer-status button { width: 26px; height: 26px; margin-left: auto; }
 .dc-status-spinner { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--brand); border-radius: 50%; animation: dc-spin .8s linear infinite; }
+.dc-polza-status { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; color: var(--text-secondary); font-size: 12px; }
+.dc-composer button:disabled { opacity: .45; cursor: not-allowed; }
 @keyframes dc-spin { to { transform: rotate(360deg); } }
 .dc-voice-wave { height: 18px; display: flex; align-items: center; gap: 2px; }
 .dc-voice-wave i { width: 3px; height: 7px; border-radius: 3px; background: linear-gradient(180deg,var(--brand-2),var(--brand)); animation: dc-wave .75s ease-in-out infinite alternate; }

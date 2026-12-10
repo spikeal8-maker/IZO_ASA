@@ -8,54 +8,81 @@ type Props = {
   onReject(message: string): void
   onError(message: string): void
 }
+type Phase = 'idle' | 'awaiting' | 'sending'
 
 export function usePolzaVoiceDraft(props: Props) {
   const { threadId, enabled, offline } = props
-  const [pending, setPending] = useState(false)
+  const [phase, setPhase] = useState<Phase>('idle')
   const latest = useRef(props)
+  const phaseRef = useRef<Phase>('idle')
   const generation = useRef(0)
   const active = useRef<{ attempt: ReturnType<typeof preparePolzaVoice>; threadId: string } | null>(null)
   useLayoutEffect(() => { latest.current = props }, [props])
+
+  const move = useCallback((next: Phase) => {
+    phaseRef.current = next
+    setPhase(next)
+  }, [])
 
   const invalidate = useCallback(() => {
     generation.current++
     active.current?.attempt.cancel()
     active.current = null
-  }, [])
+    move('idle')
+  }, [move])
 
+  // Cancel is only meaningful while awaiting consent. Once confirmed the request
+  // is already on the wire (possibly paid), so cancel can no longer unsend it and
+  // must not discard the result.
   const cancel = useCallback(() => {
+    if (phaseRef.current !== 'awaiting') return
     invalidate()
-    setPending(false)
   }, [invalidate])
 
   useEffect(() => {
     let alive = true
-    queueMicrotask(() => { if (alive) setPending(false) })
+    queueMicrotask(() => { if (alive && phaseRef.current === 'awaiting') move('idle') })
     return () => { alive = false; invalidate() }
-  }, [threadId, enabled, offline, invalidate])
+  }, [threadId, enabled, offline, invalidate, move])
 
   const capture = useCallback((input: Capture) => {
     const current = latest.current
-    if (!current.enabled || current.offline || current.threadId !== threadId || active.current) return false
+    if (!current.enabled || current.offline || current.threadId !== threadId) {
+      current.onError('Распознавание сейчас недоступно. Попробуйте позже.')
+      return false
+    }
+    if (active.current) {
+      current.onError('Предыдущая запись ещё отправляется. Дождитесь результата.')
+      return false
+    }
     active.current = { attempt: preparePolzaVoice(input), threadId }
-    setPending(true)
+    move('awaiting')
     return true
-  }, [threadId])
+  }, [threadId, move])
 
   const confirm = useCallback(async () => {
     const entry = active.current
-    if (!entry) return
+    if (!entry || phaseRef.current !== 'awaiting') return
     if (!latest.current.enabled || latest.current.offline || latest.current.threadId !== entry.threadId) return cancel()
     const ticket = ++generation.current
-    active.current = null
-    setPending(false)
+    // Keep the entry in active.current until the response is settled: a second
+    // capture or cancel must not invalidate the request that is already sent.
+    move('sending')
     const result = await entry.attempt.confirm()
+    if (active.current === entry) active.current = null
+    move('idle')
     const current = latest.current
     if (generation.current !== ticket || current.threadId !== entry.threadId || !current.enabled || current.offline) return
     if (result.status === 'transcript') current.onTranscript(result.text, result.costRub)
     else if (result.status === 'rejected') current.onReject(result.message)
     else if (result.status === 'unknown') current.onError('Результат и стоимость неизвестны. Запись не будет отправлена повторно.')
-  }, [cancel])
+  }, [cancel, move])
 
-  return { pending: pending && enabled && !offline, notice: polzaVoiceNotice, capture, confirm, cancel }
+  return {
+    pending: phase === 'awaiting' && enabled && !offline,
+    busy: phase !== 'idle',
+    transcribing: phase === 'sending',
+    notice: polzaVoiceNotice,
+    capture, confirm, cancel,
+  }
 }
