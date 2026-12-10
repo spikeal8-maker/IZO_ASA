@@ -1,0 +1,123 @@
+"""Trusted Polza retail rules; this document is independent of price drafts."""
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from decimal import Decimal
+from sqlite3 import Connection
+
+from ..integrations.polza import polza_public_model_id
+from .polza_catalog import PolzaCatalogError, catalog_state
+
+RETAIL_SETTINGS_KEY = "polza_text_retail_v1"
+PLANS = ("mini", "plus", "pro", "business", "admin")
+PRICE = re.compile(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,8})?")
+CAPS = {"maxInputTokens": 262144, "maxOutputTokens": 512, "maxReserveMilli": 1_000_000_000}
+RATES = ("retailInRub", "retailOutRub", "creditRub")
+
+
+class PolzaRetailAdminError(RuntimeError):
+    def __init__(self, code: str, *, status_code: int = 422):
+        self.code, self.status_code = code, status_code
+        super().__init__(code)
+
+
+def _canonical_model(model_id):
+    try:
+        if type(model_id) is str and model_id == polza_public_model_id(model_id):
+            return model_id
+    except ValueError:
+        pass
+    raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_MODEL_ID")
+
+
+def _validated_entry(entry):
+    if not isinstance(entry, dict) or set(entry) != {"enabled", "plans", *CAPS, *RATES}:
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_ENTRY")
+    enabled, plans = entry["enabled"], entry["plans"]
+    if (type(enabled) is not bool or not isinstance(plans, list) or len(plans) > len(PLANS)
+            or any(type(plan) is not str or plan not in PLANS for plan in plans)
+            or len(set(plans)) != len(plans) or (enabled and not plans)):
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_PLANS")
+    if any(type(entry[k]) is not int or not 1 <= entry[k] <= ceiling for k, ceiling in CAPS.items()):
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_CAP")
+    if any(type(entry[key]) is not str or not PRICE.fullmatch(entry[key]) for key in RATES):
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_PRICE")
+    ri, ro, credit = (int(Decimal(entry[key]) * 10**8) for key in RATES)
+    if credit <= 0:
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_PRICE")
+    numerator = ri * entry["maxInputTokens"] + ro * entry["maxOutputTokens"]
+    if not 0 < numerator <= entry["maxReserveMilli"] * credit * 1000:
+        raise PolzaRetailAdminError("POLZA_RETAIL_RESERVE_OUTSIDE_BUDGET")
+    return entry
+
+
+def _supplier_rate(value):
+    if type(value) is not str or not (PRICE.fullmatch(value) or re.fullmatch(r"[0-9](?:\.[0-9])?E-[78]", value)):
+        raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNPRICED")
+    return Decimal(value)
+
+
+def assert_supplier_floor(row, entry):
+    if not isinstance(row, dict):
+        raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_MISSING")
+    if (row.get("provider") != "polza" or row.get("modelType") != "chat" or row.get("currency") != "RUB"
+            or row.get("pricingVerified") is not True or row.get("pricingConditional") is not False
+            or row.get("quotedUnits") not in (None, [])):
+        raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNVERIFIED")
+    if (Decimal(entry["retailInRub"]) < _supplier_rate(row.get("inputPerMillionRub"))
+            or Decimal(entry["retailOutRub"]) < _supplier_rate(row.get("outputPerMillionRub"))):
+        raise PolzaRetailAdminError("POLZA_RETAIL_BELOW_SUPPLIER")
+
+
+def _canonical_json(doc):
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _revision_hash(doc):
+    return hashlib.sha256(_canonical_json(doc).encode("utf-8")).hexdigest()
+
+
+def read_retail(conn: Connection):
+    row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (RETAIL_SETTINGS_KEY,)).fetchone()
+    try:
+        doc = json.loads(row[0]) if row is not None else {}
+        if not isinstance(doc, dict) or len(doc) > 120:
+            raise ValueError
+        for model_id, entry in doc.items():
+            _canonical_model(model_id)
+            _validated_entry(entry)
+    except (ValueError, TypeError, RecursionError, PolzaRetailAdminError):
+        raise PolzaRetailAdminError("POLZA_RETAIL_CORRUPT", status_code=503) from None
+    return _revision_hash(doc), doc
+
+
+def write_retail(conn: Connection, *, revision, model_id, entry, actor, request, record_audit_fn):
+    current, rows = read_retail(conn)
+    if revision != current:
+        raise PolzaRetailAdminError("POLZA_RETAIL_STALE", status_code=409)
+    model_id = _canonical_model(model_id)
+    entry = _validated_entry(entry)
+    if entry["enabled"]:
+        try:
+            catalog = catalog_state(conn)
+        except PolzaCatalogError:
+            raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNAVAILABLE", status_code=503) from None
+        if catalog.get("lastError") is not None:
+            raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNAVAILABLE", status_code=503)
+        assert_supplier_floor(next((row for row in catalog["rows"] if row["id"] == model_id), None), entry)
+    if model_id not in rows and len(rows) >= 120:
+        raise PolzaRetailAdminError("POLZA_RETAIL_ROW_LIMIT")
+    rows[model_id] = entry
+    conn.execute(
+        "INSERT INTO admin_settings (key,value_json,updated_at) VALUES (?,?,?) "
+        "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+        (RETAIL_SETTINGS_KEY, _canonical_json(rows), datetime.now(timezone.utc).isoformat()),
+    )
+    record_audit_fn(
+        conn, "admin_polza_retail_updated", actor_internal_user_id=actor.get("internal_user_id"),
+        entity_type="provider_config", entity_id="polza",
+        after={"modelId": model_id, "enabled": entry["enabled"], "plans": entry["plans"]}, request=request,
+    )
+    return _revision_hash(rows), rows

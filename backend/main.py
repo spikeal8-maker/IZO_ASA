@@ -16812,7 +16812,7 @@ app.include_router(create_phone_chat_router(PhoneChatDependencies(
     record_event=record_event_log,
     openrouter_text_models=openrouter_text_models,
     request_lifecycle=chat_request_lifecycle.ChatRequestLifecycle(connect=db, get_tariffs=get_tariff_config, reconcile_tariff=_reconcile_user_tariff),
-    connect_db=db,
+    connect_db=db, polza_api_key=lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or "",
     usd_rub_snapshot=usd_rub_rate_snapshot,
     openrouter_economy=openrouter_economy_settings,
 )))

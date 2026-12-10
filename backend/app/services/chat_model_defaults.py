@@ -65,6 +65,13 @@ def normalize_default_model(value: Any, *, local_enabled: bool, enabled_api: lis
     """
     candidate = str(value or "").strip()
     allowed = ((LOCAL_CHAT_ALIAS,) if local_enabled else ()) + tuple(enabled_api)
+    if candidate.startswith("polza:"):
+        from ..integrations.polza import polza_public_model_id
+        try:
+            if polza_public_model_id(candidate) == candidate:
+                return candidate  # Runtime still requires explicit plan/price and private route.
+        except ValueError:
+            pass
     if candidate and (candidate in allowed or _is_llama_default(candidate)):
         return candidate
     return LOCAL_CHAT_ALIAS if local_enabled else ""

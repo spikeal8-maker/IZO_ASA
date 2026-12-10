@@ -1,0 +1,73 @@
+manifestVersion = 1
+id = "IZO-POLZA-RETAIL-CHAT-READY-001"
+baseSha = "a69765763c249463799bd6ceba2d3657eb80a21c"
+goal = "Deliver one end-to-end opt-in paid Polza text model publication and authenticated IZO chat experience with explicit tariffs and exact RUB accounting."
+userOutcome = "An admin can activate compatible Polza chat models by plan, select an eligible default, show the user exact price guidance, and send a single safe, auditable paid text request, with no paid ability by default."
+beforeScenario = "The live Polza price draft is readable but does not publish active text models; the paid staging route had no live secret dependency."
+afterScenario = "Validated cached Polza catalog plus explicitly published retail rate/plan and private socket are required. The source wires its existing protected server credential callback without exposing the key. User choice, price, admission, one attempt, exact settlement and history agree."
+nonGoals = [
+  "No keys in Git or logs, no new payment or CRM design, no direct egress, no provider spending, no restart/deploy from this package, no new image/voice or other project behavior.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/SYMBOL_MAP.md",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/services/chat_billing.py",
+  "backend/app/services/chat_model_defaults.py",
+  "backend/app/services/chat_request_lifecycle.py",
+  "backend/app/services/polza_text_quote.py",
+  "backend/app/services/polza_text_route.py",
+  "backend/app/services/polza_retail_admin.py",
+  "backend/test_polza_text_quote.py",
+  "backend/test_polza_text_route.py",
+  "backend/test_polza_retail_admin.py",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/polzaRetailPolicy.ts",
+  "frontend/adminPolzaRetail.test.ts",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-RETAIL-CHAT-READY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/app/database/**",
+  "backend/app/integrations/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 12
+maxChangedLines = 2400
+acceptance = [
+  "Actual app composition uses the existing dedicated secret only when private chat socket is configured and ready. Authenticated admin revision CAS, flat rules, authoritative verified supplier price floor, valid plan, exact credit math, private one-shot receipt. Same list/default/run permission and price. All inputs bounded, no fallback or live request during tests. No protected main code growth.",
+]
+requiredEvidence = [
+  "Exact generated symbol/architecture/UI map and audit fingerprints. Real fixture admin UI plus ordinary trusted allow/deny catalog and authenticated chat replay through SQLite; real focused tests and exact hosted review. Secret/path never printed.",
+]
+targetedTests = [
+  "backend/test_polza_text_route.py",
+  "backend/test_polza_text_quote.py",
+  "backend/test_polza_retail_admin.py",
+  "backend/test_polza_admin.py",
+  "tools/test_admin_mutation_audit.py",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/polzaCatalogBusiness.test.ts",
+]
+fileGrowthExpectations = [
+  "One composition callback line replacing existing same-count line, service code outside main. Generated files through their generators, digest-only artifact audit refresh.",
+]
+forbiddenOperations = [
+  "No mutation to production, credential access, paid request, database migration, guard bypass, external message, direct push to main or force push.",
+]
+rollbackBoundary = "Feature unavailable without an explicit plan and configured private socket; preserve data and prior live release, no rollback of customer history."
