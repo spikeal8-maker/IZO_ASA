@@ -1,0 +1,56 @@
+manifestVersion = 1
+id = "CI-WINDOWS-SHADOW-002"
+baseSha = "8a1fec442e76a77860a0af26a68af4dd4adcdacc"
+goal = "Measure three isolated Windows workers on the exact accepted ComfyUI serial revision."
+userOutcome = "Measure end-to-end Windows speed while keeping every selected and passing test identity intact."
+beforeScenario = "Exact serial Windows 48472341693 took 28m38s; pytest took 23m52s."
+afterScenario = "Isolated hosted shadow shards produce selection, result and cleanup receipts against the exact successful serial reference."
+nonGoals = [
+  "No changes to main, required CI, product, or production.",
+]
+declaredFiles = [
+  ".github/workflows/izo-windows-shadow.yml",
+  "tasks/CI-WINDOWS-SHADOW-002.toml",
+  "tools/ci_windows_shadow.py",
+  "tools/ci_windows_shadow_plugin.py",
+  "tools/ci-windows-shadow-reference.json",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 1250
+acceptance = [
+  "Only dedicated shadow branch may trigger execution; tests run on exact accepted serial head",
+  "Selection and passing sets match per module with cleanup evidence and identical total subtests",
+  "Full audit and frontend checks run once for the same source, and temporary files are cleaned",
+]
+requiredEvidence = [
+  "Local prepare/receipt parser tests; exact-head Windows results plus all three artifacts",
+]
+targetedTests = [
+  "Branch-only Windows experiment; local compare fixture",
+]
+fileGrowthExpectations = [
+  "Disposable branch only; no canonical changes",
+]
+forbiddenOperations = [
+  "direct-main",
+  "force-push",
+  "remove-required-check",
+  "production-mutation",
+  "real-provider-call",
+]
+rollbackBoundary = "Stop the shadow branch experiment; no canonical gate changes."
