@@ -25,6 +25,7 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "backend/test_polza_catalog_socket_e2e.py",
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   "ops/**",
@@ -91,3 +92,8 @@ rollbackBoundary = "Revert the package commits; the admin_settings polza catalog
 path = "backend/test_polza_catalog_socket_e2e.py"
 reason = "Review-driven strict private-socket correction: bounded new test module for the dedicated Unix-socket catalog contract (representative 387-row RUB fixture, synthetic relay handler contract, Docker network-none unprivileged app+relay acceptance). The nearest existing module is at 376 lines and this acceptance needs isolated Docker orchestration."
 recordedAtUtc = "2026-12-09T20:17:27.119140Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh only the verified generated backend symbol-map fingerprint required by the existing audit test; leave all 19 route contracts and tests unchanged."
+recordedAtUtc = "2026-12-10T01:36:27.832927Z"
