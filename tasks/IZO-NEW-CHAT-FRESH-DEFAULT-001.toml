@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-NEW-CHAT-FRESH-DEFAULT-001"
+baseSha = "d2397e06f528f3f795ed9ec7cccee9b42f581666"
+goal = "Apply the current admin-selected default when opening a new chat in an already-open workspace."
+userOutcome = "After changing the primary model, a new chat on desktop or phone picks it without a reload; existing conversations stay unchanged."
+beforeScenario = "Both desktop and mobile cache the catalog default on load and submit an old explicit ID when New chat is clicked later."
+afterScenario = "A deliberate New chat uses the current effective default from one fresh catalog request, and stops safely if there is no eligible default."
+nonGoals = [
+  "Do not edit production settings, change existing threads, alter paid-provider routing rules, or use real providers in tests.",
+]
+declaredFiles = [
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/e2e-chat-fresh-default.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-NEW-CHAT-FRESH-DEFAULT-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 300
+acceptance = [
+  "Desktop and phone new chat use fresh default and no old cached ID; existing thread stays untouched; invalid or unavailable default fails without a create or send.",
+]
+requiredEvidence = [
+  "Scoped browser mocks with model changed while workspace stays open; normal lint/typecheck and map check.",
+]
+targetedTests = [
+  "frontend/e2e-chat-fresh-default.mjs",
+]
+fileGrowthExpectations = [
+  "Use existing model loader and thread create calls; no new API or dependency.",
+]
+forbiddenOperations = [
+  "Do not edit or restart production, make paid calls, or change admin settings.",
+]
+rollbackBoundary = "Revert UI-only diff without changing model data or history."

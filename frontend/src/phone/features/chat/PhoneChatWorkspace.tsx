@@ -41,6 +41,16 @@ function readImage(file: File): Promise<string> {
   })
 }
 
+// IZO-NEW-CHAT-FRESH-DEFAULT-001: resolve the current effective default from a
+// fresh catalog. A blank, unlisted or unavailable default is a visible stop —
+// never a silent create or reroute onto another model.
+function freshDefaultModel(catalog: { defaultModel: string; models: PhoneChatModel[] }): string {
+  const model = catalog.models.find((item) => item.id === catalog.defaultModel)
+  if (!catalog.defaultModel || !model || model.available === false)
+    throw new Error('Модель по умолчанию недоступна. Повторите позже или обратитесь к администратору.')
+  return model.id
+}
+
 function ChatTools({ tools }: { tools: PhoneChatTool[] }) {
   const visible = tools.filter((tool) => tool.name === 'generate_image')
   if (!visible.length) return null
@@ -85,7 +95,6 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
   const [models, setModels] = useState<PhoneChatModel[]>([])
   const [modelId, setModelId] = useState('')
-  const defaultModelRef = useRef('')
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -129,7 +138,6 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
     const controller = new AbortController()
     void Promise.all([listChatThreads(controller.signal), loadChatModels(controller.signal)]).then(async ([saved, catalog]) => {
       setModels(catalog.models)
-      defaultModelRef.current = catalog.defaultModel
       setModelId(catalog.defaultModel)
       if (saved.length) {
         setThreads(saved)
@@ -173,7 +181,13 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   const newThread = async () => {
     try {
-      const thread = await createChatThread(defaultModelRef.current)
+      // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
+      // catalog once and uses the current effective default; a stale default
+      // cached at workspace load is never submitted.
+      const catalog = await loadChatModels()
+      const freshDefault = freshDefaultModel(catalog)
+      if (catalog.models.length) setModels(catalog.models)
+      const thread = await createChatThread(freshDefault)
       setModelId(thread.chatModelId)
       setThreads((value) => [thread, ...value])
       setCurrentId(thread.id)
