@@ -50,21 +50,22 @@ OpenRouter и Polza используют разные ключи. 9 декабр
 
 Голос Polza: проект `izo-prod-polza-asr`, шаблоны `ops/docker/dev/compose.polza-asr.yml` и `polza_asr_relay.py` из релиза. В `.env` только пути, проверенный guard-образ и список моделей. Каталог сокета `10008:10001`, `0750`; сокет `0660`. Backend монтирует каталог только для чтения; `POLZA_ASR_PRIVATE_SOCKET=/run/izo-polza-asr/polza-asr.sock`. Без TCP и ключей в Compose. Если пул Docker исчерпан, сверить маршруты и задать свободную подсеть для `polza-asr-egress` в `compose.network.override.yml` (сейчас `10.246.184.0/29`), подключив его через `COMPOSE_FILE=docker-compose.yml:compose.network.override.yml`. Чужие сети не удалять.
 
-4. Без запуска проверить каждый проект через `docker compose config -q`. Стартовать только обычные службы, в таком порядке (по одному проекту из его каталога в терминале 1Panel):
+4. В терминале 1Panel проверить Compose через `config -q`, затем запустить службы по порядку:
 
-| Порядок | Compose-проект в `/opt/1panel/docker/compose` | Команда |
+| Порядок | Compose-проект¹ | Команда |
 | --- | --- | --- |
 | 1 | `izo-prod-local-providers` | `docker compose up -d --wait` |
 | 2 | `izo-prod-polza-admin-readonly` | `docker compose up -d --wait` |
 | 3 | `izo-prod-polza-catalog-readonly` | `docker compose --profile polza-catalog up -d --wait polza-catalog` |
 | 4 | `izo-prod-polza-asr` | `docker compose --profile polza-asr up -d --wait polza-asr` |
-| 5 | `izo-asa-production-rehearsal` (основной ИЗО) | `docker compose up -d --wait --no-deps backend model-provider-bridge web` |
+| 5 | `izo-private-polza-chat-586ea92a` | [Команды запуска платного текста](polza-text-runbook.md#закрытый-маршрут-и-порядок-восстановления) |
+| 6 | `izo-asa-production-rehearsal` (основной ИЗО) | `docker compose up -d --wait --no-deps backend model-provider-bridge web` |
 
-Основной ИЗО на SQLite v10; при обычном перезапуске использовать текущие тома без миграции. Сохранённые данные переносятся только согласованным комплектом; для старой копии нужна штатная офлайн-миграция в новом томе до открытия сайта.
+¹ Проекты в `/opt/1panel/docker/compose`, кроме выделенного платного relay. Перезапуск v10: те же тома, без миграции. Старую БД мигрировать офлайн в новом томе.
 
 Проверить внутренние маршруты, прокси и HTTPS. Восстановление принято, когда открываются старая галерея и история и проходит локальная генерация. При потере дисков нужна копия вне сервера.
 
-Снимок от 9 декабря: `/var/backups/izo-production/20261209T1743Z-e35f7ca-v8`. Ключи не резервируются. Дефолты применяются к пустой БД; сохранённые настройки и цены из снимка не перезаписываются.
+Снимок от 9 декабря — исторический v8, не источник актуальных цен/тарифов v10. Не восстанавливать его поверх живой БД. Нужен свежий проверенный комплект v10; ключи вводятся заново.
 
 ## Проверка выпуска
 
