@@ -14,6 +14,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-RELAY-JSON-001.toml",
 ]
 allowedPatterns = [
+  "backend/test_polza_catalog_relay.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -44,3 +45,8 @@ forbiddenOperations = [
   "No live paid call, no push to main, no production restart or traffic at this stage.",
 ]
 rollbackBoundary = "Retain exact previously deployed site and sidecar, no live database/credential changes."
+
+[[scopeExpansions]]
+path = "backend/test_polza_catalog_relay.py"
+reason = "Refresh the canonical chat relay checksum while retaining the read-only checksum and the exact integrity assertion"
+recordedAtUtc = "2026-12-10T21:06:35.808237Z"
