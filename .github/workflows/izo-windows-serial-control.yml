@@ -55,6 +55,16 @@ jobs:
       - name: Install browser
         working-directory: candidate/frontend
         run: npx playwright install chromium
+      - name: Install and verify the same pinned Caddy runtime
+        working-directory: candidate
+        shell: powershell
+        run: |
+          $root = (Get-Location).Path
+          $frontend = Join-Path $root "frontend"
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/install-caddy.ps1 -RepoRoot $root
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File tools/check-caddy-edge.ps1 -RepoRoot $root -ReleasePath $frontend -ReleaseId verification -ConfigOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run exact source full pytest serially
         working-directory: candidate
         shell: powershell
