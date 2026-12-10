@@ -95,6 +95,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
   const [models, setModels] = useState<PhoneChatModel[]>([])
   const [modelId, setModelId] = useState('')
+  const creatingThread = useRef(false)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -180,6 +181,8 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   }, [])
 
   const newThread = async () => {
+    if (creatingThread.current) return
+    creatingThread.current = true
     try {
       // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
       // catalog once and uses the current effective default; a stale default
@@ -195,6 +198,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       setError('')
       inputRef.current?.focus()
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.') }
+    finally { creatingThread.current = false }
   }
 
   const removeThread = async (thread: PhoneChatThread) => {

@@ -133,6 +133,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [models, setModels] = useState<PhoneChatModel[]>(defaultChatModels)
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelId, setModelId] = useState('')
+  const creatingThread = useRef(false)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -381,6 +382,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
 
   const newThread = async () => {
     if (!authed) return onRequireAuth()
+    if (creatingThread.current) return
+    creatingThread.current = true
     try {
       // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
       // catalog once and uses the current effective default; a stale default
@@ -398,7 +401,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       inputRef.current?.focus()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
-    }
+    } finally { creatingThread.current = false }
   }
 
   const appendImages = async (files: File[]) => {

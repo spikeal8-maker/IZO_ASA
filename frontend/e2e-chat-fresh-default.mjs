@@ -18,7 +18,7 @@ const frontendDir = import.meta.dirname
 
 const OLD_DEFAULT = 'local:izo-chat'
 const OLD_DEFAULT_NAME = 'ИЗО Чат'
-const FRESH_QWEN = 'llama:qwen3-35b-xl'
+const FRESH_QWEN = 'llama:qwen4:35b-a3b-xl'
 const FRESH_QWEN_NAME = 'Qwen 35B XL'
 const STOP_MESSAGE = 'Модель по умолчанию недоступна'
 const NEW_THREAD_TITLE = 'Свежий чат'
@@ -65,8 +65,10 @@ function catalogModels() {
 }
 
 function installMocks(page, state) {
-  return page.route('**/api/**', async (route) => {
+  return page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
+    if (url.origin !== webOrigin) return route.abort()
+    if (!url.pathname.startsWith('/api/')) return route.continue()
     const method = route.request().method()
     if (url.pathname === '/api/auth/bootstrap-v2') return route.fulfill(json({ installation_id: 'fresh-default', anonymous_id: 'fresh-default' }))
     if (url.pathname === '/api/me-v2' || url.pathname === '/api/auth/session/refresh-v2') return route.fulfill(json({ internal_user_id: 'fresh-default', profile: { display_name: 'Тестовый пользователь' }, account: { role: 'user', plan: 'mini', token_balance: 20, daily_tokens_limit: 25, daily_tokens_remaining: 24, social_verification: { social_verification_pending: true, trial_generations_remaining: 4, trial_generation_limit: 5 } } }))
@@ -128,7 +130,7 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   state.defaultModel = FRESH_QWEN
 
   // 1. A deliberate New chat re-reads the catalog once and posts the fresh Qwen.
-  await newChatButton.click()
+  await newChatButton.evaluate((button) => { button.click(); button.click() })
   await page.getByText(NEW_THREAD_TITLE).first().waitFor()
   assert(state.creates.length === 1, `${label}: expected exactly one create, got ${state.creates.length}`)
   assert(state.creates[0].chatModelId === FRESH_QWEN, `${label}: posted thread used stale model ${state.creates[0].chatModelId}`)
@@ -165,7 +167,7 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
 }
 
 // Vite binds to localhost only.
-const web = spawn('npm.cmd', ['run', 'dev'], {
+const web = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'dev', '--', '--strictPort'], {
   cwd: frontendDir,
   shell: true,
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -177,7 +179,7 @@ try {
   browser = await chromium.launch({ headless: true })
   await runScenario(browser, { label: 'desktop', viewport: { width: 1440, height: 900 }, path: '/chat', mobile: false })
   await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true })
-  console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
+  console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)
   // Kill the whole process tree: a lone .kill() on the npm wrapper orphans vite.
