@@ -29,7 +29,7 @@ relay = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(relay)
 
 READONLY_SHA256 = "58B9949F8BF78E37CAE812D6937974A0202238B7FB919349E1237BC3A9E02771"
-CHAT_SHA256 = "77259192629E259A9A73E51C1A62CFCDABA483A7A31D3A3E317923EA4410240F"
+CHAT_SHA256 = "A56C77B89CA05E04C9177D8ADCDB0DC681366FD501FFB7887F3FBA491BF3D4A2"
 HOST_HEADER = "Host: polza-relay.invalid"
 CATALOG = json.dumps({"data": [{"id": "synth/model-0", "top_provider": {"pricing": {
     "currency": "RUB", "prompt_per_million": "7.5", "completion_per_million": "22.5"}}}]}).encode()
@@ -37,9 +37,11 @@ CATALOG = json.dumps({"data": [{"id": "synth/model-0", "top_provider": {"pricing
 
 def test_existing_relays_stay_byte_identical():
     # The catalog relay must never open or join the authenticated routes.
-    digest = lambda name: hashlib.sha256((ROOT / "ops/docker/dev" / name).read_bytes()).hexdigest().upper()
-    assert digest("polza_readonly_relay.py") == READONLY_SHA256
-    assert digest("polza_chat_relay.py") == CHAT_SHA256
+    relay_root = ROOT / "ops/docker/dev"
+    assert hashlib.sha256((relay_root / "polza_readonly_relay.py").read_bytes()).hexdigest().upper() == READONLY_SHA256
+    # The chat relay uses canonical LF; a Windows checkout may use CRLF.
+    chat = (relay_root / "polza_chat_relay.py").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(chat).hexdigest().upper() == CHAT_SHA256
 
 
 def test_compose_is_profiled_and_has_no_public_port():

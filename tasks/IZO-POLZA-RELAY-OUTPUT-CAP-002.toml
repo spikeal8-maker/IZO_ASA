@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-POLZA-RELAY-OUTPUT-CAP-002"
+baseSha = "034208c4f25a56adbfc22c5e1b03c3ee3b488d8a"
+goal = "Make the non-production Polza text relay require an explicit bounded output length before any paid text path can use it."
+userOutcome = "A later real paid chat test can enforce a request budget rather than silently sending an uncapped completion."
+beforeScenario = "The unused-in-production private relay accepts model messages stream only and forwards no max_tokens field."
+afterScenario = "Only approved model requests with an explicit integer max_tokens within documented limits pass fixed relay validation; no other authority changes."
+nonGoals = [
+  "Do not connect live paid traffic, add an admin UI, broaden model permissions, perform external calls, or change pricing.",
+]
+declaredFiles = [
+  "ops/docker/dev/polza_chat_relay.py",
+  "backend/test_polza_chat_relay.py",
+  "tasks/IZO-POLZA-RELAY-OUTPUT-CAP-002.toml",
+]
+allowedPatterns = [
+  "backend/test_polza_catalog_relay.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/**",
+  "backend/app/integrations/polza.py",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 125
+acceptance = [
+  "Strict integer max_tokens required and forwarded exactly; missing, bool, fractional, negative and over-cap input stops without dispatch; existing private auth, fixed host, allowlist, no retry and GET stay unchanged.",
+]
+requiredEvidence = [
+  "Existing relay tests plus bounded-cap tests with fake upstream, native scope checked.",
+]
+targetedTests = [
+  "backend/test_polza_chat_relay.py",
+]
+fileGrowthExpectations = [
+  "One narrow relay validator change and conservative tests.",
+]
+forbiddenOperations = [
+  "Do not change servers, keys or enable actual paid routing; no real outbound provider calls.",
+]
+rollbackBoundary = "Revert inactive relay source without any deployment or data mutation."
+
+[[scopeExpansions]]
+path = "backend/test_polza_catalog_relay.py"
+reason = "Update only the separately pinned chat relay hash after adding the mandatory bounded completion; keep the other relay unchanged."
+recordedAtUtc = "2026-12-10T14:07:12.143461Z"

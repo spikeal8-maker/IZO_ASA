@@ -31,12 +31,18 @@ PINNED = "openai/gpt-4o"
 HOST_HEADER = "Host: polza-relay.invalid"
 ERROR_CODE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 READONLY_SHA256 = "58B9949F8BF78E37CAE812D6937974A0202238B7FB919349E1237BC3A9E02771"
+MAX_TOKENS = 512  # documented Polza output cap: polza-ai/docs gaidy/chat-completions.mdx
 
 
-def body_for(model=PINNED, messages=None, stream=False, **extra):
-    payload = {"model": model, "messages": [{"role": "user", "content": "hi"}] if messages is None else messages, "stream": stream}
+def body_for(model=PINNED, messages=None, stream=False, max_tokens=MAX_TOKENS, **extra):
+    payload = {"model": model, "messages": [{"role": "user", "content": "hi"}] if messages is None else messages, "stream": stream, "max_tokens": max_tokens}
     payload.update(extra)
     return json.dumps(payload).encode("utf-8")
+
+
+def body_without_max_tokens():
+    """The exact valid shape minus max_tokens: missing must never default."""
+    return json.dumps({"model": PINNED, "messages": [{"role": "user", "content": "hi"}], "stream": False}).encode("utf-8")
 
 
 class Response:
@@ -230,7 +236,7 @@ def test_forward_refuses_unapproved_requests(monkeypatch):
 @pytest.mark.parametrize("raw", [
     b"not json",
     b"[1,2]",
-    b'{"model":"a/b","messages":[{"role":"user","content":"x"}],"stream":false,"model":"a/b"}',
+    b'{"model":"a/b","messages":[{"role":"user","content":"x"}],"stream":false,"max_tokens":1,"model":"a/b"}',
     body_for(stream=True),
     body_for(stream=0),
     body_for(model="openai/unknown-model"),
@@ -250,6 +256,26 @@ def test_chat_body_rejects_everything_but_the_supported_shape(raw):
         relay.parse_chat_body(raw)
 
 
+@pytest.mark.parametrize("raw", [
+    body_without_max_tokens(),  # missing: never defaulted, never dispatched
+    body_for(max_tokens=True),
+    body_for(max_tokens=False),
+    body_for(max_tokens=0),
+    body_for(max_tokens=-1),
+    body_for(max_tokens=relay.MAX_MAX_TOKENS + 1),
+    body_for(max_tokens=1.0),
+    body_for(max_tokens="512"),
+    body_for(max_tokens=None),
+])
+def test_chat_body_requires_an_explicit_integer_max_tokens_within_bounds(raw):
+    with pytest.raises(relay.ChatBodyError) as excinfo:
+        relay.parse_chat_body(raw)
+    # A missing field fails the exact-shape check; every present-but-invalid
+    # value (bool, out-of-bounds, non-integer) gets its own bounded code.
+    expected = "RELAY_BODY_INVALID" if b"max_tokens" not in raw else "RELAY_MAX_TOKENS_INVALID"
+    assert (excinfo.value.code, excinfo.value.status) == (expected, 400)
+
+
 def test_chat_body_accepts_only_the_exact_client_shape():
     messages = [
         {"role": "system", "content": "s"},
@@ -258,6 +284,8 @@ def test_chat_body_accepts_only_the_exact_client_shape():
     ]
     assert relay.parse_chat_body(body_for(messages=messages))["model"] == PINNED
     assert relay.parse_chat_body(body_for(messages=[{"role": "user", "content": ""}])) is not None
+    assert relay.parse_chat_body(body_for(max_tokens=1))["max_tokens"] == 1  # inclusive lower bound
+    assert relay.parse_chat_body(body_for(max_tokens=relay.MAX_MAX_TOKENS))["max_tokens"] == 512
 
 
 def run_handler(packet, monkeypatch, synthetic=None):
@@ -305,6 +333,9 @@ def post_packet(body: bytes, headers: str) -> bytes:
     (post_packet(body_for(stream=True), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),
     (post_packet(body_for(model="openai/unknown-model"), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),
     (post_packet(body_for(temperature=0.5), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),
+    (post_packet(body_without_max_tokens(), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),  # missing cap
+    (post_packet(body_for(max_tokens=True), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),  # bool cap
+    (post_packet(body_for(max_tokens=relay.MAX_MAX_TOKENS + 1), f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),  # over cap
     (post_packet(b"{bad json", f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),
     (post_packet(body_for()[:-1] + b',"stream":false}', f"{HOST_HEADER}\r\nAuthorization: {AUTH}"), 400, 0),  # duplicate key
     (f"POST /api/v1/chat/completions HTTP/1.1\r\n{HOST_HEADER}\r\nTransfer-Encoding: chunked\r\nAuthorization: {AUTH}\r\n\r\n".encode(), 400, 0),
@@ -331,6 +362,17 @@ def test_post_forwards_the_exact_client_body_once(monkeypatch):
         f"{HOST_HEADER}\r\nAccept-Encoding: identity\r\nAccept: application/json\r\n"
         f"Authorization: {AUTH}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
     ).encode() + body
+    response, requests = run_handler(packet, monkeypatch)
+    assert int(response.split(b" ", 2)[1]) == 200
+    assert requests == [("POST", relay.CHAT_PATH, AUTH, body)]
+    # max_tokens travels byte-exact inside the bounded POST payload only.
+    assert json.loads(body)["max_tokens"] == MAX_TOKENS
+
+
+@pytest.mark.parametrize("cap", [relay.MIN_MAX_TOKENS, 7, relay.MAX_MAX_TOKENS])
+def test_max_tokens_is_forwarded_byte_exact_once(monkeypatch, cap):
+    body = body_for(max_tokens=cap)
+    packet = post_packet(body, f"{HOST_HEADER}\r\nAuthorization: {AUTH}")
     response, requests = run_handler(packet, monkeypatch)
     assert int(response.split(b" ", 2)[1]) == 200
     assert requests == [("POST", relay.CHAT_PATH, AUTH, body)]

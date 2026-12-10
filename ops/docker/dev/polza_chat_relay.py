@@ -14,6 +14,10 @@ fail closed). The catalog GET works without an allowlist and a
 catalog row/price alone grants no POST permission and no release
 activation.
 
+A POST must carry the documented Polza field max_tokens as an integer.
+This relay locally caps the value at 512, rejects invalid inputs before
+dispatch, and forwards the bounded bytes unchanged.
+
 It forwards to exactly one fixed HTTPS origin with default TLS
 validation, never follows redirects and never retries a POST. Errors
 are bounded and sanitized: a fixed uppercase code only, never an
@@ -51,6 +55,9 @@ ALLOWLIST_ENV = "POLZA_CHAT_RELAY_MODELS"
 MAX_ALLOWLIST_MODELS = 16
 ALLOWLIST_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,199}", re.ASCII)
 ALLOWED_ROLES = frozenset({"system", "user", "assistant"})
+# Local ceiling; this is not a claim about the provider's own limit.
+MIN_MAX_TOKENS = 1
+MAX_MAX_TOKENS = 512
 KEY = re.compile(r"Bearer pza_[A-Za-z0-9_-]{8,508}", re.ASCII)
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", re.ASCII)
 # Bounded request/response sizes and absolute per-request deadlines.
@@ -121,10 +128,14 @@ def parse_chat_body(raw: bytes) -> dict[str, object]:
         payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_pairs)
     except (ValueError, UnicodeDecodeError):
         raise ChatBodyError("RELAY_BODY_INVALID") from None
-    if not isinstance(payload, dict) or set(payload) != {"model", "messages", "stream"}:
+    if not isinstance(payload, dict) or set(payload) != {"model", "messages", "stream", "max_tokens"}:
         raise ChatBodyError("RELAY_BODY_INVALID")
     if payload["stream"] is not False:
         raise ChatBodyError("RELAY_STREAM_UNSUPPORTED")
+    max_tokens = payload["max_tokens"]
+    # bool is a JSON integer in Python, so exclude it explicitly.
+    if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not MIN_MAX_TOKENS <= max_tokens <= MAX_MAX_TOKENS:
+        raise ChatBodyError("RELAY_MAX_TOKENS_INVALID")
     model = payload["model"]
     if not isinstance(model, str) or not MODEL_ID.fullmatch(model) or model not in CHAT_MODEL_ALLOWLIST:
         raise ChatBodyError("RELAY_MODEL_UNKNOWN")
