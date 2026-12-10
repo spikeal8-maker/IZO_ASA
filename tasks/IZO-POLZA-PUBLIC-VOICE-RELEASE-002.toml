@@ -1,5 +1,5 @@
 manifestVersion = 1
-id = "IZO-POLZA-PUBLIC-VOICE-RELEASE-001"
+id = "IZO-POLZA-PUBLIC-VOICE-RELEASE-002"
 baseSha = "91458e62f1654d18eac11d22f91bf9296626288b"
 goal = "Deliver end-to-end optional Polza voice dictation for desktop and phone IZO chat."
 userOutcome = "The admin can allow Polza; users explicitly confirm external recording delivery, then edit the full draft and see an honest cost."
@@ -34,7 +34,11 @@ declaredFiles = [
   "frontend/src/usePolzaVoiceDraft.ts",
   "frontend/src/adminVoice.tsx",
   "frontend/e2e-polza-voice-consent.mjs",
-  "tasks/IZO-POLZA-PUBLIC-VOICE-RELEASE-001.toml",
+  "tasks/IZO-POLZA-PUBLIC-VOICE-RELEASE-002.toml",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/admin-mutation-audit.md",
 ]
 allowedPatterns = [
 ]
