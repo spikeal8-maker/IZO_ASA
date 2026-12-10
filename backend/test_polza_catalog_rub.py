@@ -169,3 +169,95 @@ def test_documented_shape_via_mocked_fetch_stays_offline_and_single():
     assert len(seen) == 1
     assert seen[0].url.host == "polza.ai" and seen[0].url.path == "/api/v1/models"
     assert rows[0]["inputPerMillionRub"] == "366.29460000"
+
+
+# --- IZO-POLZA-CATALOG-BUSINESS-TABLE-001: business metadata -------------------
+#
+# The verified production /api/v1/models payload (386 rows) carries owned_by,
+# type, created and architecture modality arrays on every row; top_provider.
+# pricing uses prompt/completion_per_million only where the model is
+# token-priced, and distinct units (per_request, stt_per_minute, ...) elsewhere.
+# These pin additive metadata parsing: honest labels, authoritative grouping,
+# exact not-comparable units.
+
+
+def test_owned_by_is_the_manufacturer_label_and_garbage_stays_null():
+    assert _row({"id": "openai/gpt-4o", "owned_by": "OpenAI"})["ownedBy"] == "OpenAI"
+    assert _row({"id": "a/s1", "owned_by": "  DeepSeek  "})["ownedBy"] == "DeepSeek"
+    for bad in [None, "", "   ", 42, True, ["OpenAI"], "x" * 65]:
+        assert _row({"id": "a/s2", "owned_by": bad})["ownedBy"] is None, bad
+    assert _row({"id": "a/s3"})["ownedBy"] is None  # missing -> labeled supplier fallback
+
+
+def test_created_is_a_provider_catalog_date_not_a_release_date():
+    assert _row({"id": "a/d1", "created": 1771748872})["catalogDate"] == "2026-02-22"
+    for bad in [None, "1771748872", True, -5, 0, 4102444801, 1.5, float("nan")]:
+        assert _row({"id": "a/d2", "created": bad})["catalogDate"] is None, bad
+
+
+def test_group_uses_the_authoritative_type_not_input_modalities():
+    # A chat model that accepts image input is still a text model.
+    chat = _row({"id": "a/g1", "type": "chat",
+                 "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]}})
+    assert chat["group"] == "text" and chat["modelType"] == "chat"
+    for model_type, group in {"image": "image", "video": "video", "audio": "audio", "tts": "audio",
+                              "stt": "audio", "embedding": "embeddings", "classification": "classification", "music": "music", "3d": "3d"}.items():
+        assert _row({"id": "a/g2", "type": model_type})["group"] == group, model_type
+    unknown = _row({"id": "a/g3", "type": "rerank"})
+    assert unknown["group"] == "other" and unknown["modelType"] == "rerank"
+    assert _row({"id": "a/g4", "type": 7})["modelType"] is None
+
+
+def test_missing_type_falls_back_to_output_modalities_only():
+    # No type: output modalities decide; input image alone never means image gen.
+    for outputs, group in [(["embeddings"], "embeddings"), (["image"], "image"),
+                           (["audio"], "audio"), (["text"], "text")]:
+        assert _row({"id": "a/m1", "architecture": {"output_modalities": outputs}})["group"] == group
+    assert _row({"id": "a/m2", "architecture": {"input_modalities": ["image"]}})["group"] == "other"
+    assert _row({"id": "a/m3"})["group"] == "other"
+
+
+def test_distinct_units_are_kept_exact_and_never_converted_to_token_prices():
+    assert _row(DOCUMENTED_GPT4O)["quotedUnits"] is None  # token pair only
+    stt = _row({"id": "ai-sage/gigaam-v3", "type": "stt",
+                "top_provider": {"pricing": {"currency": "RUB", "stt_per_minute": "12.50"}}})
+    assert stt["pricingVerified"] is False
+    assert stt["inputPerMillionRub"] is None and stt["outputPerMillionRub"] is None
+    assert stt["quotedUnits"] == [{"unit": "stt_per_minute", "amount": "12.50"}]
+    tts = _row({"id": "elevenlabs/multilingual-v2", "type": "tts",
+                "top_provider": {"pricing": {"currency": "RUB",
+                                             "tts_per_million_characters": "800", "per_request": "0.5"}}})
+    assert {"unit": "tts_per_million_characters", "amount": "800"} in tts["quotedUnits"]
+    assert {"unit": "per_request", "amount": "0.5"} in tts["quotedUnits"]
+    # Invalid unit amounts are dropped, not zeroed.
+    assert _row({"id": "a/u1", "top_provider": {"pricing": {"currency": "RUB", "per_request": "-1"}}})["quotedUnits"] is None
+
+
+def test_unknown_unit_fields_are_not_quoted_and_block_selection_fails_closed():
+    # Unknown unit fields stay verbatim under their raw key, still not comparable.
+    row = _row({"id": "a/u2", "top_provider": {"pricing": {"currency": "RUB",
+                                                           "per_request": "3", "future_unit_xyz": "9"}}})
+    assert {entry["unit"]: entry["amount"] for entry in row["quotedUnits"]} == {"per_request": "3"}
+    assert row["pricingVerified"] is False
+    # A USD-only block never quotes RUB units.
+    assert _row({"id": "a/u3", "top_provider": {"pricing": {"currency": "USD", "per_request": "2"}}})["quotedUnits"] is None
+    # A single RUB block quotes its units even without a token pair.
+    assert _row({"id": "a/u4", "top_provider": {"pricing": {"currency": "RUB", "per_request": "1"}}})["quotedUnits"] == [{"unit": "per_request", "amount": "1"}]
+    # Two RUB blocks with different units and no agreed pair stay unknown.
+    ambiguous = _row({"id": "a/u5", "pricing": {"currency": "RUB", "per_request": "1"},
+                      "top_provider": {"pricing": {"currency": "RUB", "per_request": "2"}}})
+    assert ambiguous["quotedUnits"] is None
+    # When the token pair agrees, its block is the unit source.
+    agreed = _row({"id": "a/u6",
+                   "pricing": {"currency": "RUB", "prompt_per_million": "5", "completion_per_million": "6", "per_request": "9"},
+                   "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "5.0", "completion_per_million": "6.0", "per_request": "9"}}})
+    assert agreed["pricingVerified"] is True
+    assert agreed["quotedUnits"] == [{"unit": "per_request", "amount": "9"}]
+
+def test_catalog_flags_conditional_pricing_instead_of_claiming_one_universal_rate():
+    model = {"id": "a/conditional", "top_provider": {"pricing": {
+        "currency": "RUB", "per_request": "4", "tiers": [{"condition": "4k"}], "unrelated_count": 9}}}
+    row = _row(model)
+    assert row["pricingConditional"] is True
+    assert row["quotedUnits"] == [{"unit": "per_request", "amount": "4"}]
+    assert _row(DOCUMENTED_GPT4O)["pricingConditional"] is False

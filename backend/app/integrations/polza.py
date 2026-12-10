@@ -6,6 +6,7 @@ import json
 import os
 import re
 import socket
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -170,6 +171,57 @@ def _text_modalities(model: dict[str, Any]) -> tuple[list[str], list[str]]:
     return cleaned(inputs), cleaned(outputs)
 
 
+# Authoritative Polza model types (polza-ai/docs gaidy/models.mdx) mapped to the
+# admin display groups. Input modalities never drive the group: a multimodal
+# input (e.g. image in a chat model) is not image generation.
+_TYPE_GROUPS = {"chat": "text", "image": "image", "video": "video", "audio": "audio",
+                "tts": "audio", "stt": "audio", "embedding": "embeddings", "classification": "classification",
+                "music": "music", "3d": "3d"}
+_OUTPUT_GROUPS = (("embeddings", "embeddings"), ("image", "image"), ("video", "video"),
+                  ("audio", "audio"), ("text", "text"))
+
+
+def _model_type(row: dict[str, Any]) -> str | None:
+    """The provider's own type label, kept verbatim for display."""
+    value = row.get("type")
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip().lower()
+    return cleaned if cleaned and len(cleaned) <= 32 else None
+
+
+def _catalog_group(model_type: str | None, outputs: list[str]) -> str:
+    """Group by the authoritative type; modalities only fill a missing type."""
+    if model_type is not None:
+        return _TYPE_GROUPS.get(model_type, "other")
+    return next((group for modality, group in _OUTPUT_GROUPS if modality in outputs), "other")
+
+
+def _owned_by(row: dict[str, Any]) -> str | None:
+    """Verified manufacturer label from the provider payload, else None."""
+    value = row.get("owned_by")
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    return cleaned if 1 <= len(cleaned) <= 64 else None
+
+
+def _catalog_date(row: dict[str, Any]) -> str | None:
+    """``created`` as a provider catalog date (UTC YYYY-MM-DD), never a release date.
+
+    Garbage, booleans and out-of-range values stay unknown.
+    """
+    value = row.get("created")
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    if not 0 < value <= 4102444800:  # year 2100 ceiling
+        return None
+    try:
+        return datetime.fromtimestamp(value, timezone.utc).date().isoformat()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def _selected_rub_pricing(model: dict[str, Any]) -> tuple[dict[str, Any], tuple[Decimal, Decimal]] | None:
     """Pick the one trustworthy RUB text-price block, or None (fail closed).
 
@@ -213,6 +265,23 @@ def _optional_cache_prices_rub(block: dict[str, Any]) -> tuple[str | None, str |
     return (str(read) if read is not None else None, str(write) if write is not None else None)
 
 
+# Documented non-token price units (polza-ai/docs gaidy/models.mdx "Поля
+# pricing"), kept exact and never converted into a token price; an unsupported
+# unit stays not comparable. Token pair fields are handled by _selected_rub_pricing.
+_UNIT_FIELDS = ("per_request", "stt_per_minute", "tts_per_million_characters", "video_per_second")
+
+
+def _extra_rub_prices(model: dict[str, Any], selected: Any) -> tuple[list[dict[str, str]] | None, bool]:
+    top = model.get("top_provider")
+    blocks = [p for p in (top.get("pricing") if isinstance(top, dict) else None, model.get("pricing"))
+              if isinstance(p, dict) and str(p.get("currency") or model.get("currency") or "").upper() in {"RUB", "RUR"}]
+    conditional = any(p.get("tiers") or p.get("overrides") for p in blocks)
+    source = selected[0] if selected is not None else blocks[0] if len(blocks) == 1 else {}
+    units = [{"unit": field, "amount": str(amount)} for field in _UNIT_FIELDS
+             if (amount := _rub_amount(source.get(field))) is not None]
+    return units or None, conditional
+
+
 def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
     """Normalize model identities; leave unknown/route-specific prices unpriced."""
     if not isinstance(payload, dict):
@@ -248,12 +317,18 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
         except (ValueError, TypeError, OverflowError):
             context_value = 0
         name = row.get("name") if isinstance(row.get("name"), str) and row["name"].strip() else model_id
+        model_type = _model_type(row)
+        quoted_units, conditional = _extra_rub_prices(row, selected)
         result.append({
             "id": polza_public_model_id(model_id),
             "upstreamId": model_id,
             "name": name,
             "provider": POLZA_PROVIDER_ID,
             "supplier": model_id.split("/", 1)[0] if "/" in model_id else "",
+            "modelType": model_type,
+            "group": _catalog_group(model_type, outputs),
+            "ownedBy": _owned_by(row),
+            "catalogDate": _catalog_date(row),
             "inputModalities": inputs,
             "outputModalities": outputs,
             "contextLength": context_value,
@@ -261,6 +336,8 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
             "outputPerMillionRub": str(output_price) if priced else None,
             "inputCacheReadPerMillionRub": cache_read,
             "inputCacheWritePerMillionRub": cache_write,
+            "quotedUnits": quoted_units,
+            "pricingConditional": conditional,
             "currency": "RUB",
             "pricingVerified": priced,
             "priceSource": POLZA_CATALOG_SOURCE if priced else None,
