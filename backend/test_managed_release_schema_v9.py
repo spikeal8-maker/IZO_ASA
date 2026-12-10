@@ -26,6 +26,7 @@ import main
 from app.database import migrations
 from app.database.migrations import (
     PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,
+    PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION,
     RELEASE_FINISH_MIGRATION,
 )
 from app.release_identity import (
@@ -168,11 +169,11 @@ def test_managed_startup_applies_v9_and_restart_stays_green(tmp_path, monkeypatc
     repo_root, backend_root, venv_python = _managed_repo(tmp_path, _contract_schema_bounds())
 
     _managed_startup(repo_root, backend_root, venv_python)
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
     assert _v9_ledger_count() == 1
 
     _managed_startup(repo_root, backend_root, venv_python)
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
     assert _v9_ledger_count() == 1, "restart must not duplicate the v9 ledger entry"
 
 
@@ -203,7 +204,7 @@ def test_price_write_survives_managed_upgrade_and_restart(tmp_path, monkeypatch)
 def test_old_manifest_and_old_guard_stay_fail_closed_on_v9(monkeypatch):
     monkeypatch.delenv("IZO_PREPROD_PRESERVE_HISTORY", raising=False)
     main.init_db()
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
 
     old_payload = {
         "manifest_version": 1,
@@ -234,8 +235,9 @@ def test_old_manifest_and_old_guard_stay_fail_closed_on_v9(monkeypatch):
 def test_v10_schema_stays_rejected_under_managed_startup(tmp_path, monkeypatch):
     monkeypatch.delenv("IZO_PREPROD_PRESERVE_HISTORY", raising=False)
     main.init_db()
+    unsupported_future_version = _contract_schema_bounds()["max_version"] + 1
     with closing(main.db()) as conn:
-        conn.execute("PRAGMA user_version = 10")
+        conn.execute(f"PRAGMA user_version = {unsupported_future_version}")
     repo_root, backend_root, venv_python = _managed_repo(tmp_path, _contract_schema_bounds())
 
     with pytest.raises(ReleaseIdentityError) as error:

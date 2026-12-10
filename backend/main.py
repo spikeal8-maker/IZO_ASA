@@ -485,7 +485,7 @@ try:
     from .app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from .app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from .app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router
+    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.services.platform_status import (
         mini_app_public_url,
@@ -523,7 +523,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router
+    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv
 
 try:
     from .app.services.bot_admin import (
@@ -541,7 +541,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
     )
 
 try:
-    from .app.database.migrations import PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION, RELEASE_FINISH_MIGRATION, apply_phone_chat_provider_cost_rub_migration, apply_release_finish_migration
+    from .app.database.migrations import PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION, PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION, RELEASE_FINISH_MIGRATION, apply_phone_chat_provider_cost_rub_migration, apply_public_voice_consent_ledger_migration, apply_release_finish_migration
     from .app.database import (
         ACCOUNT_VERIFICATION_MIGRATION,
         ADMIN_NOTIFICATION_DELIVERY_MIGRATION, ADMIN_NOTIFICATIONS_MIGRATION,
@@ -568,7 +568,7 @@ try:
     )
 
 except ImportError:  # Direct `python backend/main.py` execution.
-    from app.database.migrations import PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION, RELEASE_FINISH_MIGRATION, apply_phone_chat_provider_cost_rub_migration, apply_release_finish_migration
+    from app.database.migrations import PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION, PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION, RELEASE_FINISH_MIGRATION, apply_phone_chat_provider_cost_rub_migration, apply_public_voice_consent_ledger_migration, apply_release_finish_migration
     from app.database import (
         ACCOUNT_VERIFICATION_MIGRATION,
         ADMIN_NOTIFICATION_DELIVERY_MIGRATION, ADMIN_NOTIFICATIONS_MIGRATION,
@@ -1905,7 +1905,7 @@ def init_db() -> None:
     with db() as conn:
         ensure_migration_ledger(
             conn,
-            supported_version=PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version,
+            supported_version=max(PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version, PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version),
         )
         if history_replay.history_preservation_enabled(os.environ):
             apply_release_finish_migration(conn, applied_at=datetime.now(timezone.utc).isoformat())
@@ -1937,7 +1937,7 @@ def init_db() -> None:
         apply_phone_chat_history_migration(conn, applied_at=now)
         apply_generation_trial_migration(conn, applied_at=now)
         apply_phone_chat_request_lifecycle_migration(conn, applied_at=now)
-        apply_release_finish_migration(conn, applied_at=now); apply_phone_chat_provider_cost_rub_migration(conn, applied_at=now)
+        apply_release_finish_migration(conn, applied_at=now); apply_phone_chat_provider_cost_rub_migration(conn, applied_at=now); apply_public_voice_consent_ledger_migration(conn, applied_at=now)
 
 PROVIDER_CODE_PREFIX = {"web_email": "WEB", "telegram": "TG", "max": "MAX"}
 
@@ -16823,7 +16823,7 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
 app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job)))
-
+app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(
     require_trusted_admin=lambda request: require_trusted_admin(request),
     save=lambda key: save_openrouter_api_key(key), delete=lambda: delete_openrouter_api_key(),

@@ -95,6 +95,31 @@ PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION = MigrationDefinition(
 )
 
 
+PUBLIC_VOICE_CONSENT_LEDGER_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS public_voice_attempt_claims (
+    challenge_digest TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    audio_digest TEXT NOT NULL,
+    model TEXT NOT NULL,
+    language TEXT NOT NULL,
+    state TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS public_voice_attempt_claims_owner_created
+    ON public_voice_attempt_claims(owner_user_id, created_at);
+"""
+
+
+PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION = MigrationDefinition(
+    version=10,
+    name="public_voice_consent_ledger",
+    checksum="sha256:" + hashlib.sha256(PUBLIC_VOICE_CONSENT_LEDGER_SCHEMA_SQL.encode("utf-8")).hexdigest(),
+)
+
+
 ADMIN_NOTIFICATIONS_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS admin_notifications (
     id TEXT PRIMARY KEY,
@@ -345,6 +370,46 @@ def apply_phone_chat_provider_cost_rub_migration(
     return record_applied_migration(
         conn,
         PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,
+        applied_at=applied_at,
+    )
+
+
+def apply_public_voice_consent_ledger_migration(
+    conn: sqlite3.Connection,
+    *,
+    applied_at: str,
+) -> bool:
+    """Add the durable one-use voice consent ledger exactly once.
+
+    Uses explicit DDL in caller's transaction (no executescript) to ensure
+    atomic commit/rollback with the ledger record.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+
+    # Create table and index separately with explicit DDL (no executescript)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS public_voice_attempt_claims (
+            challenge_digest TEXT PRIMARY KEY,
+            owner_user_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            audio_digest TEXT NOT NULL,
+            model TEXT NOT NULL,
+            language TEXT NOT NULL,
+            state TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS public_voice_attempt_claims_owner_created
+            ON public_voice_attempt_claims(owner_user_id, created_at)
+    """)
+
+    return record_applied_migration(
+        conn,
+        PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION,
         applied_at=applied_at,
     )
 

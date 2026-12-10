@@ -1,0 +1,72 @@
+manifestVersion = 1
+id = "IZO-POLZA-PUBLIC-VOICE-RELEASE-001"
+baseSha = "91458e62f1654d18eac11d22f91bf9296626288b"
+goal = "Deliver end-to-end optional Polza voice dictation for desktop and phone IZO chat."
+userOutcome = "The admin can allow Polza; users explicitly confirm external recording delivery, then edit the full draft and see an honest cost."
+beforeScenario = "Only admin Polza preview is live. Reviewed backend and frontend branches are separate."
+afterScenario = "Tested release contains exact reviewed opt-in API, durable claim, chat controls and admin toggle without replacing existing providers."
+nonGoals = [
+  "Do not enable on production automatically, make paid calls, modify unrelated services, or bypass rollout gates.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "backend/app/api/routers/public_voice_polza.py",
+  "backend/app/database/migrations.py",
+  "backend/app/integrations/polza_asr.py",
+  "backend/app/services/public_voice_audio.py",
+  "backend/app/services/public_voice_consent_store.py",
+  "backend/app/services/public_voice_dispatch.py",
+  "backend/main.py",
+  "backend/test_managed_release_schema_v9.py",
+  "backend/test_polza_asr_public_result.py",
+  "backend/test_polza_public_voice_runtime.py",
+  "backend/test_public_voice_audio.py",
+  "backend/test_public_voice_consent_store.py",
+  "backend/test_public_voice_dispatch.py",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tools/docker_test_bundle_format.py",
+  "tools/test_docker_bundle_schema.py",
+  "frontend/publicVoicePolza.test.ts",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/publicVoicePolza.ts",
+  "frontend/src/usePolzaVoiceDraft.ts",
+  "frontend/src/adminVoice.tsx",
+  "frontend/e2e-polza-voice-consent.mjs",
+  "tasks/IZO-POLZA-PUBLIC-VOICE-RELEASE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+  "architecture/contract.json",
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 13
+maxChangedLines = 2900
+acceptance = [
+  "Default is disabled; admin opt-in separate from current selected provider.",
+  "Browser cancel zero payout, explicit confirm at most one send across retry, full editable draft.",
+  "Exact source acceptance, synthetic isolated staging and verified v9/v10 boundary.",
+]
+requiredEvidence = [
+  "Focused native/architecture/HTTP/browser/bundle checks, and exact staged fake flow before production.",
+]
+targetedTests = [
+  "backend/test_polza_public_voice_runtime.py",
+  "tools/test_docker_bundle_schema.py",
+  "frontend/publicVoicePolza.test.ts",
+]
+fileGrowthExpectations = [
+  "Use already-reviewed components plus small admin opt-in and final test.",
+]
+forbiddenOperations = [
+  "Do not bypass required CI, read actual keys, use real provider, or deploy before final verification.",
+]
+rollbackBoundary = "V10 SQL migration only on consistent isolated copy before production; v9 release cannot reopen v10. Keep sealed backup and block writes at boundary."

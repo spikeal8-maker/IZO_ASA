@@ -27,6 +27,7 @@ type VoiceConfig = {
   requestTimeoutSeconds: number
   minRecordingSeconds: number
   transcriptionPublished: boolean
+  polzaPublicEnabled?: boolean
   speechPublished: boolean
 }
 type AssistantConfig = { voice: VoiceConfig; improve: Record<string, unknown> }
@@ -306,6 +307,7 @@ export default function AdminVoice({ embedded = false }: { embedded?: boolean })
           </div></details>
           <label className="voice-selected"><input type="checkbox" checked={voice.transcriptionPublished !== false} onChange={(event) => updateVoice({ transcriptionPublished: event.target.checked })} /><div><strong>Публиковать распознавание речи</strong><span>Если выключить, пользовательский endpoint отклонит даже поддельный запрос.</span></div></label>
           <label className="voice-selected"><input type="checkbox" checked={voice.speechPublished !== false} onChange={(event) => updateVoice({ speechPublished: event.target.checked })} /><div><strong>Публиковать локальное озвучивание</strong><span>Голоса Irina и Pavel работают на сервере без внешнего API.</span></div></label>
+          <label className="voice-selected"><input type="checkbox" checked={voice.polzaPublicEnabled === true} disabled={!data.polzaASR?.ready && voice.polzaPublicEnabled !== true} onChange={(event) => updateVoice({ polzaPublicEnabled: event.target.checked })} /><div><strong>Разрешить распознавание Polza AI в ИЗОчате</strong><span>Пользователь выбирает Polza и отдельно подтверждает внешнюю отправку записи. Основной способ распознавания не меняется.</span></div></label>
           <button className="voice-save" type="button" disabled={busy || recording} onClick={() => void save()}><Save size={15} />{busy ? 'Обрабатываю...' : 'Сохранить настройки'}</button>
           {message && <div className="voice-result"><strong>{message}</strong></div>}
         </div>

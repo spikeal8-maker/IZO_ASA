@@ -5,6 +5,8 @@ import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, 
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
 import { loadImageModels, type PhoneImageModel } from '../phone/features/image/api.ts'
 import { loadPhoneVideoConfig, type PhoneVideoModel } from '../phone/features/video/api.ts'
+import { polzaVoiceModels } from '../publicVoicePolza.ts'
+import { usePolzaVoiceDraft } from '../usePolzaVoiceDraft.ts'
 import './desktopChat.css'
 
 type Props = {
@@ -139,6 +141,9 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle')
   const [voiceSeconds, setVoiceSeconds] = useState(0)
   const [voiceLevels, setVoiceLevels] = useState<number[]>(() => Array.from({ length: 58 }, () => 3))
+  const [polzaEnabled, setPolzaEnabled] = useState(false)
+  const [polzaModel, setPolzaModel] = useState('')
+  const [polzaSelected, setPolzaSelected] = useState(false)
   const [threadKinds, setThreadKinds] = useState<Record<string, 'chat' | 'image'>>({})
   const [artifact, setArtifact] = useState<PhoneChatTool | null>(null)
   const [artifactWidth, setArtifactWidth] = useState(() => Math.round(Math.min(920, Math.max(420, window.innerWidth * 0.48))))
@@ -159,6 +164,18 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const scrollPositionsRef = useRef<Record<string, number>>({})
   const restoreScrollRef = useRef<number | null>(null)
   const stickToBottomRef = useRef(true)
+
+  const polzaVoice = usePolzaVoiceDraft({
+    threadId: currentId,
+    enabled: polzaEnabled && polzaSelected && !!polzaModel,
+    onTranscript: (text, costRub) => {
+      setText((old) => `${old}${old ? ' ' : ''}${text}`)
+      setError(costRub === null ? 'Распознано. Стоимость неизвестна.' : `Распознано. Стоимость: ${costRub} ₽.`)
+      inputRef.current?.focus()
+    },
+    onReject: (message) => setError(message),
+    onError: (message) => setError(message),
+  })
 
   const current = useMemo(() => threads.find((item) => item.id === currentId) || null, [threads, currentId])
   const selectedModel = models.find((item) => item.id === modelId) || null
@@ -258,6 +275,32 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       .catch(() => undefined)
     return () => controller.abort()
   }, [authed, openThread])
+  useEffect(() => {
+    if (!authed) {
+      setPolzaEnabled(false)
+      setPolzaModel('')
+      return
+    }
+    const controller = new AbortController()
+    void fetch('/api/tools/transcribe/polza/options', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        const available = data?.enabled === true && Array.isArray(data.models)
+          ? polzaVoiceModels.find((id) => data.models.includes(id)) : undefined
+        if (available) {
+          setPolzaEnabled(true)
+          setPolzaModel(available)
+        } else {
+          setPolzaEnabled(false)
+          setPolzaModel('')
+        }
+      })
+      .catch(() => {
+        setPolzaEnabled(false)
+        setPolzaModel('')
+      })
+    return () => controller.abort()
+  }, [authed])
   useEffect(() => {
     if (!attachOpen) return
     const close = (event: PointerEvent) => {
@@ -451,6 +494,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   }
 
   const submit = async () => {
+    if (text.length > 4000) return
     if (!authed) return onRequireAuth()
     const rawContent = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
     if (!rawContent || busy || selectedModel?.available === false) return
@@ -648,16 +692,33 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
             setVoicePhase('idle')
             return
           }
+
+          const blob = new Blob(active.chunks, { type: recorder.mimeType || 'audio/webm' })
+
+          // Capture for Polza if enabled (before legacy dispatch)
+          if (polzaSelected) {
+            polzaVoice.capture({
+            blob,
+            durationMs: duration,
+            model: polzaModel,
+            language: 'ru',
+            })
+            setVoicePhase('idle')
+            return
+          }
+
           setVoicePhase('transcribing')
           try {
-            const value = await transcribePhoneVoice(
-              new Blob(active.chunks, {
-                type: recorder.mimeType || 'audio/webm',
-              }),
-              duration,
-            )
+            const value = await transcribePhoneVoice(blob, duration)
             if (!value) throw new Error('Речь не распознана. Попробуйте ещё раз.')
-            setText((old) => `${old}${old ? ' ' : ''}${value}`)
+            setText((old) => {
+              const combined = `${old}${old ? ' ' : ''}${value}`
+              if (combined.length > 4000) {
+                setError(`Текст слишком длинный (${combined.length} символов). Разделите на части перед отправкой.`)
+                return combined
+              }
+              return combined
+            })
             setVoicePhase('idle')
             inputRef.current?.focus()
           } catch (caught) {
@@ -1107,6 +1168,18 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               </button>
             </div>
           </div>
+          {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
+              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
+          {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
+          {polzaVoice.pending && (
+            <div className="dc-polza-confirm" role="dialog" aria-label="Подтверждение отправки записи">
+              <p>{polzaVoice.notice}</p>
+              <div>
+                <button type="button" onClick={() => void polzaVoice.confirm()}>Отправить</button>
+                <button type="button" onClick={() => polzaVoice.cancel()}>Отмена</button>
+              </div>
+            </div>
+          )}
         </footer>
         <div className="dc-empty-bottom-spacer" aria-hidden="true" />
       </main>

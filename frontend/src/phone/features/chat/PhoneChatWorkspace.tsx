@@ -19,6 +19,8 @@ import {
   type PhoneChatTool,
 } from './api.ts'
 import { cleanAssistantText } from './format.ts'
+import { polzaVoiceModels } from '../../../publicVoicePolza.ts'
+import { usePolzaVoiceDraft } from '../../../usePolzaVoiceDraft.ts'
 import './phoneChat.css'
 
 
@@ -90,6 +92,9 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [error, setError] = useState('')
   const [modelOpen, setModelOpen] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [polzaEnabled, setPolzaEnabled] = useState(false)
+  const [polzaModel, setPolzaModel] = useState('')
+  const [polzaSelected, setPolzaSelected] = useState(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -98,6 +103,19 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   const current = useMemo(() => threads.find((thread) => thread.id === currentId) || null, [threads, currentId])
   const selectedModel = models.find((model) => model.id === modelId) || null
+
+  const polzaVoice = usePolzaVoiceDraft({
+    threadId: currentId,
+    enabled: polzaEnabled && polzaSelected && !!polzaModel,
+    offline,
+    onTranscript: (transcript, costRub) => {
+      setText((old) => `${old}${old ? ' ' : ''}${transcript}`)
+      setError(costRub === null ? 'Распознано. Стоимость неизвестна.' : `Распознано. Стоимость: ${costRub} ₽.`)
+      inputRef.current?.focus()
+    },
+    onReject: (message) => setError(message),
+    onError: (message) => setError(message),
+  })
 
   const openThread = useCallback(async (thread: PhoneChatThread, signal?: AbortSignal) => {
     setCurrentId(thread.id)
@@ -120,6 +138,28 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
     }).catch((caught) => { if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось открыть чаты.') })
     return () => controller.abort()
   }, [openThread])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/api/tools/transcribe/polza/options', { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        const available = data?.enabled === true && Array.isArray(data.models)
+          ? polzaVoiceModels.find((id) => data.models.includes(id)) : undefined
+        if (available) {
+          setPolzaEnabled(true)
+          setPolzaModel(available)
+        } else {
+          setPolzaEnabled(false)
+          setPolzaModel('')
+        }
+      })
+      .catch(() => {
+        setPolzaEnabled(false)
+        setPolzaModel('')
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }) }, [messages, busy])
   useEffect(() => () => {
@@ -167,6 +207,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   }
 
   const submit = async () => {
+    if (text.length > 4000) return
     const content = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
     if (!content || busy || offline) return
     let thread = current
@@ -226,10 +267,31 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
         recorderRef.current = null
         const duration = Date.now() - active.startedAt
         if (duration < 850) { setError('Удерживайте кнопку и говорите не меньше секунды.'); return }
+
+        const blob = new Blob(active.chunks, { type: recorder.mimeType || 'audio/webm' })
+
+        // Capture for Polza if enabled (before legacy dispatch)
+        if (polzaSelected) {
+            polzaVoice.capture({
+          blob,
+          durationMs: duration,
+          model: polzaModel,
+          language: 'ru',
+          })
+          return
+        }
+
         try {
-          const value = await transcribePhoneVoice(new Blob(active.chunks, { type: recorder.mimeType || 'audio/webm' }), duration)
+          const value = await transcribePhoneVoice(blob, duration)
           if (!value) throw new Error('Речь не распознана.')
-          setText((currentText) => `${currentText.trim()}${currentText.trim() ? ' ' : ''}${value}`)
+          setText((currentText) => {
+            const combined = `${currentText.trim()}${currentText.trim() ? ' ' : ''}${value}`
+            if (combined.length > 4000) {
+              setError(`Текст слишком длинный (${combined.length} символов). Разделите на части перед отправкой.`)
+              return combined
+            }
+            return combined
+          })
         } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось распознать голос.') }
       }, { once: true })
       recorder.start(250)
@@ -270,6 +332,18 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
         <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" onPointerDown={(event) => { event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
         <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
       </div>
+      {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
+              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
+          {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
+          {polzaVoice.pending && (
+        <div className="phone-chat-polza-confirm" role="dialog" aria-label="Подтверждение отправки записи">
+          <p>{polzaVoice.notice}</p>
+          <div>
+            <button type="button" onClick={() => void polzaVoice.confirm()}>Отправить</button>
+            <button type="button" onClick={() => polzaVoice.cancel()}>Отмена</button>
+          </div>
+        </div>
+      )}
     </footer>
 
     {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Ответы и стоимость</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} disabled={model.available === false} onClick={() => void selectModel(model)}><span><b>{model.name}</b><small>{model.available === false ? model.unavailableReason : model.priceGuidance || model.description} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span><em className={phoneTokenClass(model.tokenKind === 'main' ? 'main' : 'daily')}>{model.usageBased ? 'по факту' : model.tokenCost > 0 ? `${model.tokenCost} ток.` : 'Базовая'}</em>{model.id === modelId && <Check />}</button>)}</section></div>}
