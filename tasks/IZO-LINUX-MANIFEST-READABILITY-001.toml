@@ -1,0 +1,46 @@
+manifestVersion = 1
+id = "IZO-LINUX-MANIFEST-READABILITY-001"
+baseSha = "6271d528398edaa6e1cb19b95811d507ccfdd46b"
+goal = "Prevent root umask from making the managed frontend release manifest unreadable to the Linux backend."
+userOutcome = "Catch an unreadable release artifact before stopping the working website."
+beforeScenario = "Root-prepared artifact passed hash checks but its manifest was mode 0600; non-root startup failed before ingress."
+afterScenario = "The Linux identity checklist requires explicit readable mode and an in-container read as the actual runtime uid before any live cutover."
+nonGoals = [
+  "No runtime code, actual provider requests, deployment, or secrets.",
+]
+declaredFiles = [
+  "docs/docker-linux-release-identity.md",
+  "tasks/IZO-LINUX-MANIFEST-READABILITY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "low"
+changeClass = "documentation"
+maxProductionFiles = 2
+maxChangedLines = 110
+acceptance = [
+  "Describe immutable bytes, explicit mode 0644, runtime UID:GID read and fail before stopping web; no chmod on credentials or volumes.",
+]
+requiredEvidence = [
+  "Exact-base changed-files checks and no secrets.",
+]
+targetedTests = [
+  "git diff --check",
+  "python -m tools.file_hygiene",
+]
+fileGrowthExpectations = [
+  "One short Linux release-identity checklist note plus manifest.",
+]
+forbiddenOperations = [
+  "Do not edit servers or restart production.",
+]
+rollbackBoundary = "Revert the docs-only commit."
