@@ -118,3 +118,35 @@ def test_private_socket_does_not_forward_bad_or_unknown_operation(monkeypatch):
             finally:
                 test_server.shutdown()
                 thread.join(timeout=3)
+
+
+@pytest.mark.skipif(not hasattr(socketserver, "UnixStreamServer"), reason="POSIX Unix fixture")
+def test_restart_removes_only_stale_owned_socket(monkeypatch):
+    import os
+    import socket
+    import tempfile
+    monkeypatch.setattr(relay, "RELAY_UID", os.getuid())
+    monkeypatch.setattr(relay, "APP_GID", os.getgid())
+    with tempfile.TemporaryDirectory(prefix="pa-", dir="/tmp") as directory:
+        parent = Path(directory)
+        path = parent / "s"
+        target = parent / "other"
+        target.write_text("unchanged", encoding="utf-8")
+        path.symlink_to(target)
+        with pytest.raises(ValueError, match="SOCKET_UNEXPECTED"):
+            relay._remove_stale_socket(path)
+        assert path.is_symlink() and target.read_text(encoding="utf-8") == "unchanged"
+        path.unlink()
+        with socket.socket(socket.AF_UNIX) as active:
+            active.bind(str(path))
+            active.listen(2)
+            path.chmod(0o660)
+            with pytest.raises(ValueError, match="SOCKET_IN_USE"):
+                relay._remove_stale_socket(path)
+            assert path.is_socket()
+        relay._remove_stale_socket(path)
+        assert not path.exists()
+        with relay._socket_lifetime_lock(parent):
+            with pytest.raises(BlockingIOError):
+                with relay._socket_lifetime_lock(parent):
+                    pytest.fail("another relay acquired the same socket lock")

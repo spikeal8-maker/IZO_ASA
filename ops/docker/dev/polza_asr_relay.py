@@ -2,8 +2,10 @@
 """Fixed-operation Polza ASR Unix-socket relay. Never accepts general proxy traffic."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from email import policy
 from email.parser import BytesParser
+import errno
 import http.client
 from http.server import BaseHTTPRequestHandler
 import json
@@ -12,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import socket
 import socketserver
 import ssl
 import stat
@@ -211,6 +214,48 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, result)
 
 
+@contextmanager
+def _socket_lifetime_lock(parent: Path):
+    # The app can connect but cannot write this relay-owned directory.
+    import fcntl
+
+    fd = os.open(parent / ".relay.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        lock = os.fstat(fd)
+        if (not stat.S_ISREG(lock.st_mode) or lock.st_uid != RELAY_UID or lock.st_gid != APP_GID
+                or lock.st_nlink != 1 or stat.S_IMODE(lock.st_mode) != 0o600):
+            raise ValueError("ASR_RELAY_INVALID_LOCK")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _remove_stale_socket(path: Path):
+    try:
+        old = path.lstat()
+    except FileNotFoundError:
+        return
+    if (not stat.S_ISSOCK(old.st_mode) or old.st_uid != RELAY_UID or old.st_gid != APP_GID
+            or stat.S_IMODE(old.st_mode) != 0o660):
+        raise ValueError("ASR_RELAY_SOCKET_UNEXPECTED")
+    with socket.socket(socket.AF_UNIX) as probe:
+        probe.settimeout(1)
+        try:
+            probe.connect(str(path))
+        except OSError as exc:
+            if exc.errno != errno.ECONNREFUSED:
+                raise
+        else:
+            raise ValueError("ASR_RELAY_SOCKET_IN_USE")
+    now = path.lstat()
+    if (now.st_dev, now.st_ino, now.st_mode, now.st_uid, now.st_gid) != (
+        old.st_dev, old.st_ino, old.st_mode, old.st_uid, old.st_gid
+    ):
+        raise ValueError("ASR_RELAY_SOCKET_CHANGED")
+    path.unlink()
+
+
 def main():
     allowed = permitted_models(os.environ.get("POLZA_ASR_RELAY_MODELS", ""))
     parent = SOCKET.parent
@@ -218,31 +263,31 @@ def main():
     if (not stat.S_ISDIR(actor.st_mode) or actor.st_uid != RELAY_UID or actor.st_gid != APP_GID
             or stat.S_IMODE(actor.st_mode) != 0o750 or os.getuid() != RELAY_UID or os.getgid() != APP_GID):
         raise ValueError("ASR_RELAY_INVALID_SOCKET_DIRECTORY")
-    if os.path.lexists(SOCKET):
-        raise ValueError("ASR_RELAY_SOCKET_ALREADY_PRESENT")
-    socket_identity = None
-    def stop(_signal, _frame):
-        raise SystemExit(0)
+    with _socket_lifetime_lock(parent):
+        _remove_stale_socket(SOCKET)
+        socket_identity = None
+        def stop(_signal, _frame):
+            raise SystemExit(0)
 
-    signal.signal(signal.SIGTERM, stop)
-    old_mask = os.umask(0o117)
-    try:
-        with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
-            identity = SOCKET.lstat()
-            socket_identity = (identity.st_dev, identity.st_ino)
-            server.allowed_models = allowed
-            os.chmod(SOCKET, 0o660)
-            server.serve_forever()
-    finally:
-        os.umask(old_mask)
+        signal.signal(signal.SIGTERM, stop)
+        old_mask = os.umask(0o117)
         try:
-            identity = SOCKET.lstat()
-        except FileNotFoundError:
-            pass
-        else:
-            if (stat.S_ISSOCK(identity.st_mode) and identity.st_uid == RELAY_UID
-                    and (identity.st_dev, identity.st_ino) == socket_identity):
-                SOCKET.unlink()
+            with socketserver.UnixStreamServer(str(SOCKET), Handler) as server:
+                identity = SOCKET.lstat()
+                socket_identity = (identity.st_dev, identity.st_ino)
+                server.allowed_models = allowed
+                os.chmod(SOCKET, 0o660)
+                server.serve_forever()
+        finally:
+            os.umask(old_mask)
+            try:
+                identity = SOCKET.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                if (stat.S_ISSOCK(identity.st_mode) and identity.st_uid == RELAY_UID
+                        and (identity.st_dev, identity.st_ino) == socket_identity):
+                    SOCKET.unlink()
 
 
 if __name__ == "__main__":
