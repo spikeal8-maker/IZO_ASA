@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-POLZA-BOUNDED-TEXT-CLIENT-002"
+baseSha = "416b1dade92f4c23c5b3b4954819c096870bf4c2"
+goal = "Make the unused Polza chat client match the proven private output-capped relay contract."
+userOutcome = "Future paid text dispatch can be enabled with a tested no-direct-network boundary and a strict response cap."
+beforeScenario = "The unused chat client omits max_tokens and can fall back to direct HTTPS."
+afterScenario = "The actual client and private relay agree on the exact cap and fail closed without private socket."
+nonGoals = [
+  "Do not wire a customer route, change catalog/balance behavior, deploy a relay or spend money.",
+]
+declaredFiles = [
+  "backend/app/integrations/polza.py",
+  "backend/test_integrations_polza_module.py",
+  "backend/test_polza_private_transport.py",
+  "backend/test_polza_chat_relay.py",
+  "tasks/IZO-POLZA-BOUNDED-TEXT-CLIENT-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 360
+acceptance = [
+  "Strict integer 1 through 512; no bool; validate before any I/O. For chat no phase or fault constructs a direct provider request. Real client and exact existing relay exercised on synthetic data.",
+]
+requiredEvidence = [
+  "Focused adapter and private transport, no vendor Internet or secret.",
+]
+targetedTests = [
+  "backend/test_integrations_polza_module.py",
+  "backend/test_polza_private_transport.py",
+  "backend/test_polza_chat_relay.py",
+]
+fileGrowthExpectations = [
+  "Small change to existing client, bounded checks and explicit cap.",
+]
+forbiddenOperations = [
+  "No commits by worker, no push, no deploy, no keys, no production requests.",
+]
+rollbackBoundary = "Revert unused adapter only; data and runtime remain unchanged."
