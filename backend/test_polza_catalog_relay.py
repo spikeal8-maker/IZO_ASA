@@ -29,7 +29,7 @@ relay = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(relay)
 
 READONLY_SHA256 = "58B9949F8BF78E37CAE812D6937974A0202238B7FB919349E1237BC3A9E02771"
-CHAT_SHA256 = "A56C77B89CA05E04C9177D8ADCDB0DC681366FD501FFB7887F3FBA491BF3D4A2"
+CHAT_SHA256 = "1E267EF09F96870B6F58A858A25C3D19563C97871BA0B80A68F4CB544BCCDE44"
 HOST_HEADER = "Host: polza-relay.invalid"
 CATALOG = json.dumps({"data": [{"id": "synth/model-0", "top_provider": {"pricing": {
     "currency": "RUB", "prompt_per_million": "7.5", "completion_per_million": "22.5"}}}]}).encode()
