@@ -90,7 +90,7 @@ def _seed_pre_upgrade_records(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]
 
 def test_standard_startup_applies_v9_ledger_exactly_once(monkeypatch):
     _standard_startups(monkeypatch, 1)
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
     rows = _v9_ledger_rows()
     assert len(rows) == 1, f"expected exactly one v9 ledger entry, got {rows!r}"
     assert rows[0][1] == "phone_chat_provider_cost_rub"
@@ -102,7 +102,7 @@ def test_restart_after_records_is_idempotent_and_preserves_them(monkeypatch):
     seeded = _seed_pre_upgrade_records(monkeypatch)
     before = _record_fingerprint()
     _standard_startups(monkeypatch, 2)
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
     assert len(_v9_ledger_rows()) == 1, "repeat startups must not duplicate the v9 ledger entry"
     assert _record_fingerprint() == before
     assert seeded["thread_id"]
@@ -141,7 +141,7 @@ def test_standard_chat_write_read_and_gallery_survive_startup(monkeypatch):
 def test_future_schema_version_is_still_rejected(monkeypatch):
     _standard_startups(monkeypatch, 1)
     with closing(main.db()) as conn, conn:
-        conn.execute("PRAGMA user_version = 10")
+        conn.execute(f"PRAGMA user_version = {main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version + 1}")
     with pytest.raises(RuntimeError, match="DATABASE_SCHEMA_VERSION_UNSUPPORTED"):
         main.init_db()
 
@@ -181,5 +181,5 @@ def test_interrupted_v9_step_leaves_no_orphan_and_repeat_startup_completes(monke
 
     monkeypatch.undo()
     _standard_startups(monkeypatch, 2)
-    assert _user_version() == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+    assert _user_version() == main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
     assert len(_v9_ledger_rows()) == 1, "repeat startups after recovery must not duplicate the v9 ledger entry"

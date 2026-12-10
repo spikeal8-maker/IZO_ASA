@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { preparePolzaVoice, polzaVoiceNotice } from './publicVoicePolza.ts'
 
 type Capture = { blob: Blob; durationMs: number; model: string; language: 'ru' | 'en' }
@@ -15,23 +15,24 @@ export function usePolzaVoiceDraft(props: Props) {
   const latest = useRef(props)
   const generation = useRef(0)
   const active = useRef<{ attempt: ReturnType<typeof preparePolzaVoice>; threadId: string } | null>(null)
-  latest.current = props
+  useLayoutEffect(() => { latest.current = props }, [props])
 
-  const cancel = useCallback(() => {
+  const invalidate = useCallback(() => {
     generation.current++
     active.current?.attempt.cancel()
     active.current = null
-    setPending(false)
   }, [])
 
-  useEffect(() => {
+  const cancel = useCallback(() => {
+    invalidate()
     setPending(false)
-    return () => {
-      generation.current++
-      active.current?.attempt.cancel()
-      active.current = null
-    }
-  }, [threadId, enabled, offline])
+  }, [invalidate])
+
+  useEffect(() => {
+    let alive = true
+    queueMicrotask(() => { if (alive) setPending(false) })
+    return () => { alive = false; invalidate() }
+  }, [threadId, enabled, offline, invalidate])
 
   const capture = useCallback((input: Capture) => {
     const current = latest.current
@@ -56,5 +57,5 @@ export function usePolzaVoiceDraft(props: Props) {
     else if (result.status === 'unknown') current.onError('Результат и стоимость неизвестны. Запись не будет отправлена повторно.')
   }, [cancel])
 
-  return { pending, notice: polzaVoiceNotice, capture, confirm, cancel }
+  return { pending: pending && enabled && !offline, notice: polzaVoiceNotice, capture, confirm, cancel }
 }

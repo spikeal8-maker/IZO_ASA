@@ -167,7 +167,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
 
   const polzaVoice = usePolzaVoiceDraft({
     threadId: currentId,
-    enabled: polzaEnabled && polzaSelected && !!polzaModel,
+    enabled: authed && polzaEnabled && polzaSelected && !!polzaModel,
     onTranscript: (text, costRub) => {
       setText((old) => `${old}${old ? ' ' : ''}${text}`)
       setError(costRub === null ? 'Распознано. Стоимость неизвестна.' : `Распознано. Стоимость: ${costRub} ₽.`)
@@ -276,11 +276,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     return () => controller.abort()
   }, [authed, openThread])
   useEffect(() => {
-    if (!authed) {
-      setPolzaEnabled(false)
-      setPolzaModel('')
-      return
-    }
+    if (!authed) return
     const controller = new AbortController()
     void fetch('/api/tools/transcribe/polza/options', { signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
@@ -1168,7 +1164,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               </button>
             </div>
           </div>
-          {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
+          {authed && polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
           {polzaVoice.pending && (

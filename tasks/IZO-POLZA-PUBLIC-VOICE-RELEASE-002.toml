@@ -41,6 +41,9 @@ declaredFiles = [
   "docs/admin-mutation-audit.md",
 ]
 allowedPatterns = [
+  "backend/test_database_modules.py",
+  "backend/test_polza_v9_startup.py",
+  "backend/test_social_account_verification.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -74,3 +77,18 @@ forbiddenOperations = [
   "Do not bypass required CI, read actual keys, use real provider, or deploy before final verification.",
 ]
 rollbackBoundary = "V10 SQL migration only on consistent isolated copy before production; v9 release cannot reopen v10. Keep sealed backup and block writes at boundary."
+
+[[scopeExpansions]]
+path = "backend/test_database_modules.py"
+reason = "Keep exact old-version ledger and fail-close coverage while recognizing the new additive v10 head"
+recordedAtUtc = "2026-12-10T11:19:43.192837Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_v9_startup.py"
+reason = "Keep exact old-version ledger and fail-close coverage while recognizing the new additive v10 head"
+recordedAtUtc = "2026-12-10T11:19:44.608159Z"
+
+[[scopeExpansions]]
+path = "backend/test_social_account_verification.py"
+reason = "Keep exact old-version ledger and fail-close coverage while recognizing the new additive v10 head"
+recordedAtUtc = "2026-12-10T11:19:45.812882Z"
