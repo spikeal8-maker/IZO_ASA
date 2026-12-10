@@ -794,8 +794,9 @@ async def _polza_phone_chat_turn(
     quote = entitlement["quote"]
     system_prompt = _system_prompt(config)
     messages = [{"role": "system", "content": system_prompt}, *_phone_chat_history(req)]
-    input_ceiling = polza_text_route.polza_input_token_ceiling(messages)
-    if input_ceiling > quote.max_input_tokens:
+    try:
+        messages = polza_text_route.fit_polza_history(messages, quote.max_input_tokens)
+    except ValueError:
         raise HTTPException(400, "Сообщение слишком длинное для этой модели.")
     claim = lifecycle.begin(
         user_id=user_id,

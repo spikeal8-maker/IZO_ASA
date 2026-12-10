@@ -359,3 +359,26 @@ def test_supplier_price_increase_hides_and_blocks_old_grant(tmp_path):
         assert all(m["id"] != POLZA_MODEL_ID for m in client.get("/api/phone/chat/models").json()["models"])
         assert client.post("/api/phone/chat", json=_payload("supplier-rise-1")).status_code == 400
     assert fake.send_count == 0
+
+
+def test_long_stored_thread_keeps_latest_complete_exchange_and_user(tmp_path):
+    path = tmp_path / "long_history.sqlite3"
+    _database(path)
+    _seed_polza_setup(path)
+    from app.services import phone_chat_history
+    with _connect(path)() as conn:
+        for question, reply in [("old " * 400, "old reply"), ("recent question", "recent answer")]:
+            phone_chat_history.add_exchange(
+                conn, "user-1", "abcdef12", user_content=question, assistant_content=reply,
+                provider="local", model="local:izo-chat", tools=[], charged_tokens=0, token_kind="free",
+            )
+    fake = _FakePolzaState()
+    payload = _payload("long-history-1", thread_id="abcdef12")
+    with TestClient(_app(_deps(path, fake_state=fake))) as client:
+        response = client.post("/api/phone/chat", json=payload)
+    assert response.status_code == 200 and fake.send_count == 1
+    messages = fake.last_body["messages"]
+    assert messages[0]["role"] == "system"
+    assert [turn["content"] for turn in messages[1:]] == [
+        "recent question", "recent answer", payload["messages"][-1]["content"],
+    ]

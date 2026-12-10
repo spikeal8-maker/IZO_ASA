@@ -149,9 +149,30 @@ def ready_key(read_key, fixture_transport=None) -> str:
     return key if type(key) is str and re.fullmatch(r"pza_[A-Za-z0-9_-]{8,508}", key) else ""
 
 
+def _message_bytes(message: dict[str, Any]) -> int:
+    return len(str(message.get("content") or "").encode("utf-8")) + 16
+
+
 def polza_input_token_ceiling(messages: list[dict[str, Any]]) -> int:
     """Budget one token per content byte plus message framing; never clamp."""
-    return sum(len(str(item.get("content") or "").encode("utf-8")) + 16 for item in messages) + 32
+    return sum(map(_message_bytes, messages)) + 32
+
+
+def fit_polza_history(messages: list[dict[str, Any]], input_cap: int) -> list[dict[str, Any]]:
+    """Keep the system, latest user turn and the longest contiguous history that fits."""
+    system, latest = messages[0], messages[-1]
+    remaining = input_cap - polza_input_token_ceiling([system, latest])
+    if remaining < 0:
+        raise ValueError("POLZA_LATEST_TURN_TOO_LARGE")
+    start = len(messages) - 1
+    for i in range(start - 1, 0, -1):
+        turn = messages[i]
+        remaining -= _message_bytes(turn)
+        if remaining < 0:
+            break
+        if turn.get("role") == "user":
+            start = i
+    return [system, *messages[start:]]
 
 
 async def run_polza_text(
