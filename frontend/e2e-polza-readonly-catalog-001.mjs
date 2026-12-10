@@ -172,7 +172,7 @@ try {
     'db = sys.argv[1]',
     'from app.integrations.polza import parse_polza_models',
     'catalog = {"data": [',
-    '  {"id": "deepseek/v4-chat", "name": "DeepSeek V4", "type": "chat", "owned_by": "DeepSeek",',
+    '  {"id": "deepseek/v4-chat", "name": "DeepSeek V4", "type": "chat", "owned_by": "polza-ai",',
     '   "created": 1771748872,',
     '   "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "7.50", "completion_per_million": "22.50"}}},',
     '  {"id": "acme/bare"},',
@@ -193,7 +193,8 @@ try {
   await deepseekRow.locator('text=7.50 ₽').first().waitFor()
   await deepseekRow.locator('text=22.50 ₽').first().waitFor()
   const tabs = page.locator('nav.polza-tabs')
-  await deepseekRow.getByText('DeepSeek', { exact: true }).waitFor()
+  await page.getByRole('columnheader', { name: 'Владелец в каталоге' }).waitFor()
+  await deepseekRow.getByText('polza-ai', { exact: true }).waitFor()
   await deepseekRow.getByText('2026-02-22', { exact: true }).waitFor()
   await tabs.getByRole('button', { name: /^Другое / }).click()
   assert(await deepseekRow.count() === 0, 'text must not appear in the Other tab')

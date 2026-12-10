@@ -249,7 +249,7 @@ export default function AdminPolza() {
       {catalog && catalog.rows.length > 0 && grouped.length === 0 && <p>Ничего не найдено по запросу «{search.trim()}».</p>}
       {grouped.length > 0 && <div className="polza-table"><table>
         <thead><tr>
-          <th>Модель</th><th>Производитель</th><th>Дата каталога</th><th>Тип</th>
+          <th>Модель</th><th>Владелец в каталоге</th><th>Дата каталога</th><th>Тип</th>
           <th>Провайдер: вход, ₽/млн</th><th>Провайдер: выход, ₽/млн</th>
           <th>ИЗО: вход, ₽/млн</th><th>ИЗО: выход, ₽/млн</th>
           <th>Маржа: вход</th><th>Маржа: выход</th>
