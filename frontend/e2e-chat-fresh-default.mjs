@@ -9,11 +9,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import process from 'node:process'
+import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
 const webPort = Number(process.env.E2E_FRESH_DEFAULT_WEB_PORT || 5197)
-const webOrigin = `http://localhost:${webPort}`
+const webOrigin = `http://127.0.0.1:${webPort}`
 const frontendDir = import.meta.dirname
 
 const OLD_DEFAULT = 'local:izo-chat'
@@ -167,12 +168,16 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
 }
 
 // Vite binds to localhost only.
-const web = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'dev', '--', '--strictPort'], {
+const windows = process.platform === 'win32'
+const web = spawn(process.execPath, [
+  join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js'), '--host', '127.0.0.1', '--port', String(webPort), '--strictPort',
+], {
   cwd: frontendDir,
-  shell: true,
-  stdio: ['ignore', 'pipe', 'pipe'],
-  env: { ...process.env, VITE_DEV_PORT: String(webPort), VITE_API_PROXY_TARGET: 'http://127.0.0.1:1' },
+  detached: !windows,
+  stdio: 'ignore',
+  env: { ...process.env, VITE_API_PROXY_TARGET: 'http://127.0.0.1:1' },
 })
+const webClosed = new Promise(resolve => { web.once('close', resolve); web.once('error', resolve) })
 let browser = null
 try {
   await waitForUrl(`${webOrigin}/`)
@@ -182,9 +187,12 @@ try {
   console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)
-  // Kill the whole process tree: a lone .kill() on the npm wrapper orphans vite.
-  if (web && web.exitCode === null) {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(web.pid), '/T', '/F'], { stdio: 'ignore' })
-    else web.kill('SIGKILL')
+  // The directly launched Vite process may itself own build-tool descendants.
+  if (web.pid && web.exitCode === null && web.signalCode === null) {
+    if (windows) spawnSync('taskkill', ['/pid', String(web.pid), '/T', '/F'], { stdio: 'ignore' })
+    else {
+      try { process.kill(-web.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+    }
   }
+  await webClosed
 }
