@@ -335,7 +335,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
-          {polzaVoice.transcribing && <p className="phone-chat-polza-status" role="status">Отправляем запись и распознаём…</p>}
+          {polzaVoice.transcribing && <p role="status">Отправляем запись и распознаём…</p>}
           {polzaVoice.pending && (
         <div className="phone-chat-polza-confirm" role="dialog" aria-label="Подтверждение отправки записи">
           <p>{polzaVoice.notice}</p>

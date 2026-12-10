@@ -1171,8 +1171,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
           {polzaVoice.transcribing && (
-            <p className="dc-polza-status" role="status">
-              <span className="dc-status-spinner" aria-hidden="true" />
+            <p role="status">
               Отправляем запись и распознаём…
             </p>
           )}

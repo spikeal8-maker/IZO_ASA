@@ -28,8 +28,8 @@ export function usePolzaVoiceDraft(props: Props) {
     generation.current++
     active.current?.attempt.cancel()
     active.current = null
-    move('idle')
-  }, [move])
+    phaseRef.current = 'idle'
+  }, [])
 
   // Cancel is only meaningful while awaiting consent. Once confirmed the request
   // is already on the wire (possibly paid), so cancel can no longer unsend it and
@@ -37,11 +37,12 @@ export function usePolzaVoiceDraft(props: Props) {
   const cancel = useCallback(() => {
     if (phaseRef.current !== 'awaiting') return
     invalidate()
-  }, [invalidate])
+    move('idle')
+  }, [invalidate, move])
 
   useEffect(() => {
     let alive = true
-    queueMicrotask(() => { if (alive && phaseRef.current === 'awaiting') move('idle') })
+    queueMicrotask(() => { if (alive && !active.current) move('idle') })
     return () => { alive = false; invalidate() }
   }, [threadId, enabled, offline, invalidate, move])
 
@@ -69,10 +70,11 @@ export function usePolzaVoiceDraft(props: Props) {
     // capture or cancel must not invalidate the request that is already sent.
     move('sending')
     const result = await entry.attempt.confirm()
-    if (active.current === entry) active.current = null
+    if (generation.current !== ticket || active.current !== entry) return
+    active.current = null
     move('idle')
     const current = latest.current
-    if (generation.current !== ticket || current.threadId !== entry.threadId || !current.enabled || current.offline) return
+    if (current.threadId !== entry.threadId || !current.enabled || current.offline) return
     if (result.status === 'transcript') current.onTranscript(result.text, result.costRub)
     else if (result.status === 'rejected') current.onReject(result.message)
     else if (result.status === 'unknown') current.onError('Результат и стоимость неизвестны. Запись не будет отправлена повторно.')
