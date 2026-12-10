@@ -1,0 +1,93 @@
+manifestVersion = 1
+id = "POLZA-READONLY-PRICING-CATALOG-003"
+baseSha = "c7cdac625588608e4310b495240bed212d7ecbc6"
+goal = "Admin-visible Polza models and pricing catalog: read-only refresh of the public vendor catalog with normalized RUB-per-million provider prices, alongside separate editable IZO input/output prices."
+userOutcome = "Admin opens the Polza page and sees a models table with real model ids, provider RUB prices per million input/output tokens (null when the vendor has not confirmed a price or currency), refresh timestamp with last-good versus not-refreshed state, and distinct editable IZO price columns; nothing is charged, no credentials leave the process, and unknown prices are never implicitly published."
+beforeScenario = "The Polza admin page shows key status, balance and a draft pricing form, but there is no catalog of real models with provider prices; admins copy prices manually and cannot tell whether a price is current, stale or missing."
+afterScenario = "An explicit admin-triggered read-only refresh fetches the public vendor catalog endpoint without credentials, normalizes prices to RUB per million tokens reusing the existing top_provider parsing, persists rows with fetchedAt/lastGood provenance, and renders provider versus IZO price columns distinctly; failed or never-refreshed state keeps the last good catalog visible with a clear stale marker."
+nonGoals = [
+  "No paid requests, network fallback or implicit publication of unknown prices",
+  "No OpenRouter, actual chat routes, energy or audio changes",
+  "No production key use or credential forwarding to the catalog endpoint",
+  "No change to existing Polza key/balance relay guarantees or egress policy",
+  "No schema migration beyond additive admin_settings usage",
+]
+declaredFiles = [
+  "backend/app/services/polza_catalog.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_readonly_catalog.py",
+  "frontend/src/adminPolza.tsx",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "frontend/e2e-polza-readonly-catalog-001.mjs",
+  "tasks/POLZA-READONLY-PRICING-CATALOG-003.toml",
+]
+allowedPatterns = [
+  "backend/test_polza_catalog_socket_e2e.py",
+]
+forbiddenPatterns = [
+  "ops/**",
+  "tools/**",
+  "docs/admin-panel-guide.md",
+  "architecture/**",
+  ".github/**",
+  "backend/main.py",
+  "backend/static/**",
+  "backend/app/billing/**",
+  "backend/app/api/routers/openrouter_keys.py",
+  "backend/app/api/routers/phone_audio.py",
+  "backend/app/integrations/polza.py",
+  "backend/app/integrations/polza_balance.py",
+  "backend/app/integrations/polza_egress.py",
+  "backend/app/api/routers/admin_operations.py",
+  "frontend/src/adminModels.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/LegacyApp.tsx",
+]
+protectedFilesTouched = [
+  "backend/app/api/routers/polza_admin.py",
+  "frontend/src/adminPolza.tsx",
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 2600
+acceptance = [
+  "Refresh is an explicit admin-only read-only action against the exact public vendor catalog endpoint; no credentials are attached and existing key/balance relay behavior is untouched.",
+  "Prices are normalized to RUB per million input/output tokens reusing the existing documented top_provider parsing; unknown, missing or unconfirmed-currency prices stay null and are never implicitly published.",
+  "Nested, decimal, missing, wrong-currency and oversized/malformed responses are validated with bounded response sizes and Russian actionable errors.",
+  "Catalog state stores fetchedAt and last-good provenance; failed or stale refresh keeps the last good catalog visible with an explicit not-refreshed marker.",
+  "Provider prices and editable IZO prices render as distinct columns with real model ids; IZO edits never mutate provider values.",
+  "Ordinary users are denied by role; the feature is disabled by default and cannot charge or trigger paid requests.",
+  "Focused tests plus an offline HTML/JSON fixture e2e cover refresh, stale state, null prices, role denial and IZO edit persistence with clean child processes.",
+]
+requiredEvidence = [
+  "agent verify ENFORCE_OK receipt for the package head",
+  "focused pytest run for new and touched backend tests",
+  "offline e2e run output with screenshots and closed sockets/processes",
+  "tools/file_hygiene.py pass for changed test files",
+]
+targetedTests = [
+  "backend/test_polza_readonly_catalog.py",
+  "backend/test_polza_catalog_rub.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_rub_settlement.py",
+  "frontend/e2e-polza-readonly-catalog-001.mjs",
+]
+fileGrowthExpectations = [
+  "frontend/src/adminPolza.tsx grows only within its existing architecture budget; catalog table replaces nothing and no contract limit is raised",
+]
+forbiddenOperations = [
+  "No paid provider requests, charges or production key usage",
+  "No deploy, restart or production data access",
+  "No secrets in DB, audit rows, logs or evidence",
+  "No budget or contract limit increases",
+]
+rollbackBoundary = "Revert the package commits; the admin_settings polza catalog row is inert without the router and the existing Polza key/balance behavior is untouched."
+
+[[scopeExpansions]]
+path = "backend/test_polza_catalog_socket_e2e.py"
+reason = "Review-driven strict private-socket correction: bounded new test module for the dedicated Unix-socket catalog contract (representative 387-row RUB fixture, synthetic relay handler contract, Docker network-none unprivileged app+relay acceptance). The nearest existing module is at 376 lines and this acceptance needs isolated Docker orchestration."
+recordedAtUtc = "2026-12-09T20:17:27.119140Z"

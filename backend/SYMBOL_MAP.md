@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 681
 - Classes: 77
-- Routes: 258
+- Routes: 260
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -269,11 +269,13 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 100 | public/optional/review |
-| PUT | `/key` | `save` | 107 | public/optional/review |
-| DELETE | `/key` | `remove` | 123 | public/optional/review |
-| POST | `/key/check` | `check` | 134 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 142 | public/optional/review |
+| GET | `/settings` | `settings` | 103 | public/optional/review |
+| PUT | `/key` | `save` | 110 | public/optional/review |
+| DELETE | `/key` | `remove` | 126 | public/optional/review |
+| POST | `/key/check` | `check` | 137 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 145 | public/optional/review |
+| GET | `/catalog` | `catalog` | 162 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 171 | public/optional/review |
 
 ## Classes
 
