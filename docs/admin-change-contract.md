@@ -282,8 +282,7 @@ npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
 
-Для route-mocked model navigation/responsive E2E запустить из isolated worktree
-отдельный Vite server, затем тест:
+Для route-mocked E2E навигации и адаптивности — Vite и тест в isolated worktree:
 
 ```powershell
 npm --prefix frontend run admin:dev -- --host 127.0.0.1 --port 5174
@@ -291,12 +290,9 @@ $env:QA_ADMIN_BASE_URL = "http://127.0.0.1:5174"
 npm --prefix frontend run e2e:admin-model-pages
 ```
 
-Server и E2E запускаются в разных терминалах; `VITE_API_BASE_URL` не направлять
-на production, после проверки dev server остановить.
+Vite и E2E в разных терминалах. Не направлять `VITE_API_BASE_URL` на production; затем остановить Vite.
 
-Если меняется цена или публикация, добавить focused quote/reservation/settlement
-tests из затронутого продукта. Route-mocked visual E2E не доказывает фактическое
-списание или provider availability.
+Изменения цен и публикации: focused quote/reservation/settlement tests продукта. Mock E2E не доказывает списание или доступность провайдера.
 
 ### 5. Notifications, social, mail или bots
 
