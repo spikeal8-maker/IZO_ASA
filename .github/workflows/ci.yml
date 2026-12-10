@@ -15,14 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Backend, tooling and frontend gates
+  verify-shard:
+    name: Windows verification (${{ matrix.shard }}/4)
     if: >-
       github.event_name != 'pull_request' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.actor == 'spikeal8-maker'
       )
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -179,6 +183,7 @@ jobs:
         run: npm ci
 
       - name: Enforce reviewed npm audit baseline
+        if: matrix.shard == 1
         id: npm_audit
         working-directory: frontend
         env:
@@ -255,6 +260,7 @@ jobs:
 
 
       - name: Enforce Python licenses and changed-scope secret floor
+        if: matrix.shard == 1
         id: supply_chain_floor
         shell: powershell
         env:
@@ -453,7 +459,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload supply-chain evidence
-        if: always() && steps.npm_audit.outcome != 'skipped'
+        if: always() && matrix.shard == 1 && steps.npm_audit.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: supply-chain-evidence-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
@@ -498,6 +504,11 @@ jobs:
           $npm = (Get-Command npm.cmd).Source
           $healthDir = Join-Path $env:RUNNER_TEMP "test-health"
           New-Item -ItemType Directory -Force -Path $healthDir | Out-Null
+          $gateDir = Join-Path $env:RUNNER_TEMP "windows-gate"
+          New-Item -ItemType Directory -ErrorAction Stop -Path $gateDir | Out-Null
+          $env:IZO_WINDOWS_GATE_SHARD = "${{ matrix.shard }}"
+          $env:IZO_WINDOWS_GATE_PROFILE = (Resolve-Path tools/ci-windows-gate-profile.json).Path
+          $env:IZO_WINDOWS_GATE_PYTEST_RECEIPT = Join-Path $healthDir "partition-raw.json"
           $pytestRaw = Join-Path $healthDir "pytest-raw.log"
           $telemetryPath = Join-Path $healthDir "pytest-telemetry.json"
           $metadataPath = Join-Path $healthDir "metadata.json"
@@ -514,7 +525,7 @@ jobs:
           $startedAt = [DateTimeOffset]::UtcNow
           $verifyExit = 0
           try {
-            .\tools\verify.ps1 -Mode CI -PythonPath $python -NpmPath $npm -TestHealthOutputPath $pytestRaw
+            .\tools\verify.ps1 -Mode CI -PythonPath $python -NpmPath $npm -TestHealthOutputPath $pytestRaw -CIWindowsPartition
           } catch {
             $verifyExit = 1
           }
@@ -550,12 +561,14 @@ jobs:
           $parserExit = $LASTEXITCODE
           if ($verifyExit -ne 0) { throw "Repository verification failed while collecting test-health baseline." }
           if ($parserExit -ne 0) { exit $parserExit }
+          & $python -m tools.ci_windows_gate_receipts finalize --raw $env:IZO_WINDOWS_GATE_PYTEST_RECEIPT --health $receiptPath --metadata $metadataPath --output (Join-Path $gateDir ("partition-" + $env:IZO_WINDOWS_GATE_SHARD + ".json")) --shard ([int]$env:IZO_WINDOWS_GATE_SHARD)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload test-health evidence
         if: always() && steps.test_health.outcome != 'skipped'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: test-health-evidence-${{ steps.supply_chain_range.outputs.exact_head }}
+          name: test-health-evidence-${{ steps.supply_chain_range.outputs.exact_head }}-part-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}\test-health\pytest-raw.log
             ${{ runner.temp }}\test-health\pytest-telemetry.json
@@ -578,3 +591,73 @@ jobs:
           )) {
             Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
           }
+
+      - name: Prove temporary CI data was removed
+        shell: powershell
+        run: |
+          foreach ($n in @("izo-ci.sqlite3", "izo-ci-media", "izo-ci-secrets", "supply-chain-audit", "supply-chain-tools", "test-health")) {
+            if (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP $n)) { throw "Temporary verification data remains." }
+          }
+
+      - name: Upload exact partition receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-gate-attempt-${{ github.run_attempt }}-partition-${{ matrix.shard }}
+          path: ${{ runner.temp }}/windows-gate/partition-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    name: Backend, tooling and frontend gates
+    needs: [verify-shard]
+    if: >-
+      always() &&
+      (
+        github.event_name != 'pull_request' ||
+        (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor == 'spikeal8-maker'
+        )
+      )
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Require every hosted partition to succeed
+        shell: powershell
+        env:
+          IZO_MATRIX_RESULT: ${{ needs.verify-shard.result }}
+          IZO_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if ($env:IZO_MATRIX_RESULT -ne "success" -or $env:IZO_RUNNER_ENVIRONMENT -ne "github-hosted") {
+            throw "At least one required Windows partition did not succeed."
+          }
+
+      - name: Check out the exact candidate
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          clean: true
+          persist-credentials: false
+
+      - name: Configure pinned Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # existing reviewed pin
+        with:
+          python-version-file: .python-version
+          architecture: x64
+
+      - name: Download partition receipts from this attempt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # existing reviewed pin
+        with:
+          pattern: windows-gate-attempt-${{ github.run_attempt }}-partition-*
+          path: ${{ runner.temp }}/windows-gate-input
+          merge-multiple: false
+
+      - name: Verify the exact union of all Windows test partitions
+        shell: powershell
+        env:
+          IZO_EXPECTED_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $head = (& git rev-parse HEAD).Trim().ToLowerInvariant()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:IZO_EXPECTED_HEAD_SHA) { throw "Aggregate checkout mismatch." }
+          python -m tools.ci_windows_gate_receipts aggregate --root (Join-Path $env:RUNNER_TEMP "windows-gate-input") --head $head --run-id $env:GITHUB_RUN_ID --attempt ([int]$env:GITHUB_RUN_ATTEMPT)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

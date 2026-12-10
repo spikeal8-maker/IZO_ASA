@@ -1,0 +1,60 @@
+manifestVersion = 1
+id = "CI-WINDOWS-PARALLEL-GATE-002"
+baseSha = "1ae1f35d883105a2f679094014bf1399291abfbb"
+goal = "Prove four parallel Windows workers for the existing mandated check."
+userOutcome = "Reduce mandatory Windows feedback time without dropping tests or policy gates."
+beforeScenario = "Windows CI is serial; an isolated experiment passed exact parity at 11m22s versus 28m38s."
+afterScenario = "Four individually hosted workers run disjoint whole modules and the unchanged required check verifies the entire collected suite."
+nonGoals = [
+  "Do not edit rulesets, relax branch protections, deploy the app, or change provider runtime behavior.",
+]
+declaredFiles = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+  "tools/ci_windows_partition.py",
+  "tools/test_ci_windows_partition.py",
+  "tools/ci_windows_gate_plugin.py",
+  "tools/ci_windows_gate_receipts.py",
+  "tools/test_ci_windows_gate_receipts.py",
+  "tools/ci-windows-gate-profile.json",
+  "tools/test_ci_workflow.py",
+  "tasks/CI-WINDOWS-PARALLEL-GATE-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+]
+domain = "agent-control-plane"
+riskClass = "high-assurance"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 1100
+acceptance = [
+  "Full logical collection unchanged",
+  "Receipt rejects missing and stale partitions",
+  "All policy checks mandatory",
+  "No product rollout required",
+]
+requiredEvidence = [
+  "Exact hosted serial/parallel parity and negative receipt tests",
+]
+targetedTests = [
+  "tools/test_ci_workflow.py",
+  "tools/test_ci_windows_partition.py",
+  "tools/test_ci_windows_gate_receipts.py",
+]
+fileGrowthExpectations = [
+  "Only CI workflow, verifier and bounded test partition tooling",
+]
+forbiddenOperations = [
+  "Do not bypass required CI or change branch protection",
+]
+rollbackBoundary = "Do not merge until parity is proven. Revert the CI-only candidate to restore serial verification if needed."
