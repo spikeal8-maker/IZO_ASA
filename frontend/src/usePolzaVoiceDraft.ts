@@ -43,7 +43,8 @@ export function usePolzaVoiceDraft(props: Props) {
 
   const confirm = useCallback(async () => {
     const entry = active.current
-    if (!entry || !latest.current.enabled || latest.current.offline || latest.current.threadId !== entry.threadId) return cancel()
+    if (!entry) return
+    if (!latest.current.enabled || latest.current.offline || latest.current.threadId !== entry.threadId) return cancel()
     const ticket = ++generation.current
     active.current = null
     setPending(false)
