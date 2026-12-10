@@ -38,9 +38,11 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 try:
     from .app.security.secret_store import create_secret_store
+    from .app.services.admin_voice_probe import run_voice_preview, polza_voice_preview_status
     from .app.api.routers.openrouter_keys import OpenRouterKeyDependencies, create_openrouter_key_router, secret_auditor
 except ImportError:
     from app.security.secret_store import create_secret_store
+    from app.services.admin_voice_probe import run_voice_preview, polza_voice_preview_status
     from app.api.routers.openrouter_keys import OpenRouterKeyDependencies, create_openrouter_key_router, secret_auditor
 
 try:
@@ -14528,6 +14530,7 @@ async def admin_assistants(request: Request) -> dict[str, Any]:
         "ollama": await ollama_models_status(),
         "ollamaResidency": await fetch_ollama_residency_status(),
         "qwen": await qwen_asr_status(config["voice"]),
+        "polzaASR": await asyncio.to_thread(polza_voice_preview_status, OPENROUTER_SECRET_STORE.get),
         "openrouterConfigured": bool(openrouter_api_key()),
         "openrouterModels": text_models,
         "openrouterModelsError": text_models_error,
@@ -14845,42 +14848,15 @@ async def admin_test_voice_assistant(
     file: UploadFile = File(...),
     provider: str = "configured",
     language: str = "ru",
+    polza_model: str = "",
+    polza_confirmed: bool = False,
 ) -> dict[str, Any]:
     require_trusted_admin(request)
-    if provider not in {"configured", "local", "qwen", "api", "auto"}:
-        raise HTTPException(400, "Неизвестный голосовой провайдер.")
-    audio = await file.read(8 * 1024 * 1024 + 1)
-    if not audio:
-        raise HTTPException(400, "Аудиофайл пуст.")
-    if len(audio) > 8 * 1024 * 1024:
-        raise HTTPException(413, "Аудиофайл слишком большой.")
-    content_type = (file.content_type or "").lower()
-    audio_format = {
-        "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a",
-        "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav",
-    }.get(content_type) or Path(file.filename or "").suffix.lower().lstrip(".")
-    if audio_format not in {"webm", "ogg", "m4a", "mp3", "wav"}:
-        raise HTTPException(415, "Формат аудиофайла не поддерживается.")
-    started = time.monotonic()
-    config = assistant_models_config()["voice"]
-    try:
-        text, payload, used_provider, model = await transcribe_audio_routed(
-            audio,
-            audio_format,
-            "русском" if language == "ru" else "английском",
-            config,
-            None if provider == "configured" else provider,
-        )
-    except (httpx.HTTPError, RuntimeError) as exc:
-        raise HTTPException(502, str(exc)) from exc
-    return {
-        "ok": True,
-        "text": text,
-        "provider": used_provider,
-        "model": model,
-        "latencyMs": round((time.monotonic() - started) * 1000),
-        "usage": payload.get("usage") if isinstance(payload, dict) and isinstance(payload.get("usage"), dict) else {},
-    }
+    return await run_voice_preview(
+        file, provider=provider, language=language, model=polza_model, polza_confirmed=polza_confirmed,
+        read_secret=OPENROUTER_SECRET_STORE.get, config=lambda: assistant_models_config()["voice"],
+        transcribe_default=transcribe_audio_routed,
+    )
 
 
 async def compute_model_status() -> dict[str, Any]:

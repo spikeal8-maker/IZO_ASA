@@ -1,0 +1,72 @@
+manifestVersion = 1
+id = "POLZA-ASR-ADMIN-PREVIEW-002"
+baseSha = "cd7eff0d4f726003790c98db2e777e7e1e51b872"
+goal = "Let the trusted IZO admin check one explicitly approved recording on Polza ASR, without changing the existing voice route."
+userOutcome = "The voice page shows Polza availability, model choice, and a deliberate cloud-audio test using the already-entered key."
+beforeScenario = "The private Polza audio transport is tested locally but is not exposed or deployed."
+afterScenario = "Admin may choose Polza just for the test. The customer defaults and existing routes stay unchanged; no recording is uploaded to the vendor by auto/test startup."
+nonGoals = [
+  "No public route activation, local or OpenRouter default changes",
+  "No real provider test performed by the agent, credentials persisted in Git, or general egress changes",
+]
+declaredFiles = [
+  "docs/izo-model-settings-runbook.md",
+  "backend/app/integrations/polza_asr.py",
+  "backend/test_polza_asr_transport.py",
+  "ops/docker/dev/polza_asr_relay.py",
+  "tools/test_polza_asr_relay.py",
+  "ops/docker/dev/compose.polza-asr.yml",
+  "backend/app/services/admin_voice_probe.py",
+  "backend/test_admin_voice_probe.py",
+  "backend/main.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "frontend/src/adminVoice.tsx",
+  "frontend/e2e-polza-asr-admin-preview-001.mjs",
+  "tasks/POLZA-ASR-ADMIN-PREVIEW-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/src/newUi.tsx",
+  "frontend/src/LegacyApp.tsx",
+  "backend/app/api/routers/polza_admin.py",
+  "ops/docker/dev/polza_readonly_relay.py",
+  "ops/docker/dev/polza_catalog_relay.py",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 5
+maxChangedLines = 2200
+acceptance = [
+  "Only an authorized admin on explicit confirmation can send one test recording",
+  "No public routing change and auto does not select Polza",
+  "Dedicated bounded private socket, no TCP listener and no proxy expansion",
+  "Frontend displays readiness/model, does not auto-send a Polza recording and shows text or sanitized error",
+]
+requiredEvidence = [
+  "Focused admin authorization, routing, relay and browser fixtures without paid calls",
+  "Native exact scope/CI and isolated guarded deployment",
+]
+targetedTests = [
+  "backend/test_admin_voice_probe.py",
+  "backend/test_polza_asr_transport.py",
+  "tools/test_polza_asr_relay.py",
+  "frontend/e2e-polza-asr-admin-preview-001.mjs",
+]
+fileGrowthExpectations = [
+  "Extract existing admin preview code to avoid growing protected main.py; no unrelated refactor",
+]
+forbiddenOperations = [
+  "Do not publish incomplete work, upload real voice/key or enable public paid routing",
+]
+rollbackBoundary = "Remove the preview and sidecar, keep current keys/settings/database/history unchanged."

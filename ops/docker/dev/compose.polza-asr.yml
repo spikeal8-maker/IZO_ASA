@@ -1,0 +1,41 @@
+# Standalone opt-in private Polza ASR relay. No public ports; existing relays unchanged.
+services:
+  polza-asr:
+    profiles: ["polza-asr"]
+    image: ${IZO_POLZA_RELAY_IMAGE:?verified local IZO Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /polza_asr_relay.py]
+    user: "10008:10001"
+    environment:
+      POLZA_ASR_RELAY_MODELS: "${IZO_POLZA_ASR_MODELS:?explicit transcription model allowlist required}"
+    networks: [polza-asr-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 160m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_ASR_RELAY_FILE:?verified sidecar source required}
+        target: /polza_asr_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_ASR_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-asr
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-asr/polza-asr.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\nHost: polza-asr-relay.invalid\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"200"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+networks:
+  polza-asr-egress: {}
