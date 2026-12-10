@@ -6,6 +6,7 @@ accepted read-only relay (polza_readonly_relay.py) must stay
 byte-identical, and this relay must stay a separate serialized server
 that only speaks the accepted client contract (POLZA-PRIVATE-TRANSPORT-001).
 """
+import asyncio
 import hashlib
 import importlib.util
 import io
@@ -15,9 +16,13 @@ import socket
 import socketserver
 import ssl
 import time
+from decimal import Decimal
 from pathlib import Path
 
+import httpx
 import pytest
+
+from app.integrations.polza import extract_polza_actual_cost_rub, request_polza_chat_completion
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -387,3 +392,32 @@ def test_upstream_timeout_maps_to_bounded_sanitized_error(monkeypatch):
     assert int(response.split(b" ", 2)[1]) == 504
     assert b"pza_" not in response
     assert json.loads(response.split(b"\r\n\r\n", 1)[1]) == {"error": {"code": "RELAY_TIMEOUT"}}
+
+
+def test_real_client_through_relay_preserves_exact_payload_and_actual_rub(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket, 'AF_UNIX', getattr(socket, 'AF_UNIX', object()), raising=False)
+    monkeypatch.setenv("POLZA_PRIVATE_SOCK_PATH", str(tmp_path / "chat.sock"))
+    messages = [{"role": "user", "content": "Test message"}]
+    expected = {"model": PINNED, "messages": messages, "stream": False, "max_tokens": 127}
+    outbound = []
+
+    def synthetic(method, path, auth, body, deadline):
+        outbound.append((method, path, auth, body))
+        return 200, b'{"choices":[{"message":{"content":"OK"}}],"usage":{"cost_rub":"0.025"}}'
+
+    def exchange(req):
+        req.read()
+        assert req.extensions["timeout"] and req.url.scheme == "http" and req.url.host == "polza-relay.invalid"
+        headers = b"".join(k + b": " + v + b"\r\n" for k, v in req.headers.raw)
+        incoming = req.method.encode() + b" " + req.url.raw_path + b" HTTP/1.1\r\n" + headers + b"\r\n" + req.content
+        response, _ = run_handler(incoming, monkeypatch, synthetic)
+        status = int(response.split(b" ", 2)[1])
+        assert json.loads(req.content) == expected
+        assert outbound == [("POST", relay.CHAT_PATH, AUTH, req.content)]
+        return httpx.Response(status, content=response.split(b"\r\n\r\n", 1)[1])
+
+    result = asyncio.run(request_polza_chat_completion(
+        api_key=AUTH.split(" ", 1)[1], model_id="polza:" + PINNED, messages=messages,
+        max_tokens=127, transport=httpx.MockTransport(exchange),
+    ))
+    assert extract_polza_actual_cost_rub(result) == Decimal("0.025")

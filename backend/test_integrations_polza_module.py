@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 from decimal import Decimal
 
 import httpx
@@ -105,7 +106,9 @@ def test_mock_catalog_fetch_has_fixed_path_and_bearer_key():
     assert models[0]["pricingVerified"] is False
 
 
-def test_mock_chat_uses_polza_model_id_and_returns_actual_rub():
+def test_mock_chat_uses_polza_model_id_and_returns_actual_rub(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket, 'AF_UNIX', getattr(socket, 'AF_UNIX', object()), raising=False)
+    monkeypatch.setenv('POLZA_PRIVATE_SOCK_PATH', str(tmp_path / 'chat.sock'))
     seen = []
     def fake(req: httpx.Request) -> httpx.Response:
         seen.append(req)
@@ -116,13 +119,16 @@ def test_mock_chat_uses_polza_model_id_and_returns_actual_rub():
     result = asyncio.run(request_polza_chat_completion(
         api_key=FAKE_API_KEY, model_id="polza:" + MODEL,
         messages=[{"role": "user", "content": "Привет"}],
+        max_tokens=512,
         transport=httpx.MockTransport(fake),
     ))
     assert len(seen) == 1
     assert seen[0].method == "POST"
     assert seen[0].url.path == "/api/v1/chat/completions"
-    assert json.loads(seen[0].content)["model"] == MODEL
-    assert json.loads(seen[0].content)["stream"] is False
+    body = json.loads(seen[0].content)
+    assert body["model"] == MODEL
+    assert body["stream"] is False
+    assert body["max_tokens"] == 512
     assert extract_polza_actual_cost_rub(result) == Decimal("0.15")
 
 
@@ -141,7 +147,9 @@ def test_provider_errors_are_sanitized_and_no_retry(status, code):
     assert len(seen) == 1
 
 
-def test_timeout_is_not_automatically_retried_or_replayed():
+def test_timeout_is_not_automatically_retried_or_replayed(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket, 'AF_UNIX', getattr(socket, 'AF_UNIX', object()), raising=False)
+    monkeypatch.setenv('POLZA_PRIVATE_SOCK_PATH', str(tmp_path / 'chat.sock'))
     seen = []
     def fake(req: httpx.Request) -> httpx.Response:
         seen.append(req)
@@ -150,6 +158,7 @@ def test_timeout_is_not_automatically_retried_or_replayed():
         asyncio.run(request_polza_chat_completion(
             api_key=FAKE_API_KEY, model_id=MODEL,
             messages=[{"role": "user", "content": "A"}],
+            max_tokens=128,
             transport=httpx.MockTransport(fake),
         ))
     assert len(seen) == 1
@@ -159,7 +168,36 @@ def test_bad_key_or_model_rejected_before_http():
     with pytest.raises(ValueError, match="POLZA_API_KEY_INVALID"):
         asyncio.run(fetch_polza_models(api_key="sk-or-not-polza", transport=httpx.MockTransport(lambda req: httpx.Response(200))))
     with pytest.raises(ValueError, match="POLZA_MODEL_INVALID"):
-        asyncio.run(request_polza_chat_completion(api_key=FAKE_API_KEY, model_id="openrouter:foo", messages=[{"role": "user", "content": "Hi"}]))
+        asyncio.run(request_polza_chat_completion(api_key=FAKE_API_KEY, model_id="openrouter:foo", messages=[{"role": "user", "content": "Hi"}], max_tokens=128))
+
+
+@pytest.mark.parametrize("cap", [True, False, 0, -1, 513, 1.0, "512", None, 2.5])
+def test_chat_rejects_invalid_max_tokens_before_http(cap):
+    seen = []
+    def fake(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "x"}}]})
+    with pytest.raises(ValueError, match="POLZA_MAX_TOKENS_INVALID"):
+        asyncio.run(request_polza_chat_completion(
+            api_key=FAKE_API_KEY, model_id=MODEL, messages=[{"role": "user", "content": "hi"}],
+            max_tokens=cap, transport=httpx.MockTransport(fake),
+        ))
+    assert seen == []  # invalid cap never reaches any transport
+
+
+def test_chat_cap_is_sent_unchanged_at_both_bounds(monkeypatch, tmp_path):
+    monkeypatch.setattr(socket, 'AF_UNIX', getattr(socket, 'AF_UNIX', object()), raising=False)
+    monkeypatch.setenv('POLZA_PRIVATE_SOCK_PATH', str(tmp_path / 'chat.sock'))
+    for cap in (1, 512):
+        seen = []
+        def fake(req: httpx.Request) -> httpx.Response:
+            seen.append(req)
+            return httpx.Response(200, json={"choices": [{"message": {"content": "x"}}]})
+        asyncio.run(request_polza_chat_completion(
+            api_key=FAKE_API_KEY, model_id=MODEL, messages=[{"role": "user", "content": "hi"}],
+            max_tokens=cap, transport=httpx.MockTransport(fake),
+        ))
+        assert json.loads(seen[0].content)["max_tokens"] == cap
 
 
 def test_invalid_http_response_is_sanitized():

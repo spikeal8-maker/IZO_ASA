@@ -39,6 +39,7 @@ from app.integrations.polza import (
 FAKE_KEY = "pza_synthetic_private_transport_value"
 PINNED_MODEL = "openai/gpt-4o"
 CATALOG_PAYLOAD = {"data": [{"id": PINNED_MODEL, "name": "GPT-4o"}]}
+MAX_TOKENS_VALUE = 512
 
 
 class RecordingTransport(httpx.AsyncBaseTransport):
@@ -92,6 +93,38 @@ def test_relative_path_fails_closed(monkeypatch):
         private_transport_from_env()
 
 
+@pytest.mark.parametrize("configured", [None, "   ", "relative.sock"])
+def test_missing_or_invalid_chat_socket_never_attempts_http(monkeypatch, configured):
+    error = "POLZA_PRIVATE_SOCK_REQUIRED"
+    if configured is None:
+        monkeypatch.delenv(POLZA_PRIVATE_SOCK_ENV, raising=False)
+    else:
+        monkeypatch.setenv(POLZA_PRIVATE_SOCK_ENV, configured)
+        if configured.strip():
+            error = "POLZA_PRIVATE_SOCK_INVALID"
+    monkeypatch.setattr(polza.httpx, "AsyncHTTPTransport", lambda **kwargs: pytest.fail("unexpected direct transport"))
+    injected = RecordingTransport()
+    for transport in (None, injected):
+        with pytest.raises(ValueError, match=error):
+            asyncio.run(request_polza_chat_completion(
+                api_key=FAKE_KEY, model_id=PINNED_MODEL, messages=[{"role":"user","content":"hi"}],
+                max_tokens=MAX_TOKENS_VALUE, transport=transport,
+            ))
+    assert not injected.requests
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_chat_relay_denial_never_retries_or_echoes_secret(monkeypatch, sock_env, status):
+    recorder = RecordingTransport(status=status, payload={"error":{"message":FAKE_KEY}})
+    monkeypatch.setattr(polza.httpx, "AsyncHTTPTransport", lambda **kwargs: recorder)
+    with pytest.raises(PolzaTransportError) as ex:
+        asyncio.run(request_polza_chat_completion(
+            api_key=FAKE_KEY, model_id=PINNED_MODEL, messages=[{"role":"user","content":"hi"}], max_tokens=4,
+        ))
+    assert ex.value.status_code == status and FAKE_KEY not in str(ex.value)
+    assert len(recorder.requests) == 1 and recorder.requests[0].url.host == "polza-relay.invalid"
+
+
 @pytest.mark.skipif(hasattr(socket, "AF_UNIX"), reason="only meaningful on hosts without AF_UNIX")
 def test_missing_unix_family_fails_closed_before_any_connection(monkeypatch, tmp_path):
     monkeypatch.setenv(POLZA_PRIVATE_SOCK_ENV, str(tmp_path / "izo-polza-private.sock"))
@@ -130,13 +163,14 @@ def test_chat_completion_stays_fixed_single_shot(monkeypatch, sock_env):
     monkeypatch.setattr(polza.httpx, "AsyncHTTPTransport", lambda **kwargs: recorder)
     payload = asyncio.run(request_polza_chat_completion(
         api_key=FAKE_KEY, model_id=PINNED_MODEL, messages=[{"role": "user", "content": "hi"}],
+        max_tokens=MAX_TOKENS_VALUE,
     ))
     assert payload["choices"][0]["message"]["content"] == "ok"
     request = recorder.requests[0]
     assert request.method == "POST"
     assert str(request.url) == "http://polza-relay.invalid/api/v1/chat/completions"
     body = json.loads(request.content)
-    assert body == {"model": PINNED_MODEL, "messages": [{"role": "user", "content": "hi"}], "stream": False}
+    assert body == {"model": PINNED_MODEL, "messages": [{"role": "user", "content": "hi"}], "stream": False, "max_tokens": MAX_TOKENS_VALUE}
 
 
 def test_connection_failure_fails_closed_without_second_attempt(monkeypatch, sock_env):
