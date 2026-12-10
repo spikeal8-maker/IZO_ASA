@@ -120,7 +120,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
   const [models, setModels] = useState<PhoneChatModel[]>(defaultChatModels)
   const [modelsLoading, setModelsLoading] = useState(true)
-  const [modelId, setModelId] = useState('local:izo-chat')
+  const [modelId, setModelId] = useState('')
+  const defaultModelRef = useRef('')
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -160,7 +161,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const stickToBottomRef = useRef(true)
 
   const current = useMemo(() => threads.find((item) => item.id === currentId) || null, [threads, currentId])
-  const selectedModel = models.find((item) => item.id === modelId) || models.find((item) => item.available !== false) || null
+  const selectedModel = models.find((item) => item.id === modelId) || null
   const visibleThreads = useMemo(() => {
     const query = threadQuery.trim().toLocaleLowerCase('ru')
     return query ? threads.filter((item) => (item.title || 'Новый чат').toLocaleLowerCase('ru').includes(query)) : threads
@@ -228,7 +229,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     void loadChatModels(controller.signal)
       .then((catalog) => {
         setModels((existing) => (catalog.models.length ? catalog.models : existing))
-        if (catalog.models.length) setModelId((selected) => (catalog.models.some((model) => model.id === selected && model.available !== false) ? selected : catalog.defaultModel))
+        defaultModelRef.current = catalog.defaultModel
+        setModelId((selected) => currentIdRef.current ? selected : catalog.defaultModel)
       })
       .catch((caught) => {
         if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось загрузить модели.')
@@ -332,9 +334,9 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
 
   const newThread = async () => {
     if (!authed) return onRequireAuth()
-    const fallback = selectedModel?.available === false ? models.find((item) => item.available !== false)?.id : modelId
     try {
-      const thread = await createChatThread(fallback || 'local:izo-chat')
+      const thread = await createChatThread(defaultModelRef.current)
+      setModelId(thread.chatModelId)
       setThreads((items) => [thread, ...items])
       setCurrentId(thread.id)
       setMessages([])

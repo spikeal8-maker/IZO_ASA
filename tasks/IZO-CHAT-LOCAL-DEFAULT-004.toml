@@ -1,0 +1,79 @@
+manifestVersion = 1
+id = "IZO-CHAT-LOCAL-DEFAULT-004"
+baseSha = "3089ce4b7fae70e2bbe960a787dc818ad5e5ab23"
+goal = "Provide one IZOchat experience with a real selectable local Qwen default and a private owner system prompt."
+userOutcome = "The admin can save the stable registry ID of a real local chat model and one private bounded prompt. Regular chat uses that default, streams and preserves history. Users can choose other permitted models explicitly."
+beforeScenario = "The named IZOchat alias and the discovered local model can both appear as model choices, and the admin cannot persist a discovered default."
+afterScenario = "The real model appears once, legacy aliases remain resolvable for stored history, the owner can save the default, and no paid model is silently selected."
+nonGoals = [
+  "No Polza/OpenRouter provider changes, tariffs, auth, Comfy, billing settlement, or ownership changes",
+  "No history rewrite or schema migration",
+  "No real keys, paid requests, or production data in tests",
+]
+declaredFiles = [
+  "docs/generated/frontend-map.md",
+  "docs/generated/frontend-map.json",
+  "frontend/src/phone/features/chat/api.ts",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/services/chat_billing.py",
+  "backend/app/services/chat_model_defaults.py",
+  "backend/test_chat_model_default.py",
+  "backend/test_izo_chat_admin_ui_support.py",
+  "docs/admin-change-contract.md",
+  "docs/admin-panel-guide.md",
+  "docs/admin-mutation-audit.md",
+  "frontend/e2e-izo-chat-admin-ui-001.mjs",
+  "frontend/src/AdminApp.tsx",
+  "frontend/src/adminIzoChatModels.tsx",
+  "frontend/src/adminModelsRoutes.ts",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-CHAT-LOCAL-DEFAULT-004.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "ops/**",
+  "architecture/**",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminModels.tsx",
+  "backend/app/api/routers/polza_admin.py",
+]
+protectedFilesTouched = [
+]
+domain = "admin-chat-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 9
+maxChangedLines = 1600
+acceptance = [
+  "Default saves the stable llama registry ID across restart, one visible local row",
+  "Legacy saved history survives",
+  "Private bounded prompt appears once and never enters public catalog",
+  "New desktop and phone threads use the saved default after reopening a thread with an explicit historical provider; no default paid fallback",
+  "Pricing and unrelated settings remain unchanged",
+]
+requiredEvidence = [
+  "Exact native scope and hygiene, deterministic generated maps and matching audit fingerprint",
+  "Windows and Linux CI, isolated backend and browser owner cycle with fake upstream",
+  "Rollback keeps settings safe and never rewrites live history",
+]
+targetedTests = [
+  "backend/test_chat_model_default.py",
+  "backend/test_izo_chat_admin_ui_support.py",
+  "frontend/e2e-izo-chat-admin-ui-001.mjs",
+  "tools/test_admin_docs_contract.py",
+  "tools/test_admin_mutation_audit.py",
+]
+fileGrowthExpectations = [
+  "One bounded admin component and focused fixture; no architecture budget increase",
+]
+forbiddenOperations = [
+  "No paid requests, actual admin keys, or production data during tests",
+  "No bypass of release gates and no changes outside native scope",
+]
+rollbackBoundary = "Revert owner admin/chat-model functionality while preserving persisted history and unrelated settings; no SQLite schema changes."

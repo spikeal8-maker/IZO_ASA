@@ -1,4 +1,4 @@
-export type AdminModelsPage = 'api' | 'polza' | 'config' | 'energy' | 'voice' | 'improve'
+export type AdminModelsPage = 'api' | 'polza' | 'config' | 'izochat' | 'energy' | 'voice' | 'improve'
 export type AdminOpenRouterPage = 'text' | 'images' | 'video' | 'audio' | '3d' | 'settings'
 
 export const ADMIN_OPENROUTER_PAGES: Array<{
@@ -37,6 +37,13 @@ export const ADMIN_MODELS_PAGES: Array<{
     path: '/admin/models/config-ui',
     title: 'Локальные модели Config UI',
     description: 'Изображения, видео, текстовые модели, профили, LoRA и состояние локального сервера.',
+  },
+  {
+    id: 'izochat',
+    label: 'ИЗОчат',
+    path: '/admin/models/izochat',
+    title: 'ИЗОчат / Текстовые модели',
+    description: 'Модель по умолчанию, системный промпт и честная доступность текстового каталога ИЗОчат.',
   },
   {
     id: 'energy',

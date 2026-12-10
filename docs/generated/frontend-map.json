@@ -216,6 +216,7 @@
         "frontend/src/adminBots.tsx",
         "frontend/src/adminEnergy.tsx",
         "frontend/src/adminImageModelPublication.ts",
+        "frontend/src/adminIzoChatModels.tsx",
         "frontend/src/adminMail.tsx",
         "frontend/src/adminModels.tsx",
         "frontend/src/adminModelsNavigation.tsx",

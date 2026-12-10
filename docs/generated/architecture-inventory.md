@@ -11,7 +11,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 - SQLite tables: 69
 - SQLite indexes: 98
 - Foreign-key declarations: 3
-- Frontend/static API literals: 44
+- Frontend/static API literals: 46
 - Route process role: `all-dev-current-monolith`
 
 ## Route authorization
@@ -102,9 +102,11 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | Literal | Sources |
 |---|---|
+| `/api/admin/assistants` | frontend/src/adminIzoChatModels.tsx |
 | `/api/admin/config-ui/status-v2` | frontend/src/adminModels.tsx |
 | `/api/admin/feed/publications/{dynamic}` | backend/static/feed/index.html |
 | `/api/admin/models-page` | frontend/src/LegacyApp.tsx, frontend/src/adminModels.tsx |
+| `/api/admin/settings/assistant_models` | frontend/src/adminIzoChatModels.tsx |
 | `/api/admin/settings/{key}` | frontend/src/adminModels.tsx |
 | `/api/auth/max-v2` | backend/static/feed/index.html, backend/static/gallery/gallery.js |
 | `/api/auth/session/refresh-v2` | backend/static/feed/index.html, backend/static/gallery/gallery.js |
@@ -132,7 +134,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/phone/audio/config` | frontend/src/phone/features/audio/api.ts |
 | `/api/phone/audio/speech` | frontend/src/phone/features/audio/api.ts |
 | `/api/phone/chat` | frontend/src/phone/features/chat/api.ts |
-| `/api/phone/chat/models` | frontend/src/phone/features/chat/api.ts |
+| `/api/phone/chat/models` | frontend/src/adminIzoChatModels.tsx, frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/stream` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/threads` | frontend/src/phone/features/chat/api.ts |
 | `/api/phone/chat/threads/{dynamic}` | frontend/src/phone/features/chat/api.ts |
