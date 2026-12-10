@@ -22,7 +22,7 @@ def test_ci_workflow_uses_pinned_hosted_windows_toolchain_and_lockfiles() -> Non
     assert "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020" in source
     assert "python-version-file: .python-version" in source
     assert "node-version-file: .node-version" in source
-    assert source.count("architecture: x64") == 2
+    assert source.count("architecture: x64") == 3
     assert source.index("Check out repository") < source.index("Configure pinned Python")
     assert source.index("Configure pinned Node") < source.index("Assert pinned local toolchain")
     assert "timeout-minutes: 45" in source
@@ -38,7 +38,7 @@ def test_ci_workflow_uses_pinned_hosted_windows_toolchain_and_lockfiles() -> Non
     assert "run: npx playwright install chromium" in source
     assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.11.9"
     assert (ROOT / ".node-version").read_text(encoding="utf-8").strip() == "24.14.1"
-    assert len(FULL_SHA_ACTION.findall(source)) == 5
+    assert len(FULL_SHA_ACTION.findall(source)) == 9
     assert "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2" in source
     assert "persist-credentials: false" in source
     assert "Enforce package scope" in source
@@ -46,7 +46,7 @@ def test_ci_workflow_uses_pinned_hosted_windows_toolchain_and_lockfiles() -> Non
     assert "IZO_PR_BASE_SHA" in source
     assert "clean: true" in source
     assert "fetch-depth: 0" in source
-    assert source.count("shell: powershell") == 7
+    assert source.count("shell: powershell") == 10
     assert "shell: pwsh" not in source
 
 
@@ -95,7 +95,7 @@ def test_ci_workflow_enforces_both_npm_audits_and_uploads_exact_head_evidence() 
     assert "secret-scan-redacted.json" in source
     assert "supply-chain-floor-normalized.json" in source
     assert "id: npm_audit" in source
-    assert "if: always() && steps.npm_audit.outcome != 'skipped'" in source
+    assert "if: always() && matrix.shard == 1 && steps.npm_audit.outcome != 'skipped'" in source
 
 
 def test_ci_workflow_calls_only_deterministic_verifier_mode() -> None:
@@ -268,3 +268,19 @@ def test_ci_workflow_collects_test_health_baseline_without_changing_test_semanti
     assert '(Join-Path $env:RUNNER_TEMP "test-health")' in source
     assert "filterwarnings" not in source.lower()
     assert "--reruns" not in source
+
+
+def test_parallel_gate_requires_same_attempt_and_has_a_single_required_aggregate():
+    source = workflow_source()
+    assert source.count("name: Backend, tooling and frontend gates") == 1
+    worker, aggregate = source.split("\n  verify:\n", 1)
+    assert "shard: [1, 2, 3, 4]" in worker
+    assert "-CIWindowsPartition" in worker
+    assert worker.count("if: matrix.shard == 1") == 2
+    assert "Prove temporary CI data was removed" in worker
+    assert "needs: [verify-shard]" in aggregate
+    assert "always() &&" in aggregate
+    assert 'if ($env:IZO_MATRIX_RESULT -ne "success"' in aggregate
+    assert "windows-gate-attempt-" in aggregate
+    assert "--attempt ([int]$env:GITHUB_RUN_ATTEMPT)" in aggregate
+    assert "tools.ci_windows_gate_receipts aggregate" in aggregate

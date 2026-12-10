@@ -9,6 +9,7 @@ param(
     [string]$TestHealthOutputPath = "",
     [switch]$RequireStableLiveSource,
     [switch]$StoppedBackendRecovery,
+    [switch]$CIWindowsPartition,
     [switch]$PlanOnly
 )
 
@@ -281,6 +282,25 @@ $quickTests = @(
     "tools/test_origin_isolation.py"
 )
 $fullTests = @("-m", "pytest", "-q", "backend", "tools")
+if ($CIWindowsPartition) {
+    if ($Mode -ne "CI" -or $env:GITHUB_ACTIONS -ne "true" -or -not $TestHealthOutputPath.Trim() -or
+        $env:IZO_WINDOWS_GATE_SHARD -notmatch '^[1-4]$') {
+        throw "Windows test partition is only supported in explicit hosted CI with test-health evidence."
+    }
+    foreach ($file in @($env:IZO_WINDOWS_GATE_PYTEST_RECEIPT, $env:IZO_WINDOWS_GATE_PROFILE)) {
+        if (-not $file -or -not [IO.Path]::IsPathRooted($file)) {
+            throw "Windows test partition requires absolute profile and receipt paths."
+        }
+    }
+    if ((Test-Path -LiteralPath $env:IZO_WINDOWS_GATE_PYTEST_RECEIPT) -or
+        (-not (Test-Path -LiteralPath $env:IZO_WINDOWS_GATE_PROFILE -PathType Leaf))) {
+        throw "Windows test partition input or output path is invalid."
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $toolsDirectory "ci_windows_gate_plugin.py") -PathType Leaf)) {
+        throw "Windows test partition plugin is missing."
+    }
+    $fullTests += @("-p", "tools.ci_windows_gate_plugin")
+}
 $usesLiveChecks = $Mode -ne "CI"
 $usesFullSuite = $Mode -ne "Quick"
 if ($TestHealthOutputPath.Trim()) {
@@ -638,6 +658,10 @@ $summary = [ordered]@{
     sourceSha256 = if ($null -ne $afterSnapshot) { $afterSnapshot.Sha256 } else { $null }
     sourceStable = $sourceStable
     stoppedBackendRecovery = [bool]$StoppedBackendRecovery
+}
+if ($CIWindowsPartition) {
+    $summary.fullSuite = $false
+    $summary.windowsPartition = [int]$env:IZO_WINDOWS_GATE_SHARD
 }
 if ($ReceiptPath.Trim()) {
     $summaryJson = $summary | ConvertTo-Json -Compress
