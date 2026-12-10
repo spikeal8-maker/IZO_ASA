@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-METADATA-002"
+baseSha = "655ce5043415748c281750ef0cd08b46bb256471"
+goal = "Carry authoritative Polza model type, maker, catalog date and quoted pricing units to the admin catalog without guessing."
+userOutcome = "The later pricing matrix can show a true model category and compare same-unit prices."
+beforeScenario = "The normalized catalog drops manufacturer, date and known non-token price units."
+afterScenario = "The catalog carries bounded additive metadata and marks conditional rates; unavailable values are not invented."
+nonGoals = [
+  "No billing, publication, paid calls, UI, secrets, or production actions in this package.",
+]
+declaredFiles = [
+  "backend/app/integrations/polza.py",
+  "backend/test_polza_catalog_rub.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-CATALOG-METADATA-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/main.py",
+  "frontend/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 360
+acceptance = [
+  "Use authoritative type and provider catalog date; preserve known native RUB unit amounts, flag conditional tiers, reject ambiguous currency or units, and preserve the existing token parser contract.",
+]
+requiredEvidence = [
+  "Focused parser tests, generated maps, native scope checked; no provider calls.",
+]
+targetedTests = [
+  "backend/test_polza_catalog_rub.py",
+]
+fileGrowthExpectations = [
+  "One parser slice before independent admin UI.",
+]
+forbiddenOperations = [
+  "Do not edit servers or new live data, or display unverified costs as known.",
+]
+rollbackBoundary = "Revert additive metadata parser without touching saved data."
