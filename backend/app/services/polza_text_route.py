@@ -110,9 +110,16 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str) -> list[dict[str, Any
         result = polza_entitlement(conn, model_id, plan, row=row)
         if result is None:
             continue
-        entry = result["entry"]
+        entry, quote = result["entry"], result["quote"]
+        input_credits = quote.retail_in_rub / quote.credit_rub
+        output_credits = quote.retail_out_rub / quote.credit_rub
         models.append({"id": model_id, "name": row["name"], "provider": "polza", "available": True,
-                       "usageBased": True, "tokenKind": "main", "contextLength": entry["max_input_tokens"],
+                       "usageBased": True, "tokenKind": "main", "contextLength": quote.max_input_tokens,
+                       "contextChars": max(0, (quote.max_input_tokens - 32) // 4),
+                       "inputPerMillionProductTokens": input_credits, "outputPerMillionProductTokens": output_credits,
+                       "retailPerMillionProductTokens": max(input_credits, output_credits),
+                       "priceGuidance": f"{input_credits:.8g} ???. / 1 ??? ???????; {output_credits:.8g} ???. / 1 ??? ????????. "
+                                        f"?????? ?????: {quote.max_input_tokens}, ??????? UTF-8 ? ????????? ??????.",
                        "inputPerMillionRub": entry["retail_in_rub"], "outputPerMillionRub": entry["retail_out_rub"]})
     return models
 
