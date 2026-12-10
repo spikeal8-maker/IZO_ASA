@@ -90,6 +90,43 @@ def normalize_chat_config(value: Any) -> dict[str, Any]:
     return source
 
 
+def _return_reserved_millitokens(conn: sqlite3.Connection, *, user_id: str, refund_milli: int) -> int:
+    """Shared meter/refund math for chat settlement and refund writes."""
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS chat_billing_meters ("
+        "user_id TEXT PRIMARY KEY, accrued_millitokens INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)"
+    )
+    meter_row = conn.execute("SELECT accrued_millitokens FROM chat_billing_meters WHERE user_id=?", (user_id,)).fetchone()
+    meter_before = int(meter_row["accrued_millitokens"] or 0) if meter_row is not None else 0
+    meter_after = max(0, meter_before - max(0, int(refund_milli)))
+    returned_balance = meter_before // 1000 - meter_after // 1000
+    conn.execute(
+        "UPDATE users SET token_balance=token_balance+?, tokens_used=MAX(0,tokens_used-?) WHERE id=?",
+        (returned_balance, returned_balance, user_id),
+    )
+    conn.execute(
+        "INSERT INTO chat_billing_meters (user_id,accrued_millitokens,updated_at) VALUES (?,?,?) "
+        "ON CONFLICT(user_id) DO UPDATE SET accrued_millitokens=excluded.accrued_millitokens,updated_at=excluded.updated_at",
+        (user_id, meter_after, datetime.now(timezone.utc).isoformat()),
+    )
+    return returned_balance
+
+
+def _insert_settlement_ledger(conn: sqlite3.Connection, *, user_id: str, meta: dict[str, Any]) -> None:
+    conn.execute(
+        "INSERT INTO token_ledger (id,user_id,delta,reason,meta_json,created_at) VALUES (?,?,?,?,?,?)",
+        (
+            uuid.uuid4().hex,
+            user_id,
+            int(meta.get("returned_balance") or 0),
+            "chat_settlement",
+            json.dumps(meta, ensure_ascii=False),
+            datetime.now(timezone.utc).isoformat(),
+        ),
+    )
+
+
 def charge_chat_tokens(
     conn: sqlite3.Connection,
     *,
@@ -99,14 +136,23 @@ def charge_chat_tokens(
     provider: str,
     model: str,
     daily_limit: int,
+    exact_cost_millitokens: int | None = None,
 ) -> dict[str, Any]:
     """Reserve chat credits before provider work.
 
     Local chat consumes the daily allowance first, matching local image
-    generation. OpenRouter chat consumes the main balance only.
+    generation. OpenRouter chat consumes the main balance only. A Polza call
+    passes ``exact_cost_millitokens``: a strict positive integer reservation
+    with no legacy 0.01 float floor and no positional cost conversion.
     """
 
-    cost = 0.0 if provider == "local" else round(max(0.01, min(1000.0, float(token_cost))), 3)
+    strict = exact_cost_millitokens is not None
+    if strict and (type(exact_cost_millitokens) is not int or exact_cost_millitokens <= 0):
+        raise HTTPException(422, "Некорректный резерв токенов для этой модели.")
+    cost = (
+        exact_cost_millitokens / 1000 if strict
+        else 0.0 if provider == "local" else round(max(0.01, min(1000.0, float(token_cost))), 3)
+    )
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     today = now.strftime("%Y-%m-%d")
@@ -139,7 +185,9 @@ def charge_chat_tokens(
         "SELECT accrued_millitokens FROM chat_billing_meters WHERE user_id=?", (user_id,)
     ).fetchone()
     meter_before = int(meter_row["accrued_millitokens"] or 0) if meter_row is not None else 0
-    cost_milli = int(round(cost * 1000)) if provider != "local" else 0
+    cost_milli = (
+        exact_cost_millitokens if strict else int(round(cost * 1000)) if provider != "local" else 0
+    )
     meter_after = meter_before + cost_milli
     balance_part = meter_after // 1000 - meter_before // 1000
     if old_balance < balance_part:
@@ -446,20 +494,7 @@ def settle_chat_tokens(
         settled_milli = reserved_milli
         status = "actual_cost_missing"
     refund_milli = reserved_milli - settled_milli
-    meter_row = conn.execute("SELECT accrued_millitokens FROM chat_billing_meters WHERE user_id=?", (user_id,)).fetchone()
-    meter_before = int(meter_row["accrued_millitokens"] or 0) if meter_row is not None else 0
-    meter_after = max(0, meter_before - refund_milli)
-    returned_balance = meter_before // 1000 - meter_after // 1000
-    now_iso = datetime.now(timezone.utc).isoformat()
-    conn.execute(
-        "UPDATE users SET token_balance=token_balance+?, tokens_used=MAX(0,tokens_used-?) WHERE id=?",
-        (returned_balance, returned_balance, user_id),
-    )
-    conn.execute(
-        "INSERT INTO chat_billing_meters (user_id,accrued_millitokens,updated_at) VALUES (?,?,?) "
-        "ON CONFLICT(user_id) DO UPDATE SET accrued_millitokens=excluded.accrued_millitokens,updated_at=excluded.updated_at",
-        (user_id, meter_after, now_iso),
-    )
+    returned_balance = _return_reserved_millitokens(conn, user_id=user_id, refund_milli=refund_milli)
     row = conn.execute("SELECT token_balance FROM users WHERE id=?", (user_id,)).fetchone()
     meta = {
         "charged_ledger_id": ledger_id,
@@ -474,10 +509,57 @@ def settle_chat_tokens(
         "returned_balance": returned_balance,
         "new_balance": int(row["token_balance"] or 0) if row is not None else None,
     }
-    conn.execute(
-        "INSERT INTO token_ledger (id,user_id,delta,reason,meta_json,created_at) VALUES (?,?,?,?,?,?)",
-        (uuid.uuid4().hex, user_id, returned_balance, "chat_settlement", json.dumps(meta, ensure_ascii=False), now_iso),
-    )
+    _insert_settlement_ledger(conn, user_id=user_id, meta=meta)
+    return {**meta, "duplicate": False}
+
+
+def settle_polza_charge(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str,
+    ledger_id: str,
+    quote: Any,
+    usage: Any,
+) -> dict[str, Any]:
+    """Exact integer millitoken settlement on the caller's live transaction.
+
+    Charge only validated measured counts at the accepted retail rates, within
+    the reserve; never exceed the reservation and never invent counts. Invalid
+    or missing usage refunds the full reserve as a safe failure. No separate
+    connection and no duplicated meter accounting: this module owns the
+    meter/refund math and the settlement ledger row.
+    """
+    from .polza_text_quote import settle_polza_text
+    prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    completion_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+    settled = settle_polza_text(quote, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
+    charge = conn.execute(
+        "SELECT meta_json FROM token_ledger WHERE id=? AND user_id=? AND reason='chat'", (ledger_id, user_id),
+    ).fetchone()
+    if charge is None:
+        raise RuntimeError("POLZA_CHARGE_LEDGER_INVALID")
+    charge_meta = json.loads(charge["meta_json"] or "{}")
+    reserved_milli = charge_meta.get("cost_millitokens")
+    if (charge_meta.get("provider") != "polza" or type(reserved_milli) is not int
+            or reserved_milli != quote.reserve_milli_credits or not 0 <= settled <= reserved_milli):
+        raise RuntimeError("POLZA_CHARGE_RESERVE_MISMATCH")
+    refund_milli = reserved_milli - settled
+    returned_balance = _return_reserved_millitokens(conn, user_id=user_id, refund_milli=refund_milli)
+    row = conn.execute("SELECT token_balance FROM users WHERE id=?", (user_id,)).fetchone()
+    meta = {
+        "charged_ledger_id": ledger_id,
+        "request_id": charge_meta.get("request_id"),
+        "status": "actual",
+        "reserved_millitokens": reserved_milli,
+        "settled_millitokens": settled,
+        "refunded_millitokens": refund_milli,
+        "settled_tokens": round(settled / 1000, 3),
+        "returned_balance": returned_balance,
+        "currency": "RUB",
+        "billing_source": "polza_retail_exact",
+        "new_balance": int(row["token_balance"] or 0) if row is not None else None,
+    }
+    _insert_settlement_ledger(conn, user_id=user_id, meta=meta)
     return {**meta, "duplicate": False}
 
 
@@ -513,22 +595,10 @@ def refund_chat_tokens(
     ).fetchone()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     returned_daily = 0
+    returned_balance = _return_reserved_millitokens(conn, user_id=user_id, refund_milli=cost_milli)
     conn.execute(
-        "CREATE TABLE IF NOT EXISTS chat_billing_meters ("
-        "user_id TEXT PRIMARY KEY, accrued_millitokens INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)"
-    )
-    meter_row = conn.execute("SELECT accrued_millitokens FROM chat_billing_meters WHERE user_id=?", (user_id,)).fetchone()
-    meter_before = int(meter_row["accrued_millitokens"] or 0) if meter_row is not None else 0
-    meter_after = max(0, meter_before - cost_milli)
-    returned_balance = meter_before // 1000 - meter_after // 1000
-    conn.execute(
-        "UPDATE users SET token_balance=token_balance+?, daily_tokens_used=MAX(0,daily_tokens_used-?), tokens_used=MAX(0,tokens_used-?) WHERE id=?",
-        (returned_balance, returned_daily, returned_balance, user_id),
-    )
-    conn.execute(
-        "INSERT INTO chat_billing_meters (user_id,accrued_millitokens,updated_at) VALUES (?,?,?) "
-        "ON CONFLICT(user_id) DO UPDATE SET accrued_millitokens=excluded.accrued_millitokens,updated_at=excluded.updated_at",
-        (user_id, meter_after, datetime.now(timezone.utc).isoformat()),
+        "UPDATE users SET daily_tokens_used=MAX(0,daily_tokens_used-?) WHERE id=?",
+        (returned_daily, user_id),
     )
     conn.execute(
         "INSERT INTO token_ledger (id,user_id,delta,reason,meta_json,created_at) VALUES (?,?,?,?,?,?)",
