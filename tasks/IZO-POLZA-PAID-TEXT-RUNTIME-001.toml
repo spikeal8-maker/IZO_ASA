@@ -1,0 +1,59 @@
+manifestVersion = 1
+id = "IZO-POLZA-PAID-TEXT-RUNTIME-001"
+baseSha = "a69765763c249463799bd6ceba2d3657eb80a21c"
+goal = "Make an explicitly entitled paid Polza text model run through the authenticated IZO chat with exact RUB-derived customer credits, one vendor attempt and durable private evidence."
+userOutcome = "One approved Polza text choice can be selected in IZO chat, returns a saved reply, and charges once at the configured RUB rates; unapproved plans and unavailable models cannot send or be billed."
+beforeScenario = "Polza catalog rows are viewable but paid text is missing from the actual IZO chat; legacy API routes point to OpenRouter USD."
+afterScenario = "Same server-side Polza grant is used for chat list, default and execution; replay of the same request returns one result and never contacts the provider twice."
+nonGoals = [
+  "No vendor money movement or live egress, no UI redesign, CRM, migrations, production activation, keys, voice, image, Qwen or OpenRouter behavior changes.",
+]
+declaredFiles = [
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/services/chat_request_lifecycle.py",
+  "backend/app/services/chat_billing.py",
+  "backend/app/services/chat_model_defaults.py",
+  "backend/app/services/polza_text_route.py",
+  "backend/app/services/polza_text_quote.py",
+  "backend/test_polza_text_quote.py",
+  "backend/test_polza_text_route.py",
+  "tasks/IZO-POLZA-PAID-TEXT-RUNTIME-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "ops/**",
+  "backend/main.py",
+  "backend/app/database/**",
+  "backend/app/integrations/**",
+]
+protectedFilesTouched = [
+]
+domain = "text-generation"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 1100
+acceptance = [
+  "Only exact approved text/plan/catalog/retail cuts reach authenticated Polza. No fallback, auto-retry, images or requested tools. Exact reserve above zero with no legacy float floor, real one-shot fence, replay, and measured bounded settlement from RUB, not USD. Vendor receipt is separate/private; a failed/unknown outcome cannot duplicate send. Existing providers unchanged.",
+]
+requiredEvidence = [
+  "Real authenticated router/lifecycle/SQLite evidence, fake transport only, exact billing math and single-charge/replay, entitlement and failure paths, repeated focused race test.",
+]
+targetedTests = [
+  "backend/test_polza_text_route.py",
+  "backend/test_polza_text_quote.py",
+  "backend/test_phone_chat_idempotency.py",
+  "backend/test_phone_chat_model_catalog.py",
+  "backend/test_chat_model_default.py",
+  "backend/test_chat_billing.py",
+]
+fileGrowthExpectations = [
+  "Keep phone router additions thin, no protected file growth or budget exceptions. New cohesive runtime service and narrowly scoped tests.",
+]
+forbiddenOperations = [
+  "No commits by worker, no push, no real provider requests, no deployment, no key access, no schema migration, no frontend changes.",
+]
+rollbackBoundary = "Feature remains off without explicit server approval; source rollback only, no old database restoration."
