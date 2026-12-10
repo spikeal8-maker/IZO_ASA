@@ -194,7 +194,7 @@ def test_real_post_dispatches_polza_with_one_send_one_ledger_two_history_rows(tm
         row, = [x for x in models if x["provider"] == "polza"]
         assert row["id"] == POLZA_MODEL_ID and row["contextChars"] == 242
         assert row["inputPerMillionProductTokens"] == 37.5 and row["outputPerMillionProductTokens"] == 112.5
-        assert row["retailPerMillionProductTokens"] == 112.5 and "UTF-8" in row["priceGuidance"]
+        assert row["retailPerMillionProductTokens"] == 112.5 and "Бюджет" in row["priceGuidance"]
         first = client.post("/api/phone/chat", json=payload)
         second = client.post("/api/phone/chat", json=payload)  # Replay.
 

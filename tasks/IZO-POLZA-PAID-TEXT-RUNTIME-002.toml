@@ -22,6 +22,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-PAID-TEXT-RUNTIME-002.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -59,3 +60,8 @@ forbiddenOperations = [
   "No commits by worker, no push, no real provider requests, no deployment, no key access, no schema migration, no frontend changes.",
 ]
 rollbackBoundary = "Feature remains off without explicit server approval; source rollback only, no old database restoration."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh only the audited SYMBOL_MAP artifact fingerprint after generated chat route offsets changed"
+recordedAtUtc = "2026-12-10T19:58:28.979835Z"

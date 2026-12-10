@@ -118,8 +118,8 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str) -> list[dict[str, Any
                        "contextChars": max(0, (quote.max_input_tokens - 32) // 4),
                        "inputPerMillionProductTokens": input_credits, "outputPerMillionProductTokens": output_credits,
                        "retailPerMillionProductTokens": max(input_credits, output_credits),
-                       "priceGuidance": f"{input_credits:.8g} ???. / 1 ??? ???????; {output_credits:.8g} ???. / 1 ??? ????????. "
-                                        f"?????? ?????: {quote.max_input_tokens}, ??????? UTF-8 ? ????????? ??????.",
+                       "priceGuidance": f"{input_credits:.8g} осн. / 1 млн входных; {output_credits:.8g} осн. / 1 млн выходных. "
+                                        f"Бюджет ввода: {quote.max_input_tokens}, включая UTF-8 и служебные данные.",
                        "inputPerMillionRub": entry["retail_in_rub"], "outputPerMillionRub": entry["retail_out_rub"]})
     return models
 
