@@ -37,9 +37,11 @@ CATALOG = json.dumps({"data": [{"id": "synth/model-0", "top_provider": {"pricing
 
 def test_existing_relays_stay_byte_identical():
     # The catalog relay must never open or join the authenticated routes.
-    digest = lambda name: hashlib.sha256((ROOT / "ops/docker/dev" / name).read_bytes()).hexdigest().upper()
-    assert digest("polza_readonly_relay.py") == READONLY_SHA256
-    assert digest("polza_chat_relay.py") == CHAT_SHA256
+    relay_root = ROOT / "ops/docker/dev"
+    assert hashlib.sha256((relay_root / "polza_readonly_relay.py").read_bytes()).hexdigest().upper() == READONLY_SHA256
+    # The chat relay uses canonical LF; a Windows checkout may use CRLF.
+    chat = (relay_root / "polza_chat_relay.py").read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(chat).hexdigest().upper() == CHAT_SHA256
 
 
 def test_compose_is_profiled_and_has_no_public_port():
