@@ -56,6 +56,21 @@ Unit tests проверяют декларацию при режимах build c
 Фактические UID, доступность конфигурации и запуск nginx необходимо подтвердить
 на exact built image; unit test не заменяет это доказательство.
 
+### Читаемость release-manifest перед остановкой сайта
+
+Корневой umask 077 может сделать корректный release-manifest.json режимом 0600,
+и backend с runtime UID:GID 10001:10001 сообщит RELEASE_MANIFEST_UNREADABLE.
+Перед live cutover выполняется короткий чеклист:
+
+1. Stage только точный новый artifact; bytes остаются неизменными.
+2. Выставить режим 0644 только на release manifest — никогда на credentials,
+   секретах или данных томов.
+3. Смонтировать exact staged release read-only в одноразовом контейнере с
+   сетью `none` под фактическим runtime UID:GID.
+4. Assertить читаемость файла и ожидаемые release/SHA/schema до остановки
+   текущего сайта.
+5. Любая ошибка — fail closed: не останавливать работающий сайт.
+
 ## Канонические входы
 
 Семь Docker inputs и три focused source/context файла перенесены из
