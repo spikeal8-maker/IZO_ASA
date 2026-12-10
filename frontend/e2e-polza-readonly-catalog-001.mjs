@@ -1,14 +1,4 @@
-// POLZA-READONLY-CATALOG-001 browser acceptance: the REAL local stack (real
-// uvicorn backend, real SQLite, real Vite frontend, isolated Chromium). The
-// catalog has NO HTTP route anymore: without POLZA_CATALOG_UNIX_SOCKET it is
-// offline by default, so this run proves in the admin Polza page that the
-// catalog starts not-refreshed, a seeded last-good snapshot (built through
-// the real parse_polza_models) renders RUB provider prices with nulls as "—",
-// an explicit refresh fails closed offline while keeping the last good
-// snapshot, IZO prices are editable and persist across reload, the catalog
-// never touches the HTTP fixture at all, and audit rows land in the DB. The
-// real socket fetch path is proven by the Docker network-none app+relay test
-// in backend/test_polza_catalog_socket_e2e.py. Local-only; never deployed.
+// Browser acceptance for the grouped Polza catalog using a disposable local stack.
 import { spawn, execFileSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mkdirSync, readFileSync, existsSync, rmSync, appendFileSync } from 'node:fs'
@@ -87,9 +77,10 @@ Object.assign(backendEnv, {
   USD_RUB_FALLBACK_URL: `http://127.0.0.1:${fixturePort}/usd-rub-fallback.json`,
 })
 
+const childOptions = { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] }
 const backend = spawn(pythonExe, [
   '-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(backendPort),
-], { cwd: backendDir, stdio: ['ignore', 'pipe', 'pipe'], env: backendEnv })
+], { cwd: backendDir, ...childOptions, env: backendEnv })
 let web = null
 let browser = null
 let settled = false
@@ -98,13 +89,18 @@ let settled = false
 // terminates with a non-zero receipt instead of waiting indefinitely.
 const watchdog = setTimeout(() => {
   console.error('E2E_PC_EXIT=1 global watchdog: scenario exceeded 8 minutes')
+  killTree(web)
+  killTree(backend)
   process.exit(1)
 }, 8 * 60 * 1000)
 watchdog.unref()
 
 function killTree(child) {
-  if (!child || child.exitCode !== null) return
-  try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }) } catch { child.kill('SIGKILL') }
+  if (!child?.pid) return
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    else process.kill(-child.pid, 'SIGKILL')
+  } catch { child.kill('SIGKILL') }
 }
 
 try {
@@ -112,8 +108,8 @@ try {
   backend.stderr.on('data', (chunk) => process.stderr.write(`[backend-err] ${chunk}`))
   await waitForUrl(`http://127.0.0.1:${backendPort}/api/health`)
 
-  web = spawn('npm.cmd', ['run', 'dev', '--', '--host', '127.0.0.1'], {
-    cwd: frontendDir, shell: true, stdio: ['ignore', 'pipe', 'pipe'],
+  web = spawn(process.execPath, [path.join(frontendDir, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--strictPort'], {
+    cwd: frontendDir, ...childOptions,
     env: { ...process.env, VITE_DEV_PORT: String(webPort), VITE_API_PROXY_TARGET: `http://127.0.0.1:${backendPort}` },
   })
   web.stdout.on('data', () => undefined)
@@ -167,16 +163,21 @@ try {
   step('catalog-starts-not-refreshed')
 
   // 2. Seeded last-good snapshot (built through the real parse_polza_models,
-  //    no HTTP): normalized RUB provider prices render, unconfirmed stay "—".
+  //    no HTTP): the grouped business grid renders RUB provider prices with
+  //    nulls as "—" and the estimated draft margin over a positive draft price
+  //    (full labeling — maker, catalog date, type group, exact non-comparable
+  //    unit — is covered by polzaCatalogBusiness.test.ts).
   const seed = execFileSync(pythonExe, ['-c', [
     'import json, sqlite3, sys',
     'db = sys.argv[1]',
     'from app.integrations.polza import parse_polza_models',
     'catalog = {"data": [',
-    '  {"id": "deepseek/v4-chat", "name": "DeepSeek V4", "context_length": 128000,',
+    '  {"id": "deepseek/v4-chat", "name": "DeepSeek V4", "type": "chat", "owned_by": "polza-ai",',
+    '   "created": 1771748872,',
     '   "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "7.50", "completion_per_million": "22.50"}}},',
-    '  {"id": "acme/unpriced", "top_provider": {"pricing": {"currency": "USD", "prompt_per_million": "2", "completion_per_million": "4"}}},',
     '  {"id": "acme/bare"},',
+    '  {"id": "acme/mixed", "type": "chat", "pricing": {"currency": "RUB", "prompt_per_million": "0.00000001", "completion_per_million": "3", "per_request": "9"}},',
+    '  {"id": "acme/stt", "type": "stt", "pricing": {"currency": "RUB", "stt_per_minute": "1.25"}},',
     ']}',
     'state = {"revision": 1, "fetchedAt": "2026-12-09T00:00:00+00:00", "lastError": None, "rows": parse_polza_models(catalog)}',
     'conn = sqlite3.connect(db)',
@@ -186,16 +187,33 @@ try {
     'print("SEEDED_ROWS", len(state["rows"]))',
     'conn.close()',
   ].join('\n'), dbPath], { encoding: 'utf-8', cwd: backendDir })
-  assert(seed.includes('SEEDED_ROWS 3'), `catalog seeding failed: ${seed.trim()}`)
+  assert(seed.includes('SEEDED_ROWS 4'), `catalog seeding failed: ${seed.trim()}`)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await cardTitle.waitFor({ state: 'visible', timeout: 60000 })
   const deepseekRow = page.locator('tr', { hasText: 'deepseek/v4-chat' })
   await deepseekRow.locator('text=7.50 ₽').first().waitFor()
   await deepseekRow.locator('text=22.50 ₽').first().waitFor()
-  await page.locator('tr', { hasText: 'acme/unpriced' }).locator('text=—').first().waitFor()
-  await page.locator('tr', { hasText: 'acme/bare' }).locator('text=—').first().waitFor()
+  const tabs = page.locator('nav.polza-tabs')
+  await page.getByRole('columnheader', { name: 'Владелец в каталоге' }).waitFor()
+  await deepseekRow.getByText('polza-ai', { exact: true }).waitFor()
+  await deepseekRow.getByText('2026-02-22', { exact: true }).waitFor()
+  await tabs.getByRole('button', { name: /^Другое / }).click()
+  assert(await deepseekRow.count() === 0, 'text must not appear in the Other tab')
+  assert(await page.locator('tr', { hasText: 'acme/bare' }).locator('td').nth(4).textContent() === '—', 'unknown price is not zero')
+  await tabs.getByRole('button', { name: /^Аудио / }).click()
+  const stt = page.locator('tr', { hasText: 'acme/stt' })
+  await stt.getByText(/за минуту распознавания.*1\.25/).waitFor()
+  assert(await stt.locator('td').nth(5).textContent() === '—', 'native quote displayed only once')
+  await tabs.getByRole('button', { name: /^Текст / }).click()
+  const mixed = page.locator('tr', { hasText: 'acme/mixed' })
+  await mixed.getByText('0.00000001 ₽; ₽ за запрос: 9', { exact: true }).waitFor()
   await page.screenshot({ path: path.join(evidence, '02-catalog-last-good.png'), fullPage: true })
   step('seeded-last-good-renders-provider-prices-and-nulls')
+
+  // 2b. Estimated margin over a positive draft price renders as an estimate.
+  await deepseekRow.locator('input').first().fill('12.25')
+  await deepseekRow.locator('text=4.75 ₽/млн · 38.77%').first().waitFor()
+  step('business-margin-renders-as-estimate')
 
   // 3. Editable IZO prices persist across a full reload (existing draft store).
   await deepseekRow.locator('input').first().fill('1.25')
@@ -209,6 +227,23 @@ try {
   await page.screenshot({ path: path.join(evidence, '03-izo-persisted.png'), fullPage: true })
   step('izo-prices-persist-after-reload')
 
+  // Saving the manual draft must not let a later grid save restore a stale untouched field.
+  const manual = page.locator('article').filter({ has: page.getByRole('button', { name: 'Сохранить проект цен', exact: true }) })
+  await manual.locator('tbody input').nth(4).fill('9.5')
+  await manual.getByRole('button', { name: 'Сохранить проект цен', exact: true }).click()
+  await page.getByText(/Проект цен сохранён/).waitFor()
+  await deepseekRow.locator('input').first().fill('')
+  await page.locator('button', { hasText: 'Сохранить цены ИЗО' }).click()
+  await page.locator('text=Цены ИЗО сохранены').first().waitFor({ timeout: 30000 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await cardTitle.waitFor({ state: 'visible', timeout: 60000 })
+  const clearedRow = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+  await clearedRow.locator('text=7.50 ₽').first().waitFor()
+  assert(await clearedRow.locator('input').first().inputValue() === '', 'cleared IZO price must stay empty after reload')
+  assert(await clearedRow.locator('input').nth(1).inputValue() === '9.5', 'untouched manual price must survive grid save')
+  await page.screenshot({ path: path.join(evidence, '03b-izo-cleared.png'), fullPage: true })
+  step('cleared-draft-price-persists-as-null')
+
   // 4. No socket configured: the explicit refresh fails closed OFFLINE and
   //    the last good snapshot stays visible; there is no HTTP fallback.
   await page.locator('button', { hasText: 'Обновить каталог' }).click()
@@ -217,6 +252,12 @@ try {
   await page.locator('text=Показан последний успешный снимок').first().waitFor()
   await page.screenshot({ path: path.join(evidence, '04-offline-keeps-last-good.png'), fullPage: true })
   step('offline-refresh-fails-closed-keeps-last-good')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await tabs.getByRole('button', { name: /^Аудио / }).click()
+  await stt.waitFor()
+  assert(await page.locator('.polza-table').filter({ has: stt }).evaluate((el) => el.scrollWidth > el.clientWidth), 'mobile table needs its own horizontal scroll')
+  step('mobile-tab-and-scroll-pass')
+
 
   // 5. Durable evidence: audit rows, credential-free read-only fixture, no paid calls.
   const audit = execFileSync(pythonExe, ['-c', [

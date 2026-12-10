@@ -240,6 +240,7 @@
         "frontend/src/authV2.tsx",
         "frontend/src/diag.tsx",
         "frontend/src/diagMeta.ts",
+        "frontend/src/polzaCatalogBusiness.ts",
         "frontend/src/profileSupport.ts",
         "frontend/src/releaseIdentity.ts",
         "frontend/src/resolutionPolicy.ts",
