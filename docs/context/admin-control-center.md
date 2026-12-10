@@ -209,7 +209,7 @@ production data или deployment. Для UI package также нужны front
   dashboard-layout contract — шесть; не заявлять этот live test зелёным до
   исправления precondition.
 - Для 19 critical compatibility mutations route-level auth/reason/audit evidence
-  закреплено в `docs/admin-mutation-audit.md` на указанном source SHA. Ещё 39
+  закреплено в `docs/admin-mutation-audit.md` на указанном source SHA. Ещё 41
   admin mutations находятся вне этого bounded audit; проверять конкретный route
   и не делать blanket claim.
 - Generated frontend map может перечислять не все специализированные admin E2E;

@@ -98,7 +98,7 @@ CRM объединяет список пользователей и досье �
 reason, idempotency и тесты. Для bounded-набора из 19 критичных
 identity/CRM/finance mutations сначала используется
 `docs/admin-mutation-audit.md`: он даёт exact symbol/test nodes, статусы
-`verified`/`partial`/`gap` и обязательные `gap_ids`. Ещё 39 mutation routes в
+`verified`/`partial`/`gap` и обязательные `gap_ids`. Ещё 41 mutation routes в
 эту карту не входят и не считаются проверенными автоматически.
 
 ## Секреты и внешние провайдеры

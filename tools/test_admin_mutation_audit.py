@@ -219,8 +219,8 @@ def test_audit_has_exact_bounded_scope_and_summary() -> None:
         if path.startswith("/api/admin/") and method in {"POST", "PUT", "PATCH", "DELETE"}
     }
     assert EXPECTED_ROUTES < all_admin_mutations, "audit must remain an explicit bounded subset"
-    assert len(all_admin_mutations) == 58
-    assert len(all_admin_mutations - EXPECTED_ROUTES) == 39
+    assert len(all_admin_mutations) == 60
+    assert len(all_admin_mutations - EXPECTED_ROUTES) == 41
 
 
 def test_audited_routes_match_symbol_map_and_source_decorators() -> None:
@@ -370,8 +370,8 @@ def test_admin_docs_route_critical_mutations_through_the_audit() -> None:
     assert "python -m pytest -q tools/test_admin_mutation_audit.py" in change_text
     assert "docs/admin-mutation-audit.md" in change_text
     assert "docs/admin-mutation-audit.md" in context_text
-    assert "Ещё 39" in context_text
+    assert "Ещё 41" in context_text
     assert "routes вне его scope нельзя считать прошедшими" in context_text
     assert "docs/admin-mutation-audit.md" in guide_text
     assert "tools/test_admin_mutation_audit.py" in guide_text
-    assert "Ещё 39" in guide_text
+    assert "Ещё 41" in guide_text
