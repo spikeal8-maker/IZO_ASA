@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-POLZA-PAID-ATTEMPT-FENCE-002"
+baseSha = "835507b6c951fd0ccd135b4334730553c8e3fd30"
+goal = "Persist a one-time dispatch fence on an already reserved Polza text request."
+userOutcome = "A repeated click or process restart cannot cause a second paid request to Polza."
+beforeScenario = "The existing chat reservation uses IZO credits, but does not record whether a vendor dispatch has been attempted."
+afterScenario = "A narrow inactive helper can reserve the right to attempt once on an existing live chat request."
+nonGoals = [
+  "No vendor call, runtime wiring, UI, schema migration, account settings, tariff changes or deployment.",
+]
+declaredFiles = [
+  "backend/app/services/polza_text_attempt_fence.py",
+  "backend/test_polza_text_attempt_fence.py",
+  "tasks/IZO-POLZA-PAID-ATTEMPT-FENCE-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "ops/**",
+  "backend/app/integrations/**",
+  "backend/app/database/**",
+  "backend/app/api/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 255
+acceptance = [
+  "Only an exact existing owned, unexpired processing Polza request with durable existing IZO product reservation can claim. Claim is persisted before permission is returned, exact once across concurrency/restart; malformed state fails closed; no other writes or vendor calls.",
+]
+requiredEvidence = [
+  "Focused offline SQLite test of concurrency/reopen, stale and mismatched state, no external traffic.",
+]
+targetedTests = [
+  "backend/test_polza_text_attempt_fence.py",
+]
+fileGrowthExpectations = [
+  "One pure duration-aware SQLite helper and one focused suite.",
+]
+forbiddenOperations = [
+  "No commits by worker, no push, no real or external paid/provider calls, no deployment.",
+]
+rollbackBoundary = "Revert inactive helper; does not execute in runtime."
