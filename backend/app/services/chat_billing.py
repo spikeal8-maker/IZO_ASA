@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from . import cloud_quote
+from . import chat_model_defaults, cloud_quote
 
 
 DEFAULT_CHAT_CONFIG: dict[str, Any] = {
@@ -65,6 +65,9 @@ def normalize_chat_config(value: Any) -> dict[str, Any]:
         "localEnabled": bool(source.get("localEnabled", True)),
         "localModel": str(source.get("localModel") or "gemma4:12b").strip(),
         "localLabel": str(source.get("localLabel") or "ИЗО Чат").strip()[:60] or "ИЗО Чат",
+        # The admin main system prompt is bounded here so it can never grow
+        # into an unbounded configuration blob through the settings route.
+        "systemPrompt": chat_model_defaults.normalize_system_prompt(source.get("systemPrompt")),
         # The local base assistant is part of the product and never consumes
         # either the daily allowance or the purchased balance.
         "localTokenCost": 0,
@@ -78,8 +81,12 @@ def normalize_chat_config(value: Any) -> dict[str, Any]:
         "apiTimeoutSeconds": bounded(source.get("apiTimeoutSeconds"), 60, 10, 90),
         "usageBillingEnabled": bool(source.get("usageBillingEnabled", True)),
     })
-    allowed = (["local:izo-chat"] if source["localEnabled"] else []) + enabled_api
-    source["defaultModel"] = source["defaultModel"] if source.get("defaultModel") in allowed else (allowed[0] if allowed else "local:izo-chat")
+    # The default falls back only to the local chat, never silently to a
+    # paid model; with the local chat off it stays empty and unnamed requests
+    # fail loudly.
+    source["defaultModel"] = chat_model_defaults.normalize_default_model(
+        source.get("defaultModel"), local_enabled=bool(source["localEnabled"]), enabled_api=enabled_api,
+    )
     return source
 
 

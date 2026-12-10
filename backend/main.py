@@ -382,7 +382,7 @@ try:
         telegram_message_from_update,
         telegram_user_from_update,
     )
-    from .app.services import chat_billing, chat_request_lifecycle
+    from .app.services import chat_billing, chat_model_defaults, chat_request_lifecycle
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.services import (
         AccountRetentionWorker, cleanup_due_unverified_accounts, enforce_due_unverified_login,
@@ -435,7 +435,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
         telegram_message_from_update,
         telegram_user_from_update,
     )
-    from app.services import chat_billing, chat_request_lifecycle
+    from app.services import chat_billing, chat_model_defaults, chat_request_lifecycle
 
 try:
     from .app.services.platform_status import (
@@ -6128,7 +6128,6 @@ DEFAULT_ASSISTANT_MODELS_CONFIG: dict[str, Any] = {
 
 def normalize_assistant_models_config(value: Any) -> dict[str, Any]:
     stored = value if isinstance(value, dict) else {}
-    stored = stored if isinstance(stored, dict) else {}
     def bounded_int(raw: Any, default: int, minimum: int, maximum: int) -> int:
         try:
             parsed = int(raw)
@@ -14445,6 +14444,7 @@ async def admin_get_settings(request: Request) -> dict[str, Any]:
 @app.post("/api/admin/settings/{key}")
 async def admin_save_settings(key: str, req: AdminSettingsRequest, request: Request) -> dict[str, Any]:
     require_trusted_admin(request)
+    if key == "assistant_chat_defaults": return chat_model_defaults.save_admin_chat_defaults(db, req.settings, normalize_assistant_models_config)
     if key == "tariffs":
         settings = normalize_tariffs(req.settings, strict=True)
     elif key == "tariff_terms":

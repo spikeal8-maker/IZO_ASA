@@ -27,7 +27,7 @@ from ...integrations.openrouter import (
     format_openrouter_public_error,
     request_openrouter_chat_completion,
 )
-from ...services import chat_billing, chat_request_lifecycle, chat_tool_policy, phone_chat_history
+from ...services import chat_billing, chat_model_defaults, chat_request_lifecycle, chat_tool_policy, phone_chat_history
 
 
 PROVIDER_ENDPOINTS = load_provider_endpoint_policy()
@@ -241,7 +241,11 @@ def _phone_chat_history(req: PhoneChatRequest) -> list[dict[str, Any]]:
     return list(reversed(selected))
 
 
-def _system_prompt() -> str:
+def _system_prompt(config: dict[str, Any] | None = None) -> str:
+    """The single system message: the bounded admin prompt when set, else the built-in."""
+    admin_prompt = chat_model_defaults.admin_system_prompt(config)
+    if admin_prompt:
+        return admin_prompt
     return PHONE_CHAT_SYSTEM_PROMPT.format(current_date=date.today().isoformat())
 
 
@@ -491,7 +495,7 @@ async def phone_chat_ollama(
     config = config or _chat_config(deps)
     images = _phone_chat_image_payloads(req.images)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system_prompt()},
+        {"role": "system", "content": _system_prompt(config)},
         *_phone_chat_history(req),
     ]
     if images:
@@ -582,7 +586,7 @@ async def phone_chat_openrouter(
     config = config or _chat_config(deps)
     images = _phone_chat_image_payloads(req.images)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system_prompt()},
+        {"role": "system", "content": _system_prompt(config)},
         *_phone_chat_history(req),
     ]
     if images:
@@ -700,7 +704,7 @@ async def phone_chat_llama_cpp(
         raise ValueError("Локальная модель llama.cpp не выбрана.")
     images = _phone_chat_image_payloads(req.images)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system_prompt()},
+        {"role": "system", "content": _system_prompt(config)},
         *_phone_chat_history(req),
     ]
     if images:
@@ -868,9 +872,36 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         plan = trusted_user_plan(user_id)
         config = _chat_config(deps)
         models: list[dict[str, Any]] = []
-        if config.get("enabled") is not False and config.get("localEnabled") is not False:
+        if _llama_cpp_chat_enabled(config):
+            llama_status = await fetch_llama_cpp_models_status()
+            if llama_status.get("ok"):
+                for row in llama_status.get("models", []):
+                    if not isinstance(row, dict):
+                        continue
+                    model_id = str(row.get("id") or "").strip()
+                    if not model_id:
+                        continue
+                    models.append({
+                        "id": f"{LLAMA_CHAT_PREFIX}{model_id}",
+                        "name": model_id,
+                        "provider": "local",
+                        "tokenCost": 0,
+                        "tokenKind": "free",
+                        "description": "Локальная модель llama.cpp на вашем сервере · сообщения бесплатны",
+                        "available": True,
+                        "unavailableReason": "",
+                        "contextChars": int(config.get("contextChars") or 60000),
+                    })
+        # «ИЗО Чат» — имя чата, а не строка каталога: пока локальный рантайм
+        # даёт настоящие строки моделей, обобщённая строка-алиас дублировала
+        # бы тот же чат для пользователя. Она остаётся единственным локальным
+        # вариантом, когда настоящих локальных строк нет.
+        local_listed = any(
+            chat_model_defaults.is_local_public_model(str(item["id"])) for item in models
+        )
+        if config.get("enabled") is not False and config.get("localEnabled") is not False and not local_listed:
             models.append({
-                "id": "local:izo-chat",
+                "id": chat_model_defaults.LOCAL_CHAT_ALIAS,
                 "name": str(config.get("localLabel") or "ИЗО Чат"),
                 "provider": "local",
                 "tokenCost": 0,
@@ -941,30 +972,15 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
-        if _llama_cpp_chat_enabled(config):
-            llama_status = await fetch_llama_cpp_models_status()
-            if llama_status.get("ok"):
-                for row in llama_status.get("models", []):
-                    if not isinstance(row, dict):
-                        continue
-                    model_id = str(row.get("id") or "").strip()
-                    if not model_id:
-                        continue
-                    models.append({
-                        "id": f"{LLAMA_CHAT_PREFIX}{model_id}",
-                        "name": model_id,
-                        "provider": "local",
-                        "tokenCost": 0,
-                        "tokenKind": "free",
-                        "description": "Локальная модель llama.cpp на вашем сервере · сообщения бесплатны",
-                        "available": True,
-                        "unavailableReason": "",
-                        "contextChars": int(config.get("contextChars") or 60000),
-                    })
-        default_model = str(config.get("defaultModel") or "local:izo-chat")
+        default_model = str(config.get("defaultModel") or chat_model_defaults.LOCAL_CHAT_ALIAS)
         available_ids = {str(item["id"]) for item in models if item.get("available", True)}
         if default_model not in available_ids:
-            default_model = "local:izo-chat" if "local:izo-chat" in available_ids else next(iter(available_ids), "")
+            # Fallback lands only on a visible eligible local option, never
+            # silently on a paid model; empty means the pickers show no default.
+            default_model = next((
+                str(item["id"]) for item in models
+                if chat_model_defaults.is_local_public_model(str(item["id"])) and item.get("available", True)
+            ), "")
         return {"ok": True, "defaultModel": default_model, "plan": plan, "models": models}
 
     @router.post("/api/phone/chat")
@@ -1244,7 +1260,7 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             raise HTTPException(503, "Не удалось безопасно начать запрос чата.")
         images = _phone_chat_image_payloads(routed_req.images)
         messages_payload: list[dict[str, Any]] = [
-            {"role": "system", "content": _system_prompt()},
+            {"role": "system", "content": _system_prompt(config)},
             *_phone_chat_history(routed_req),
         ]
         if images:

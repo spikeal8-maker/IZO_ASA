@@ -89,7 +89,7 @@ export async function loadChatMessages(threadId: string, signal?: AbortSignal): 
 
 export async function loadChatModels(signal?: AbortSignal): Promise<{ defaultModel: string; models: PhoneChatModel[] }> {
   const payload = await phoneFetch<{ defaultModel?: string; models?: PhoneChatModel[] }>('/api/phone/chat/models', { signal })
-  return { defaultModel: payload.defaultModel || 'local:izo-chat', models: Array.isArray(payload.models) ? payload.models : [] }
+  return { defaultModel: payload.defaultModel ?? '', models: Array.isArray(payload.models) ? payload.models : [] }
 }
 
 export async function sendChatMessage(input: {

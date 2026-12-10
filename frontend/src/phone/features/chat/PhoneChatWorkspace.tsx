@@ -82,7 +82,8 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [currentId, setCurrentId] = useState('')
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
   const [models, setModels] = useState<PhoneChatModel[]>([])
-  const [modelId, setModelId] = useState('local:izo-chat')
+  const [modelId, setModelId] = useState('')
+  const defaultModelRef = useRef('')
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -110,6 +111,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
     const controller = new AbortController()
     void Promise.all([listChatThreads(controller.signal), loadChatModels(controller.signal)]).then(async ([saved, catalog]) => {
       setModels(catalog.models)
+      defaultModelRef.current = catalog.defaultModel
       setModelId(catalog.defaultModel)
       if (saved.length) {
         setThreads(saved)
@@ -131,7 +133,8 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   const newThread = async () => {
     try {
-      const thread = await createChatThread(modelId)
+      const thread = await createChatThread(defaultModelRef.current)
+      setModelId(thread.chatModelId)
       setThreads((value) => [thread, ...value])
       setCurrentId(thread.id)
       setMessages([])
