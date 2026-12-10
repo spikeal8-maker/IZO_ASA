@@ -66,6 +66,16 @@ function readImage(file: File): Promise<string> {
   })
 }
 
+// IZO-NEW-CHAT-FRESH-DEFAULT-001: resolve the current effective default from a
+// fresh catalog. A blank, unlisted or unavailable default is a visible stop —
+// never a silent create or reroute onto another model.
+function freshDefaultModel(catalog: { defaultModel: string; models: PhoneChatModel[] }): string {
+  const model = catalog.models.find((item) => item.id === catalog.defaultModel)
+  if (!catalog.defaultModel || !model || model.available === false)
+    throw new Error('Модель по умолчанию недоступна. Повторите позже или обратитесь к администратору.')
+  return model.id
+}
+
 function TokenPrice({ model }: { model: PhoneChatModel }) {
   if (model.tokenKind === 'free' || model.tokenCost <= 0) return <em className="dc-daily-token">0 ток. / 1 млн</em>
   const retail = Number(model.retailPerMillionProductTokens || 0)
@@ -123,7 +133,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [models, setModels] = useState<PhoneChatModel[]>(defaultChatModels)
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelId, setModelId] = useState('')
-  const defaultModelRef = useRef('')
+  const creatingThread = useRef(false)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -246,7 +256,6 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     void loadChatModels(controller.signal)
       .then((catalog) => {
         setModels((existing) => (catalog.models.length ? catalog.models : existing))
-        defaultModelRef.current = catalog.defaultModel
         setModelId((selected) => currentIdRef.current ? selected : catalog.defaultModel)
       })
       .catch((caught) => {
@@ -373,8 +382,16 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
 
   const newThread = async () => {
     if (!authed) return onRequireAuth()
+    if (creatingThread.current) return
+    creatingThread.current = true
     try {
-      const thread = await createChatThread(defaultModelRef.current)
+      // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
+      // catalog once and uses the current effective default; a stale default
+      // cached at workspace load is never submitted.
+      const catalog = await loadChatModels()
+      const freshDefault = freshDefaultModel(catalog)
+      setModels((existing) => (catalog.models.length ? catalog.models : existing))
+      const thread = await createChatThread(freshDefault)
       setModelId(thread.chatModelId)
       setThreads((items) => [thread, ...items])
       setCurrentId(thread.id)
@@ -384,7 +401,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       inputRef.current?.focus()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
-    }
+    } finally { creatingThread.current = false }
   }
 
   const appendImages = async (files: File[]) => {
