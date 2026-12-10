@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from app.services.polza_text_attempt_fence import claim_polza_text_attempt
-from app.services.polza_text_attempt_receipt import RECEIPT_KEY, record_polza_text_attempt_receipt
+from app.services.polza_text_attempt_receipt import RECEIPT_FIELD, record_polza_text_attempt_receipt
 from test_polza_text_attempt_fence import ARGS, NOW, _snapshot, reserved
 
 PAYLOAD = {"id": "gen_fixture_123", "usage": {"cost_rub": Decimal("0.00012345"), "prompt_tokens": 10}}
@@ -32,7 +32,7 @@ def test_keeps_private_exact_cost_and_id_after_process_restart_without_second_ch
     script = ("import json,sqlite3,sys; c=sqlite3.connect(sys.argv[1]); "
               "r=c.execute('SELECT charge_json,response_json FROM phone_chat_requests').fetchone(); "
               "print(json.dumps([json.loads(r[0])[sys.argv[2]],r[1]])); c.close()")
-    receipt, public_response = json.loads(subprocess.check_output([sys.executable, "-B", "-c", script, path, RECEIPT_KEY]))
+    receipt, public_response = json.loads(subprocess.check_output([sys.executable, "-B", "-c", script, path, RECEIPT_FIELD]))
     assert receipt["providerRequestId"] == "gen_fixture_123" and receipt["actualCostRub"] == "0.00012345"
     assert receipt["status"] == "actual" and public_response is None
 
@@ -40,7 +40,7 @@ def test_keeps_private_exact_cost_and_id_after_process_restart_without_second_ch
 def test_unknown_stays_null_even_when_request_may_have_been_paid(reserved):
     assert claim_polza_text_attempt(reserved, **ARGS, now=NOW)
     assert _record(reserved, None)
-    data = json.loads(_snapshot(reserved)[0])[RECEIPT_KEY]
+    data = json.loads(_snapshot(reserved)[0])[RECEIPT_FIELD]
     assert data["status"] == "unknown" and data["actualCostRub"] is None and data["providerRequestId"] is None
 
 
@@ -67,7 +67,7 @@ def test_invalid_existing_receipt_is_not_an_identical_replay(reserved):
     payload = {"id": "gen_fixture_123", "usage": {"cost_rub": "0.025", "prompt_tokens": 1}}
     assert _record(reserved, payload)
     raw = json.loads(_snapshot(reserved)[0])
-    raw[RECEIPT_KEY]["promptTokens"] = True
+    raw[RECEIPT_FIELD]["promptTokens"] = True
     with closing(reserved()) as db, db:
         db.execute("UPDATE phone_chat_requests SET charge_json=?", (json.dumps(raw),))
     before = _snapshot(reserved)

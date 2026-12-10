@@ -12,7 +12,7 @@ from ..integrations.polza import polza_public_model_id
 from .polza_text_attempt_fence import MARKER_KEY, _FINGERPRINT, _MAX_META, _metadata
 from .polza_text_receipt import build_polza_text_receipt
 
-RECEIPT_KEY = "polzaReceiptV1"
+RECEIPT_FIELD = "polzaReceiptV1"
 
 
 def _committed_marker(value: object) -> bool:
@@ -60,9 +60,9 @@ def record_polza_text_attempt_receipt(
         cost = meta.get("cost_millitokens")
         if type(cost) is not int or cost <= 0 or type(charge.get("cost_millitokens")) is not int or charge["cost_millitokens"] != cost:
             return False
-        if RECEIPT_KEY in charge:
+        if RECEIPT_FIELD in charge:
             try:
-                return (json.dumps(charge[RECEIPT_KEY], sort_keys=True, allow_nan=False)
+                return (json.dumps(charge[RECEIPT_FIELD], sort_keys=True, allow_nan=False)
                         == json.dumps(receipt, sort_keys=True, allow_nan=False))
             except (TypeError, ValueError):
                 return False
