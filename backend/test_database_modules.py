@@ -1,4 +1,4 @@
-"""Unit contracts for import-safe SQLite connection and DB Guard modules."""
+"""SQLite and DB guard tests."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 import main
 from app.database.migrations import RELEASE_FINISH_MIGRATION
-
+V10 = main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION
 from app.database import (
     ACCOUNT_VERIFICATION_MIGRATION,
     ADMIN_NOTIFICATION_DELIVERY_MIGRATION,
@@ -586,7 +586,7 @@ def test_init_db_records_legacy_baseline_once(tmp_path, monkeypatch):
             PHONE_CHAT_HISTORY_MIGRATION,
             GENERATION_TRIAL_MIGRATION,
             PHONE_CHAT_REQUEST_LIFECYCLE_MIGRATION,
-            RELEASE_FINISH_MIGRATION, main.PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION,
+            RELEASE_FINISH_MIGRATION, main.PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION, V10,
         )
         assert [dict(row) for row in rows] == [
             {"version": migration.version, "name": migration.name,
@@ -601,7 +601,7 @@ def test_init_db_records_legacy_baseline_once(tmp_path, monkeypatch):
 
 def test_init_db_rejects_newer_database_before_schema_mutation(tmp_path, monkeypatch):
     path = tmp_path / "newer-init.sqlite3"
-    newer_version = 10  # one above the supported v9 head
+    newer_version = V10.version + 1
     with open_sqlite(path) as conn:
         conn.execute(f"PRAGMA user_version = {newer_version}")
     monkeypatch.setattr(main, "DB_PATH", path)

@@ -6,8 +6,10 @@ import json
 import os
 import re
 import socket
+from dataclasses import dataclass
+from decimal import Decimal
 from io import BytesIO
-from typing import Final
+from typing import Any, Final
 import wave
 
 import httpx
@@ -76,11 +78,36 @@ def configured_polza_asr_transport() -> httpx.AsyncBaseTransport:
     return _AsrUnixTransport(path)
 
 
-async def request_polza_asr(
+@dataclass(frozen=True)
+class PolzaAsrPublicResult:
+    """One successful bounded transcription: complete text plus optional actual cost."""
+    transcript: str
+    cost_rub: Decimal | None
+
+
+def _actual_cost_rub(payload: Any) -> Decimal | None:
+    """Only a real provider usage.cost_rub number is an actual charge.
+
+    No catalog estimate is computed here, and string placeholders, booleans,
+    negative or non-finite values stay unknown (None) instead of becoming
+    charges.
+    """
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    value = usage.get("cost_rub")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    amount = Decimal(str(value))
+    return amount if amount.is_finite() and amount >= 0 else None
+
+
+async def _request_transcription(
     *, audio: bytes, language: str, model: str, api_key: str,
     transport: httpx.AsyncBaseTransport, timeout_seconds: float = 30,
-) -> str:
-    """Send only to the fixed provider endpoint over an approved injected transport."""
+) -> tuple[str, Any]:
+    """The single bounded exchange: validate, send once to the fixed endpoint,
+    then return the stripped transcript and the parsed provider payload."""
     if not isinstance(api_key, str) or not _API_KEY.fullmatch(api_key):
         raise PolzaTransportError("POLZA_ASR_KEY_UNAVAILABLE")
     if model not in POLZA_ASR_MODELS or language not in ("ru", "en"):
@@ -127,4 +154,33 @@ async def request_polza_asr(
     text = parsed.get("text") if isinstance(parsed, dict) else None
     if not isinstance(text, str) or not text.strip():
         raise PolzaTransportError("POLZA_ASR_NO_TRANSCRIPT")
-    return text.strip()[:2000]
+    return text.strip(), parsed
+
+
+async def request_polza_asr(
+    *, audio: bytes, language: str, model: str, api_key: str,
+    transport: httpx.AsyncBaseTransport, timeout_seconds: float = 30,
+) -> str:
+    """Send only to the fixed provider endpoint over an approved injected transport."""
+    text, _payload = await _request_transcription(
+        audio=audio, language=language, model=model, api_key=api_key,
+        transport=transport, timeout_seconds=timeout_seconds,
+    )
+    return text[:2000]
+
+
+async def request_polza_asr_public_result(
+    *, audio: bytes, language: str, model: str, api_key: str,
+    transport: httpx.AsyncBaseTransport, timeout_seconds: float = 30,
+) -> PolzaAsrPublicResult:
+    """Full-response contract for the later public dictation flow.
+
+    The transcript stays complete within the same transport byte bound, and
+    the RUB cost is reported only when the provider payload carries an actual
+    finite non-negative usage.cost_rub; anything else stays unknown.
+    """
+    text, payload = await _request_transcription(
+        audio=audio, language=language, model=model, api_key=api_key,
+        transport=transport, timeout_seconds=timeout_seconds,
+    )
+    return PolzaAsrPublicResult(transcript=text, cost_rub=_actual_cost_rub(payload))

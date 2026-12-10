@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 263
+- Routes: 266
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -279,6 +279,9 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | PUT | `/pricing` | `save_pricing` | 145 | public/optional/review |
 | GET | `/catalog` | `catalog` | 162 | public/optional/review |
 | POST | `/catalog/refresh` | `catalog_refresh` | 171 | public/optional/review |
+| GET | `/options` | `polza_voice_options` | 123 | user |
+| POST | `/challenge` | `transcribe_polza_challenge` | 133 | public/optional/review |
+| POST | `` | `transcribe_polza` | 149 | public/optional/review |
 
 ## Classes
 

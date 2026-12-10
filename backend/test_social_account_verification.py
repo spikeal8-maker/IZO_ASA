@@ -15,7 +15,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from app.database.migrations import PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION
 from app.security.trial_access import TrialAccessDenied, reserve_trial_generation, settle_trial_generation
 from test_support.browser_origin import BROWSER_ORIGIN
 
@@ -274,7 +273,7 @@ def test_migration_is_idempotent(production_db):
     main.init_db()
     main.init_db()
     with main.db() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version
         assert conn.execute(
             "SELECT COUNT(*) FROM schema_migrations WHERE name='social_account_verification'"
         ).fetchone()[0] == 1

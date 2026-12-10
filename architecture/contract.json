@@ -686,7 +686,7 @@
     ],
     "schema_compatibility": {
       "min_version": 1,
-      "max_version": 9
+      "max_version": 10
     },
     "manifest_fields": [
       "manifest_version",

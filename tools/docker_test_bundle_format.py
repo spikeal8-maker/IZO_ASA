@@ -22,7 +22,7 @@ SERVICES = {"backend", "web", "guard", "worker", "worker_peer"}
 VOLUMES = {"sqlite-data", "media-data", "worker_ipc"}
 ACCEPTANCE = "acceptance-fixture"
 RUNTIME = "synthetic-runtime"
-SUPPORTED_SCHEMAS = {7, 8, 9}
+SUPPORTED_SCHEMAS = {7, 8, 9, 10}
 UVICORN = ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 RUNTIME_ENV = {"IZO_PROCESS_ROLE": "combined", "COMFYUI_REQUIRED": "false", "COMFYUI_NATIVE4B_ONLY": "false",
                "COMFYUI_MOCK_FALLBACK": "true", "IZO_PREPROD_PRESERVE_HISTORY": "0",

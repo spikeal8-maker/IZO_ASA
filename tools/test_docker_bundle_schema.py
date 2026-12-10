@@ -13,7 +13,7 @@ from tools.test_docker_test_bundle_build import source_contract
 from tools.test_docker_test_bundle_runtime import FakeDocker, fake_runtime
 
 
-@pytest.mark.parametrize("schema", [7, 8, 9])
+@pytest.mark.parametrize("schema", [7, 8, 9, 10])
 def test_source_target_and_verified_bundle_agree(tmp_path, schema):
     source_contract(tmp_path, schema)
     assert builder.source_schema_version(tmp_path) == schema
@@ -23,7 +23,7 @@ def test_source_target_and_verified_bundle_agree(tmp_path, schema):
 
 
 @pytest.mark.parametrize("low,high", [
-    (1, True), (1, 8.0), (1, "8"), (1, 6), (1, 10), (0, 8),
+    (1, True), (1, 8.0), (1, "8"), (1, 6), (1, 11), (0, 8),
     (True, 8), (1.0, 8), ("1", 8), (9, 8), (1, None),
 ])
 def test_invalid_source_schema_contract_fails_closed(tmp_path, low, high):
@@ -45,7 +45,7 @@ def test_missing_source_contract_shape_is_not_assumed_to_be_schema7(tmp_path, co
         builder.source_schema_version(tmp_path)
 
 
-@pytest.mark.parametrize("schema", [None, True, False, 7.0, 8.0, "8", 6, 10, 0, [], {}])
+@pytest.mark.parametrize("schema", [None, True, False, 7.0, 8.0, "8", 6, 11, 0, [], {}])
 def test_unknown_or_mistyped_bundle_schema_is_rejected(tmp_path, schema):
     root, _, manifest = make_runtime(tmp_path / "bundle")
     manifest["schema"] = schema
@@ -53,7 +53,7 @@ def test_unknown_or_mistyped_bundle_schema_is_rejected(tmp_path, schema):
         verify(root, repin(root, manifest))
 
 
-@pytest.mark.parametrize("schema,reported", [(7, 7), (8, 8), (9, 9), (8, 7), (7, 8), (9, 8), (8, 9)])
+@pytest.mark.parametrize("schema,reported", [(7, 7), (8, 8), (9, 9), (10, 10), (8, 7), (7, 8), (9, 8), (8, 9), (10, 9)])
 def test_fresh_initializer_requires_its_pinned_schema_marker(tmp_path, schema, reported):
     root, _, manifest = make_runtime(tmp_path / "bundle", schema=schema)
 
@@ -88,10 +88,10 @@ def test_runtime_rejects_unknown_schema_before_docker(method, tmp_path):
         def __getattr__(self, name):
             pytest.fail("Docker accessed before schema refusal")
     with pytest.raises(BundleError, match="BUNDLE_SCHEMA_UNSUPPORTED"):
-        method(ForbiddenDocker(), tmp_path, {"schema": 10})
+        method(ForbiddenDocker(), tmp_path, {"schema": 11})
 
 
-@pytest.mark.parametrize("old_schema,new_schema", [(7, 8), (8, 7), (8, 9), (9, 8)])
+@pytest.mark.parametrize("old_schema,new_schema", [(7, 8), (8, 7), (8, 9), (9, 8), (9, 10), (10, 9)])
 def test_generic_cross_schema_update_stays_forbidden(tmp_path, monkeypatch, old_schema, new_schema):
     fake_runtime(monkeypatch)
     first, pin, _ = make_runtime(tmp_path / "first", schema=old_schema)
