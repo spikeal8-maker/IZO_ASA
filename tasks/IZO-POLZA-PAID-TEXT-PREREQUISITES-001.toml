@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-PAID-TEXT-PREREQUISITES-001"
+baseSha = "924fe63d0c3f1787b4cc73d6d12e319eef8a3d16"
+goal = "Prepare two inactive requirements for an exact, private paid Polza text pilot."
+userOutcome = "The later guarded paid route has a dedicated nonpublic daemon profile and keeps the actual supplier charge and generation ID on the exact fenced attempt."
+beforeScenario = "The relay is only wired in fixtures and the vendor receipt is only in memory."
+afterScenario = "A dedicated opt-in Compose fragment is validated without starting it, and an exact private receipt survives process reopen."
+nonGoals = [
+  "No vendor request, production activation, settings writes, changes to existing deployment Compose, public response changes, or schema migration.",
+]
+declaredFiles = [
+  "ops/docker/dev/compose.polza-chat.yml",
+  "backend/test_polza_chat_sidecar_config.py",
+  "backend/app/services/polza_text_attempt_receipt.py",
+  "backend/test_polza_text_attempt_receipt.py",
+  "tasks/IZO-POLZA-PAID-TEXT-PREREQUISITES-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "backend/app/api/**",
+  "backend/app/database/**",
+  "backend/app/integrations/**",
+  "ops/docker/dev/polza_chat_relay.py",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 350
+acceptance = [
+  "Only dedicated no-port opt-in service config, correct no-network-request readiness, and private first durable exact RUB receipt behind a real existing owned reservation and attempt marker. One expense record, no balance change or publishing.",
+]
+requiredEvidence = [
+  "Focused Windows, real SQLite reopen, exact Linux config-only and isolated relay proof without provider calls.",
+]
+targetedTests = [
+  "backend/test_polza_chat_sidecar_config.py",
+  "backend/test_polza_text_attempt_receipt.py",
+]
+fileGrowthExpectations = [
+  "One private service, independent short tests, one Compose spec.",
+]
+forbiddenOperations = [
+  "Do not start Compose, run real paid requests, change any credentials, or deploy this inactive source.",
+]
+rollbackBoundary = "Revert inactive source only; no runtime or data changes."
