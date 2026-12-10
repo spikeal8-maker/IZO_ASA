@@ -26,7 +26,8 @@ def catalog_row(model):
 
 
 @pytest.fixture
-def admin(tmp_path):
+def admin(tmp_path, monkeypatch):
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "deepseek/chat,qwen/model")
     def db():
         return sqlite3.connect(tmp_path / "admin.sqlite")
     with db() as c:
@@ -120,3 +121,12 @@ def test_malformed_persisted_doc_not_overwritten(admin):
         conn.execute("INSERT INTO admin_settings VALUES (?,?,?)", (RETAIL_SETTINGS_KEY, '{"rows":{}}', "old"))
     assert c.get(PATH).status_code == 503
     assert put(c, rev="0"*64).status_code == 503
+
+
+def test_cannot_publish_model_not_in_deployed_relay(admin, monkeypatch):
+    c, db, _ = admin
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "qwen/model")
+    response = put(c)
+    assert response.status_code == 422 and response.json()["detail"] == "POLZA_RETAIL_MODEL_NOT_ROUTED"
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 0

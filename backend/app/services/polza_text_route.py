@@ -83,7 +83,7 @@ def polza_catalog_row(conn: sqlite3.Connection, public_model_id: str) -> dict[st
 def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str, *, row=None) -> dict[str, Any] | None:
     """Resolve the same verified quote for listing and execution."""
     try:
-        if polza_public_model_id(public_model_id) != public_model_id:
+        if polza_public_model_id(public_model_id) != public_model_id or not polza_retail_admin.relay_model_allowed(public_model_id):
             return None
     except ValueError:
         return None
@@ -124,10 +124,10 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str) -> list[dict[str, Any
         input_credits = quote.retail_in_rub / quote.credit_rub
         output_credits = quote.retail_out_rub / quote.credit_rub
         guide = (f"{input_credits:.8g} осн. / 1 млн входных; {output_credits:.8g} осн. / 1 млн выходных. "
-                 f"Бюджет ввода: {quote.max_input_tokens}, включая UTF-8 и служебные данные.")
+                 f"Бюджет ввода: {min(quote.max_input_tokens, 60_000)}, включая UTF-8 и служебные данные.")
         models.append({"id": model_id, "name": row["name"], "provider": "polza", "available": True,
-                       "usageBased": True, "tokenKind": "main", "contextLength": quote.max_input_tokens,
-                       "contextChars": max(0, (quote.max_input_tokens - 32) // 4),
+                       "usageBased": True, "tokenKind": "main", "contextLength": min(quote.max_input_tokens, 60_000),
+                       "contextChars": max(0, (min(quote.max_input_tokens, 60_000) - 32) // 4),
                        "inputPerMillionProductTokens": input_credits, "outputPerMillionProductTokens": output_credits,
                        "retailPerMillionProductTokens": max(input_credits, output_credits),
                        "priceGuidance": guide, "description": guide,
@@ -161,14 +161,21 @@ def polza_input_token_ceiling(messages: list[dict[str, Any]]) -> int:
 def fit_polza_history(messages: list[dict[str, Any]], input_cap: int) -> list[dict[str, Any]]:
     """Keep the system, latest user turn and the longest contiguous history that fits."""
     system, latest = messages[0], messages[-1]
+    # Stay below the relay's 64 KiB JSON body ceiling, including escaping, and
+    # preserve the relay's 64-message limit (system + at most 62 prior + latest).
+    input_cap = min(input_cap, 60_000)
+    def wire_bytes(turn):
+        return len(json.dumps(turn, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
     remaining = input_cap - polza_input_token_ceiling([system, latest])
-    if remaining < 0:
+    wire_remaining = 60_000 - (wire_bytes(system) + wire_bytes(latest) + 2)
+    if remaining < 0 or wire_remaining < 0:
         raise ValueError("POLZA_LATEST_TURN_TOO_LARGE")
     start = len(messages) - 1
-    for i in range(start - 1, 0, -1):
+    for i in range(start - 1, max(0, start - 63), -1):
         turn = messages[i]
         remaining -= _message_bytes(turn)
-        if remaining < 0:
+        wire_remaining -= wire_bytes(turn)
+        if remaining < 0 or wire_remaining < 0:
             break
         if turn.get("role") == "user":
             start = i

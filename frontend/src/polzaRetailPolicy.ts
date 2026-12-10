@@ -129,6 +129,7 @@ export async function saveRetailEntry(fetcher: Fetcher, revision: string, modelI
     }
     if (!response.ok) {
       const error = await response.json().catch(() => null)
+      if (error?.detail === 'POLZA_RETAIL_MODEL_NOT_ROUTED') return { status: 'failed', message: 'Эта модель пока не подключена к платному маршруту на сервере.' }
       return { status: 'failed', message: error?.detail === 'POLZA_RETAIL_BELOW_SUPPLIER'
         ? 'Не опубликовано: цена ИЗО ниже цены Polza. Увеличьте цену входа или выхода.'
         : 'Не удалось сохранить. Обновите состояние и проверьте цены.' }

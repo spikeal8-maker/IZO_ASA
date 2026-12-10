@@ -29,6 +29,7 @@ def _configured_fixture_socket(monkeypatch, tmp_path):
     from app.integrations import polza
     monkeypatch.setattr(polza.socket, "AF_UNIX", 1, raising=False)
     monkeypatch.setenv(polza.POLZA_PRIVATE_SOCK_ENV, str(tmp_path / "fixture-only.sock"))
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "openai/gpt-4o")
 
 
 POLZA_MODEL_ID = "polza:openai/gpt-4o"
@@ -382,3 +383,25 @@ def test_long_stored_thread_keeps_latest_complete_exchange_and_user(tmp_path):
     assert [turn["content"] for turn in messages[1:]] == [
         "recent question", "recent answer", payload["messages"][-1]["content"],
     ]
+
+
+def test_missing_relay_allowlist_hides_and_rejects_chat(tmp_path, monkeypatch):
+    path = tmp_path / "unrouted.sqlite3"
+    _database(path)
+    _seed_polza_setup(path)
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "openai/gpt-4o,openai/gpt-4o")
+    fake = _FakePolzaState()
+    with TestClient(_app(_deps(path, fake_state=fake))) as c:
+        assert all(m["id"] != POLZA_MODEL_ID for m in c.get("/api/phone/chat/models").json()["models"])
+        assert c.post("/api/phone/chat", json=_payload("not-routed-1")).status_code == 400
+    assert fake.send_count == 0
+
+
+def test_long_wire_history_stays_within_relay_limits():
+    from app.services.polza_text_route import fit_polza_history
+    system = {"role": "system", "content": "system"}
+    last = {"role": "user", "content": "latest"}
+    pair = [{"role": "user", "content": chr(34) * 950}, {"role": "assistant", "content": chr(92) * 950}]
+    fitted = fit_polza_history([system, *(pair * 80), last], 262144)
+    assert fitted[0] == system and fitted[-1] == last and len(fitted) <= 64
+    assert fitted[1]["role"] == "user" and len(json.dumps(fitted).encode()) <= 60_000

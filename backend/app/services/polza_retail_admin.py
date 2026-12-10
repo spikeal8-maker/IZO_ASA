@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -15,6 +16,17 @@ PLANS = ("mini", "plus", "pro", "business", "admin")
 PRICE = re.compile(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,8})?")
 CAPS = {"maxInputTokens": 262144, "maxOutputTokens": 512, "maxReserveMilli": 1_000_000_000}
 RATES = ("retailInRub", "retailOutRub", "creditRub")
+_RELAY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,199}", re.ASCII)
+
+
+def relay_model_allowed(public_model_id: str) -> bool:
+    """Same bounded deployment model list as the private relay; unset means off."""
+    raw = os.getenv("POLZA_CHAT_RELAY_MODELS", "")
+    values = [part.strip() for part in raw.split(",")]
+    return (len(values) <= 16 and len(set(values)) == len(values)
+            and all(_RELAY_ID.fullmatch(item) for item in values)
+            and public_model_id.startswith("polza:") and public_model_id[6:] in values)
+
 
 
 class PolzaRetailAdminError(RuntimeError):
@@ -100,6 +112,8 @@ def write_retail(conn: Connection, *, revision, model_id, entry, actor, request,
     model_id = _canonical_model(model_id)
     entry = _validated_entry(entry)
     if entry["enabled"]:
+        if not relay_model_allowed(model_id):
+            raise PolzaRetailAdminError("POLZA_RETAIL_MODEL_NOT_ROUTED")
         try:
             catalog = catalog_state(conn)
         except PolzaCatalogError:
