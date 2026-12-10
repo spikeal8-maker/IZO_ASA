@@ -1,0 +1,45 @@
+manifestVersion = 1
+id = "IZO-POLZA-RESTORE-DOC-003"
+baseSha = "3b71a206eed4dd7c2fd02de2a5ff5604a96d6cb7"
+goal = "Correct the existing IZO model settings runbook for the published Polza chat path and v10 restoration."
+userOutcome = "An administrator can restore model, price, and plan settings without keeping keys in Git and can distinguish a working connection from a paid receipt."
+beforeScenario = "The existing runbook describes older SQLite v9 and omits the dedicated paid text path and settings provenance."
+afterScenario = "One current source of truth for nonsecret restoration, test evidence, tariff control and safe cutover."
+nonGoals = [
+  "No runtime change, no key disclosure, no provider call, no automatic publication.",
+]
+declaredFiles = [
+  "docs/izo-model-settings-runbook.md",
+  "docs/polza-text-runbook.md",
+  "tasks/IZO-POLZA-RESTORE-DOC-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "documentation-maintenance"
+riskClass = "standard"
+changeClass = "docs-only"
+maxProductionFiles = 0
+maxChangedLines = 140
+acceptance = [
+  "Use deployed evidence only, document exact settings roles, user key entry and verified release restore. No credentials or invented rates.",
+]
+requiredEvidence = [
+  "Review exact source fields and file hygiene.",
+]
+targetedTests = [
+]
+fileGrowthExpectations = [
+  "Keep the settings runbook bounded and link one focused provider appendix.",
+]
+forbiddenOperations = [
+  "No production write, network configuration or real provider calls.",
+]
+rollbackBoundary = "Docs only; user data and production unchanged."

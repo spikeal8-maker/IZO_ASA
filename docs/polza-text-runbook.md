@@ -18,14 +18,27 @@
 
 - Отдельный Compose-проект с `ops/docker/dev/compose.polza-chat.yml` и `polza_chat_relay.py` из проверенного коммита, профиль `polza-chat`. Он не публикует TCP-порты и не работает с ключами из файлов проекта.
 - Каталог сокета: `10006:10001`, `0750`; сокет `0660`. Монтировать каталог в backend только для чтения в `/run/izo-polza-chat`; `POLZA_PRIVATE_SOCK_PATH=/run/izo-polza-chat/polza-chat.sock`.
-- `IZO_POLZA_CHAT_MODELS` для Compose и `POLZA_CHAT_RELAY_MODELS` для backend задаются одним и тем же списком из максимум 16 точных ID без шаблонов и дублей. Пустой список запрещает платные запросы. Не изменять опубликованные правила в БД вручную.
+- `IZO_POLZA_CHAT_MODELS` для Compose и `POLZA_CHAT_RELAY_MODELS` для backend задаются одним и тем же списком из максимум 16 точных ID без шаблонов и дублей. При пустом списке шаблон Compose не проходит `config`; если платный чат отключён, не запускать проект и проверить, что платные запросы запрещены. Не изменять опубликованные правила в БД вручную.
 - Проверенные ID основной конфигурации 10 декабря:
   - `deepseek/deepseek-v4.1-flash-1017`, `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`
   - `qwen/qwen4-35b-a3b`, `qwen/qwen4-max`
   - `openai/gpt-4.1`, `openai/gpt-4.1-mini`, `openai/gpt-4.1-nano`, `openai/gpt-oss-120b`
   - `anthropic/claude-haiku-4.5`, `anthropic/claude-sonnet-5.5`, `anthropic/claude-opus-5.5`
   - `google/gemini-3.6-flash`, `google/gemini-3.5-flash-lite`, `google/gemma-3-12b-it`
-- Перед запуском сверить подсеть с локальными маршрутами Docker. На текущем хосте выделена `10.246.184.16/29`; на другом хосте подтвердить, что она свободна. Не удалять чужие сети. Запустить relay первым. Ожидаемый ответ `/healthz` `403` через локальный сокет означает, что relay жив; это не вызов Polza.
+- Перед запуском сверить подсеть с локальными маршрутами Docker. На текущем хосте выделена `10.246.184.16/29`; на другом хосте подтвердить, что она свободна. Не удалять чужие сети. Для перезапуска на текущем хосте выполнить ниже до запуска backend. На новом хосте восстановить оба Compose-файла, скрипт и `.env` без секретов, подставить проверенный абсолютный каталог.
+```sh
+cd /srv/izo-asa-deploy/rehearsals/izo-polza-release-586ea92a/private-polza-chat || exit 1
+dc() {
+  docker compose --project-name izo-private-polza-chat-586ea92a \
+    --env-file .env -f compose.yml -f compose.network.yml --profile polza-chat "$@"
+}
+( dc config -q && dc up -d --wait polza-chat ) || exit 1
+curl -sS --max-time 5 --unix-socket socket/polza-chat.sock \
+  -o /dev/null -w '%{http_code}\n' http://polza-relay.invalid/healthz
+```
+
+Ожидается `403` на указанном имени хоста: проверка не обращается к Polza. На восстановленной копии сверить модель, промпт, тарифы, цены и версию каталога с проверенным комплектом v10. Наличие исторического снимка v8 не подтверждает восстановление актуальных настроек.
+
 - Затем запустить основной backend и web из точного принятого образа, сохранив текущие тома; проверить UID, `/api/version`, ключ и бесплатную Qwen. Для отката заменять только код/Compose, не подменять новую историю старым снимком.
 
 На 20:58 UTC основной сайт отдавал выпуск `586ea92a60c6-20261210203329`. В БД: старый каталог без типов, ноль опубликованных правил, сохранённый выбор по умолчанию `local:izo-chat`. Это состояние на момент проверки, не инструкция переписывать настройки после восстановления. В 00:27 МСК 11 декабря отдельно обновлён relay Polza ([#328](https://github.com/spikeal8-maker/IZO_ASA/pull/328)); основной выпуск и данные не менялись. Проверка сокета не выполняет запрос к провайдеру.
