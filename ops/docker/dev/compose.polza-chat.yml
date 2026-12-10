@@ -1,0 +1,42 @@
+# Standalone disabled-by-default Polza paid chat relay. No public ports; dedicated egress; isolated from ASR.
+services:
+  polza-chat:
+    profiles: ["polza-chat"]
+    image: ${IZO_POLZA_RELAY_IMAGE:?verified local IZO Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /polza_chat_relay.py]
+    user: "10006:10001"
+    environment:
+      POLZA_CHAT_RELAY_MODELS: "${IZO_POLZA_CHAT_MODELS:?explicit nonempty chat model allowlist required; wildcards forbidden}"
+    networks: [polza-chat-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 160m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_CHAT_RELAY_FILE:?verified sidecar source required}
+        target: /polza_chat_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_CHAT_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-chat
+        bind:
+          create_host_path: false
+    healthcheck:
+      # Existing relay denies anonymous /healthz locally; 403 proves it answered without vendor I/O.
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-chat/polza-chat.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\nHost: polza-relay.invalid\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"403"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+networks:
+  polza-chat-egress: {}
