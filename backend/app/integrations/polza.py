@@ -407,6 +407,13 @@ def private_transport_from_env() -> httpx.AsyncBaseTransport | None:
     path = _private_socket_path()
     return httpx.AsyncHTTPTransport(uds=path) if path is not None else None
 
+def _unique_chat_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return value
+
+
 async def _json_request(
     method: str,
     endpoint: str,
@@ -454,8 +461,9 @@ async def _json_request(
     if response.status_code >= 400 or 300 <= response.status_code < 400:
         raise PolzaTransportError(_safe_error_code(body), status_code=response.status_code)
     try:
-        parsed = json.loads(body)
-    except ValueError:
+        parsed = (json.loads(body, parse_float=Decimal, object_pairs_hook=_unique_chat_fields)
+                  if require_private else json.loads(body))
+    except (ValueError, InvalidOperation, RecursionError):
         raise PolzaTransportError("POLZA_RESPONSE_INVALID", status_code=response.status_code) from None
     if not isinstance(parsed, dict):
         raise PolzaTransportError("POLZA_RESPONSE_INVALID", status_code=response.status_code)
@@ -493,5 +501,5 @@ async def request_polza_chat_completion(
     choices = payload.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise PolzaTransportError("POLZA_CHAT_RESPONSE_INVALID")
-    extract_polza_actual_cost_rub(payload)
+    # Cost may be unknown even for a valid reply; the receipt owns that distinction.
     return payload

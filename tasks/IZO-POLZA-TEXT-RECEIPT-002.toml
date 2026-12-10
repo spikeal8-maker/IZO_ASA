@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "IZO-POLZA-TEXT-RECEIPT-002"
+baseSha = "91c83598a4acfb142c21b982f737789634680982"
+goal = "Create a bounded, JSON-safe provider receipt for paid Polza text without estimating charges."
+userOutcome = "Real paid costs later reconcile to a provider receipt; missing costs are never shown as zero or guessed."
+beforeScenario = "No dedicated JSON-safe receipt is ready for future IZO Polza text settlement."
+afterScenario = "One pure offline function yields exact actual RUB or explicit unknown, independently of catalog and customer charges."
+nonGoals = [
+  "No runtime wiring or provider request, DB/schema, UI, pricing policy, accounting report, keys or deployment.",
+]
+declaredFiles = [
+  "backend/app/integrations/polza.py",
+  "backend/app/services/polza_text_receipt.py",
+  "backend/test_polza_text_receipt.py",
+  "tasks/IZO-POLZA-TEXT-RECEIPT-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "ops/**",
+  "backend/app/database/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 310
+acceptance = [
+  "Strict exact provider actual RUB (explicit zero valid), missing/conflicting/malformed value unknown, never falls back to catalog rates. Bounded decimal representation and bounded usage and provider reference.",
+]
+requiredEvidence = [
+  "Focused offline tests of amount and malformed inputs, no vendor/key/network.",
+]
+targetedTests = [
+  "backend/test_polza_text_receipt.py",
+]
+fileGrowthExpectations = [
+  "One pure helper, one focused test file.",
+]
+forbiddenOperations = [
+  "No push, no commit, no deployment, no production requests, no vendor API.",
+]
+rollbackBoundary = "Revert unused service and tests; no data or runtime changes."
