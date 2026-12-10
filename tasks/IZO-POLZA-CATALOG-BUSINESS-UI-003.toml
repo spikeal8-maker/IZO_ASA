@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-BUSINESS-UI-003"
+baseSha = "5389553e2005e32e85e0fdee882f8822b44623a7"
+goal = "Deliver a Polza business catalog by model type, verified RUB unit and estimated contribution."
+userOutcome = "Admin sees a readable catalog akin to OpenRouter and can correctly edit existing draft prices."
+beforeScenario = "Flat catalog has no group navigation or contribution, and clear-price reuses old value."
+afterScenario = "Typed tabs, search, labels, honest estimates and explicit nullable draft writes work on existing contracts."
+nonGoals = [
+  "No billing, access publication, CRM, secrets, paid calls or production actions in this package.",
+]
+declaredFiles = [
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/polzaCatalogBusiness.test.ts",
+  "frontend/e2e-polza-readonly-catalog-001.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-CATALOG-BUSINESS-UI-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 560
+acceptance = [
+  "Clear labels for capability, provider maker/date, quoted RUB and units; 6 cost and 10 retail -> 4 and 40%; conditional or mismatched price does not get universal margin; clear nullable drafts persist without writes to other model rows.",
+]
+requiredEvidence = [
+  "Focused math, browser desktop/phone fixtures and full lint/typecheck.",
+]
+targetedTests = [
+  "frontend/polzaCatalogBusiness.test.ts",
+  "frontend/e2e-polza-readonly-catalog-001.mjs",
+]
+fileGrowthExpectations = [
+  "One stateless calculation helper and bounded changes to existing UI.",
+]
+forbiddenOperations = [
+  "Do not edit servers or expose real keys or trigger provider use.",
+]
+rollbackBoundary = "Revert UI; no data migration or actual billing change."

@@ -1,5 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
+import {
+  GROUP_LABELS,
+  catalogDateLabel,
+  directionEconomics,
+  filterRows,
+  formatMarginBps,
+  formatRubScaled,
+  groupRows,
+  makerLabel,
+  quotedUnitsLabel,
+  type CatalogBusinessRow,
+  type CatalogGroup,
+} from './polzaCatalogBusiness'
 import './adminPolza.css'
 
 const endpoint = '/admin/polza'
@@ -10,7 +23,7 @@ type Row = { modelId: string } & Record<PriceField, string | null>
 type Pricing = { revision: number; rows: Row[] }
 type Balance = { verified: boolean; reason?: string; balanceReason?: string; keyUsageRub?: Record<string, string | null>; balanceRub?: Record<string, string> }
 type Settings = { configured: boolean; pricing: Pricing }
-type CatalogRow = { upstreamId: string; name: string; inputPerMillionRub: string | null; outputPerMillionRub: string | null }
+type CatalogRow = { upstreamId: string; name: string; inputPerMillionRub: string | null; outputPerMillionRub: string | null } & CatalogBusinessRow
 type Catalog = { revision: number; fetchedAt: string | null; lastError: { at: string; code: string } | null; rows: CatalogRow[] }
 
 const rub = /^[0-9]{1,10}(?:\.[0-9]{1,8})?$/
@@ -69,6 +82,24 @@ function catalogStatusText(catalog: Catalog | null): string {
   return when ? `Каталог обновлён: ${when} (ревизия ${catalog.revision}).` : 'Каталог ещё не обновлялся.'
 }
 
+function economicsCell(economics: ReturnType<typeof directionEconomics>) {
+  if (!economics.comparable) {
+    return <span className="polza-margin-unavailable" title={economics.reason ?? undefined}>не сравнимо</span>
+  }
+  if (economics.contributionScaled === null) {
+    return <span className="polza-margin-unavailable" title={economics.reason ?? undefined}>—</span>
+  }
+  const contribution = formatRubScaled(economics.contributionScaled)
+  return <span className="polza-margin-estimate" title="Оценка по каталожной цене провайдера">
+    {contribution} ₽/млн{economics.marginBps === null ? '' : ' · ' + formatMarginBps(economics.marginBps)}
+  </span>
+}
+
+function providerPriceCell(value: string | null | undefined, row: CatalogBusinessRow, native = false) {
+  const quote = row.pricingVerified && value != null ? value + ' ₽' : native ? quotedUnitsLabel(row) : '—'
+  return quote !== '—' && row.pricingConditional ? quote + ' (условная ставка)' : quote
+}
+
 export default function AdminPolza() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [rows, setRows] = useState<Row[]>([])
@@ -77,22 +108,28 @@ export default function AdminPolza() {
   const [message, setMessage] = useState('')
   const [balance, setBalance] = useState<Balance | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [izo, setIzo] = useState<Record<string, { priceIn: string | null; priceOut: string | null }>>({})
+  const [izo, setIzo] = useState<Record<string, Partial<Pick<Row, 'priceIn' | 'priceOut'>>>>({})
+  const [search, setSearch] = useState('')
+  const [selectedGroup, setSelectedGroup] = useState<CatalogGroup | null>(null)
 
   useEffect(() => {
     let current = true
     void request<Settings>('/settings').then((state) => {
       if (!current) return
       setSettings(state); setRows(state.pricing.rows)
-      setIzo(Object.fromEntries(state.pricing.rows
-        .filter((row) => draftModelId.test(row.modelId))
-        .map((row) => [row.modelId, { priceIn: row.priceIn, priceOut: row.priceOut }])))
+
     }).catch(() => { if (current) setMessage('Не удалось загрузить настройки Polza AI.') })
     void request<{ catalog: Catalog }>('/catalog').then((state) => {
       if (current) setCatalog(state.catalog)
     }).catch(() => undefined)
     return () => { current = false }
   }, [])
+
+  const savedPrices = useMemo(() => new Map(settings?.pricing.rows.map((row) => [row.modelId, row])), [settings?.pricing.rows])
+  const grouped = useMemo(() => groupRows(filterRows(catalog?.rows ?? [], search)), [catalog, search])
+  const activeGroup = selectedGroup && grouped.some((g) => g.group === selectedGroup)
+    ? selectedGroup
+    : grouped[0]?.group ?? null
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -138,30 +175,21 @@ export default function AdminPolza() {
 
   function saveIzoPrices() {
     if (!settings || !catalog) return
-    const editable = catalog.rows.filter((row) => draftModelId.test(row.upstreamId))
-    const skipped = catalog.rows.length - editable.length
-    const previous = new Map(settings.pricing.rows.map((row) => [row.modelId, row]))
-    const merged: Row[] = settings.pricing.rows.filter((row) => !catalog.rows.some((item) => item.upstreamId === row.modelId))
-    for (const row of editable) {
-      const old = previous.get(row.upstreamId)
-      const edit = izo[row.upstreamId]
-      if (!old && !edit?.priceIn && !edit?.priceOut) continue
-      merged.push({
-        modelId: row.upstreamId,
-        costIn: old?.costIn ?? null, costOut: old?.costOut ?? null,
-        priceIn: edit?.priceIn ?? old?.priceIn ?? null,
-        priceOut: edit?.priceOut ?? old?.priceOut ?? null,
-      })
+    const merged = new Map(savedPrices)
+    const allowed = new Set(catalog.rows.map((row) => row.upstreamId).filter((id) => draftModelId.test(id)))
+    for (const [modelId, edit] of Object.entries(izo)) {
+      if (allowed.has(modelId)) merged.set(modelId, { ...emptyRow, ...savedPrices.get(modelId), modelId, ...edit })
     }
-    if (merged.length > 120) {
+    if (merged.size > 120) {
       setMessage('Строк цен слишком много (не больше 120). Убери лишние модели из проекта цен.')
       return
     }
     void run(async () => {
-      const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', { revision: settings.pricing.revision, rows: merged })
+      const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', { revision: settings.pricing.revision, rows: [...merged.values()] })
       setSettings((current) => current && { ...current, pricing: state.pricing })
       setRows(state.pricing.rows)
-      setMessage(skipped ? `Цены ИЗО сохранены. ${skipped} моделей без корректного ID пропущены.` : 'Цены ИЗО сохранены. Списания не изменились.')
+      setIzo({})
+      setMessage('Цены ИЗО сохранены. Списания не изменились.')
     })
   }
 
@@ -204,28 +232,52 @@ export default function AdminPolza() {
     <p role="status">{message}</p>
     <article className="card">
       <h2>Каталог моделей и цен Polza AI</h2>
-      <p>Цены провайдера — Polza AI, рубли за 1 млн токенов, только для чтения; «—» означает, что цена не подтверждена. Цены ИЗО редактируются отдельно и не влияют на списания. Обновление — это один read-only запрос без ключа и без платных операций.</p>
+      <p>Цены провайдера — Polza AI, только для чтения; «—» означает, что цена не подтверждена. Маржа — оценка по каталожной цене провайдера и цене ИЗО, не фактическое списание. Обновление — один read-only запрос без ключа и без платных операций.</p>
       <p><strong>{catalogStatusText(catalog)}</strong></p>
       <div className="polza-controls">
         <button type="button" disabled={busy || !settings} onClick={refreshCatalog}>Обновить каталог</button>
         <button type="button" disabled={busy || !settings || !catalog || !catalog.rows.some((row) => draftModelId.test(row.upstreamId))} onClick={saveIzoPrices}>Сохранить цены ИЗО</button>
+        <label>Поиск<input type="search" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} placeholder="модель или ID" disabled={!catalog} /></label>
       </div>
-      {catalog && catalog.rows.length > 0 && <div className="polza-table"><table>
-        <thead><tr><th>ID модели</th><th>Провайдер: вход, ₽/млн</th><th>Провайдер: выход, ₽/млн</th><th>ИЗО: вход, ₽/млн</th><th>ИЗО: выход, ₽/млн</th></tr></thead>
-        <tbody>{catalog.rows.map((row, i) => {
-          const edit = izo[row.upstreamId] || { priceIn: null, priceOut: null }
-          const editable = draftModelId.test(row.upstreamId)
-          return <tr key={row.upstreamId}>
-            <td>{row.name && row.name !== row.upstreamId ? `${row.name} (${row.upstreamId})` : row.upstreamId}</td>
-            <td>{row.inputPerMillionRub === null ? <span title="Цена не подтверждена провайдером">—</span> : row.inputPerMillionRub + ' ₽'}</td>
-            <td>{row.outputPerMillionRub === null ? <span title="Цена не подтверждена провайдером">—</span> : row.outputPerMillionRub + ' ₽'}</td>
-            {(['priceIn', 'priceOut'] as const).map((field, j) => <td key={field}>
-              <input aria-label={`${j === 0 ? 'ИЗО вход' : 'ИЗО выход'}, строка ${i + 1}`} inputMode="decimal" maxLength={19} disabled={busy || !settings || !editable}
-                value={edit[field] ?? ''}
-                onChange={(e) => setIzo((current) => ({ ...current, [row.upstreamId]: { ...edit, [field]: e.target.value.trim().replace(',', '.') || null } }))} />
-            </td>)}
-          </tr>
-        })}</tbody>
+      {grouped.length > 0 && <nav className="polza-tabs" aria-label="Группы моделей">
+        {grouped.map(({ group, rows: groupRowsList }) => (
+          <button key={group} type="button" aria-pressed={activeGroup === group} onClick={() => setSelectedGroup(group)} className={activeGroup === group ? 'active' : ''}>
+            {GROUP_LABELS[group]} ({groupRowsList.length})
+          </button>
+        ))}
+      </nav>}
+      {catalog && catalog.rows.length > 0 && grouped.length === 0 && <p>Ничего не найдено по запросу «{search.trim()}».</p>}
+      {grouped.length > 0 && <div className="polza-table"><table>
+        <thead><tr>
+          <th>Модель</th><th>Производитель</th><th>Дата каталога</th><th>Тип</th>
+          <th>Провайдер: вход, ₽/млн</th><th>Провайдер: выход, ₽/млн</th>
+          <th>ИЗО: вход, ₽/млн</th><th>ИЗО: выход, ₽/млн</th>
+          <th>Маржа: вход</th><th>Маржа: выход</th>
+        </tr></thead>
+        {grouped.filter((g) => g.group === activeGroup).map(({ group, rows: groupRowsList }) => <tbody key={group}>
+          <tr className="polza-group-row"><th colSpan={10} scope="colgroup">{GROUP_LABELS[group]} ({groupRowsList.length})</th></tr>
+          {groupRowsList.map((row, i) => {
+            const edit = { ...savedPrices.get(row.upstreamId), ...izo[row.upstreamId] }
+            const editable = draftModelId.test(row.upstreamId)
+            const inputEconomics = directionEconomics(row, edit.priceIn, 'in')
+            const outputEconomics = directionEconomics(row, edit.priceOut, 'out')
+            return <tr key={row.upstreamId}>
+              <td>{row.name && row.name !== row.upstreamId ? `${row.name} (${row.upstreamId})` : row.upstreamId}</td>
+              <td>{makerLabel(row)}</td>
+              <td>{catalogDateLabel(row)}</td>
+              <td>{row.modelType ?? '—'}</td>
+              <td>{providerPriceCell(row.inputPerMillionRub, row, true)}</td>
+              <td>{providerPriceCell(row.outputPerMillionRub, row)}</td>
+              {(['priceIn', 'priceOut'] as const).map((field, j) => <td key={field}>
+                <input aria-label={`${j === 0 ? 'ИЗО вход' : 'ИЗО выход'}, строка ${i + 1}`} inputMode="decimal" maxLength={19} disabled={busy || !settings || !editable}
+                  value={edit[field] ?? ''}
+                  onChange={(e) => setIzo((current) => ({ ...current, [row.upstreamId]: { ...current[row.upstreamId], [field]: e.target.value.trim().replace(',', '.') || null } }))} />
+              </td>)}
+              <td>{economicsCell(inputEconomics)}</td>
+              <td>{economicsCell(outputEconomics)}</td>
+            </tr>
+          })}
+        </tbody>)}
       </table></div>}
       {catalog && catalog.rows.length === 0 && catalog.fetchedAt && <p>В каталоге нет моделей.</p>}
     </article>
