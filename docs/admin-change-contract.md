@@ -205,7 +205,7 @@ routers.
   ],
   "model_pages": [
 {"id":"api","label":"OpenRouter","path":"/admin/models/openrouter/text"}, {"id":"polza","label":"Polza AI","path":"/admin/models/polza"},
-{"id":"config","label":"Config UI","path":"/admin/models/config-ui"},
+{"id":"config","label":"Config UI","path":"/admin/models/config-ui"}, {"id":"izochat","label":"ИЗОчат","path":"/admin/models/izochat"},
 {"id":"energy","label":"Энергопотребление","path":"/admin/models/energy"},
 {"id":"voice","label":"Голосовой ввод","path":"/admin/models/voice-input"},
 {"id":"improve","label":"Улучшение промпта","path":"/admin/models/prompt-improvement"}
