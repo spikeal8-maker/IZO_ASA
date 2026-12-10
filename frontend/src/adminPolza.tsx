@@ -10,8 +10,11 @@ type Row = { modelId: string } & Record<PriceField, string | null>
 type Pricing = { revision: number; rows: Row[] }
 type Balance = { verified: boolean; reason?: string; balanceReason?: string; keyUsageRub?: Record<string, string | null>; balanceRub?: Record<string, string> }
 type Settings = { configured: boolean; pricing: Pricing }
+type CatalogRow = { upstreamId: string; name: string; inputPerMillionRub: string | null; outputPerMillionRub: string | null }
+type Catalog = { revision: number; fetchedAt: string | null; lastError: { at: string; code: string } | null; rows: CatalogRow[] }
 
 const rub = /^[0-9]{1,10}(?:\.[0-9]{1,8})?$/
+const draftModelId = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const emptyRow: Row = { modelId: '', costIn: null, costOut: null, priceIn: null, priceOut: null }
 const messages: Record<string, string> = {
   NO_KEY: 'Сначала сохрани API-ключ.',
@@ -20,6 +23,18 @@ const messages: Record<string, string> = {
   RATE_LIMITED: 'Polza AI ограничила частоту проверок. Попробуй позже.',
   PROVIDER_UNAVAILABLE: 'Не удалось связаться с Polza AI.',
   INVALID_RESPONSE: 'Polza AI вернула неожиданный формат баланса.',
+}
+const catalogErrors: Record<string, string> = {
+  POLZA_CATALOG_UNREACHABLE: 'Каталог Polza AI недоступен.',
+  POLZA_CATALOG_OFFLINE: 'Каталог выключен: приватный маршрут не настроен.',
+  POLZA_CATALOG_SOCK_INVALID: 'Приватный маршрут каталога настроен неверно.',
+  POLZA_CATALOG_TRANSPORT_UNAVAILABLE: 'Приватный маршрут каталога недоступен на этом сервере.',
+  POLZA_CATALOG_HTTP_ERROR: 'Polza AI ответила ошибкой на запрос каталога.',
+  POLZA_CATALOG_INVALID: 'Polza AI вернула каталог в неожиданном формате.',
+  POLZA_CATALOG_TOO_LARGE: 'Каталог слишком большой и не сохранён.',
+  POLZA_RESPONSE_TOO_LARGE: 'Каталог слишком большой и не сохранён.',
+  POLZA_CONTENT_ENCODING_UNSUPPORTED: 'Каталог пришёл в неожиданном формате.',
+  POLZA_CATALOG_SETTINGS_UNAVAILABLE: 'Хранилище каталога повреждено — нужен администратор.',
 }
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -32,13 +47,26 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
     }),
   })
   if (!response.ok) {
+    const payload = await response.json().catch(() => null)
+    const detail = typeof payload?.detail === 'string' ? payload.detail : ''
     throw new Error(response.status === 409
       ? 'Цены были изменены в другой вкладке. Обнови страницу перед сохранением.'
       : response.status === 422 ? 'Проверь формат ключа, ID модели и цен.'
         : response.status === 401 || response.status === 403 ? 'Нужен вход с правами администратора.'
-          : 'Операцию не удалось подтвердить. Обнови страницу и проверь состояние.')
+          : response.status === 502 ? catalogErrors[detail] || 'Не удалось обновить каталог.'
+            : 'Операцию не удалось подтвердить. Обнови страницу и проверь состояние.')
   }
   return response.json() as Promise<T>
+}
+
+function catalogStatusText(catalog: Catalog | null): string {
+  if (!catalog) return 'Каталог не загружен.'
+  const when = catalog.fetchedAt ? new Date(catalog.fetchedAt).toLocaleString('ru-RU') : null
+  if (catalog.lastError) {
+    const problem = catalogErrors[catalog.lastError.code] || 'Обновление каталога не удалось.'
+    return when ? `${problem} Показан последний успешный снимок от ${when}.` : problem
+  }
+  return when ? `Каталог обновлён: ${when} (ревизия ${catalog.revision}).` : 'Каталог ещё не обновлялся.'
 }
 
 export default function AdminPolza() {
@@ -48,12 +76,21 @@ export default function AdminPolza() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [balance, setBalance] = useState<Balance | null>(null)
+  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [izo, setIzo] = useState<Record<string, { priceIn: string | null; priceOut: string | null }>>({})
 
   useEffect(() => {
     let current = true
     void request<Settings>('/settings').then((state) => {
-      if (current) { setSettings(state); setRows(state.pricing.rows) }
+      if (!current) return
+      setSettings(state); setRows(state.pricing.rows)
+      setIzo(Object.fromEntries(state.pricing.rows
+        .filter((row) => draftModelId.test(row.modelId))
+        .map((row) => [row.modelId, { priceIn: row.priceIn, priceOut: row.priceOut }])))
     }).catch(() => { if (current) setMessage('Не удалось загрузить настройки Polza AI.') })
+    void request<{ catalog: Catalog }>('/catalog').then((state) => {
+      if (current) setCatalog(state.catalog)
+    }).catch(() => undefined)
     return () => { current = false }
   }, [])
 
@@ -82,21 +119,49 @@ export default function AdminPolza() {
     })
   }
 
-  function savePrices(event: FormEvent) {
-    event.preventDefault()
-    if (!settings) return
-    const next = rows.map((row) => ({ ...row, modelId: row.modelId.trim() }))
-    if (next.some((row) => !row.modelId.includes('/') || fields.some((field) => row[field] !== null && !rub.test(row[field]!)))) {
-      setMessage('Укажи ID вида провайдер/модель и неотрицательные цены с точкой или запятой.')
+  function refreshCatalog() {
+    void run(async () => {
+      try {
+        const state = await request<{ catalog: Catalog }>('/catalog/refresh', 'POST')
+        setCatalog(state.catalog)
+        setMessage(state.catalog.rows.length
+          ? 'Каталог обновлён без платного запроса. Цены провайдера — только для чтения.'
+          : 'Каталог обновлён: в нём нет моделей.')
+      } catch (error) {
+        // Surface the server-side provenance: last good snapshot + lastError.
+        const fresh = await request<{ catalog: Catalog }>('/catalog').catch(() => null)
+        if (fresh) setCatalog(fresh.catalog)
+        throw error
+      }
+    })
+  }
+
+  function saveIzoPrices() {
+    if (!settings || !catalog) return
+    const editable = catalog.rows.filter((row) => draftModelId.test(row.upstreamId))
+    const skipped = catalog.rows.length - editable.length
+    const previous = new Map(settings.pricing.rows.map((row) => [row.modelId, row]))
+    const merged: Row[] = settings.pricing.rows.filter((row) => !catalog.rows.some((item) => item.upstreamId === row.modelId))
+    for (const row of editable) {
+      const old = previous.get(row.upstreamId)
+      const edit = izo[row.upstreamId]
+      if (!old && !edit?.priceIn && !edit?.priceOut) continue
+      merged.push({
+        modelId: row.upstreamId,
+        costIn: old?.costIn ?? null, costOut: old?.costOut ?? null,
+        priceIn: edit?.priceIn ?? old?.priceIn ?? null,
+        priceOut: edit?.priceOut ?? old?.priceOut ?? null,
+      })
+    }
+    if (merged.length > 120) {
+      setMessage('Строк цен слишком много (не больше 120). Убери лишние модели из проекта цен.')
       return
     }
     void run(async () => {
-      const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', {
-        revision: settings.pricing.revision, rows: next,
-      })
-      setSettings((previous) => previous && { ...previous, pricing: state.pricing })
+      const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', { revision: settings.pricing.revision, rows: merged })
+      setSettings((current) => current && { ...current, pricing: state.pricing })
       setRows(state.pricing.rows)
-      setMessage('Проект цен сохранён. Списания не изменились.')
+      setMessage(skipped ? `Цены ИЗО сохранены. ${skipped} моделей без корректного ID пропущены.` : 'Цены ИЗО сохранены. Списания не изменились.')
     })
   }
 
@@ -138,9 +203,52 @@ export default function AdminPolza() {
     </article>
     <p role="status">{message}</p>
     <article className="card">
+      <h2>Каталог моделей и цен Polza AI</h2>
+      <p>Цены провайдера — Polza AI, рубли за 1 млн токенов, только для чтения; «—» означает, что цена не подтверждена. Цены ИЗО редактируются отдельно и не влияют на списания. Обновление — это один read-only запрос без ключа и без платных операций.</p>
+      <p><strong>{catalogStatusText(catalog)}</strong></p>
+      <div className="polza-controls">
+        <button type="button" disabled={busy || !settings} onClick={refreshCatalog}>Обновить каталог</button>
+        <button type="button" disabled={busy || !settings || !catalog || !catalog.rows.some((row) => draftModelId.test(row.upstreamId))} onClick={saveIzoPrices}>Сохранить цены ИЗО</button>
+      </div>
+      {catalog && catalog.rows.length > 0 && <div className="polza-table"><table>
+        <thead><tr><th>ID модели</th><th>Провайдер: вход, ₽/млн</th><th>Провайдер: выход, ₽/млн</th><th>ИЗО: вход, ₽/млн</th><th>ИЗО: выход, ₽/млн</th></tr></thead>
+        <tbody>{catalog.rows.map((row, i) => {
+          const edit = izo[row.upstreamId] || { priceIn: null, priceOut: null }
+          const editable = draftModelId.test(row.upstreamId)
+          return <tr key={row.upstreamId}>
+            <td>{row.name && row.name !== row.upstreamId ? `${row.name} (${row.upstreamId})` : row.upstreamId}</td>
+            <td>{row.inputPerMillionRub === null ? <span title="Цена не подтверждена провайдером">—</span> : row.inputPerMillionRub + ' ₽'}</td>
+            <td>{row.outputPerMillionRub === null ? <span title="Цена не подтверждена провайдером">—</span> : row.outputPerMillionRub + ' ₽'}</td>
+            {(['priceIn', 'priceOut'] as const).map((field, j) => <td key={field}>
+              <input aria-label={`${j === 0 ? 'ИЗО вход' : 'ИЗО выход'}, строка ${i + 1}`} inputMode="decimal" maxLength={19} disabled={busy || !settings || !editable}
+                value={edit[field] ?? ''}
+                onChange={(e) => setIzo((current) => ({ ...current, [row.upstreamId]: { ...edit, [field]: e.target.value.trim().replace(',', '.') || null } }))} />
+            </td>)}
+          </tr>
+        })}</tbody>
+      </table></div>}
+      {catalog && catalog.rows.length === 0 && catalog.fetchedAt && <p>В каталоге нет моделей.</p>}
+    </article>
+    <article className="card">
       <h2>Проект цен на текстовые модели</h2>
       <p>Рубли за 1 млн токенов. Пустое поле означает «не задано», а не нулевую цену. Проект не участвует в списаниях и не включает платную генерацию.</p>
-      <form onSubmit={savePrices}>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        if (!settings) return
+        const next = rows.map((row) => ({ ...row, modelId: row.modelId.trim() }))
+        if (next.some((row) => !row.modelId.includes('/') || fields.some((field) => row[field] !== null && !rub.test(row[field]!)))) {
+          setMessage('Укажи ID вида провайдер/модель и неотрицательные цены с точкой или запятой.')
+          return
+        }
+        void run(async () => {
+          const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', {
+            revision: settings.pricing.revision, rows: next,
+          })
+          setSettings((previous) => previous && { ...previous, pricing: state.pricing })
+          setRows(state.pricing.rows)
+          setMessage('Проект цен сохранён. Списания не изменились.')
+        })
+      }}>
         <div className="polza-table"><table><thead><tr><th>Точный ID модели Polza AI</th>{labels.map((label) => <th key={label}>{label}, ₽</th>)}<th>Действие</th></tr></thead>
           <tbody>{rows.map((row, i) => <tr key={i}>
             <td><input aria-label={`ID модели, строка ${i + 1}`} placeholder="провайдер/модель" value={row.modelId} maxLength={192} required disabled={busy || !settings} onChange={(e) => update(i, { modelId: e.target.value })} /></td>

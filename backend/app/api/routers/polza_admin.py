@@ -15,6 +15,8 @@ from fastapi.responses import JSONResponse
 
 from ...integrations.polza_balance import check_polza_key
 from ...security.secret_store import SecretStoreError
+from ...services import polza_catalog
+from ...services.polza_catalog import PolzaCatalogError
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
@@ -81,6 +83,7 @@ def _pricing(conn: Any) -> dict:
 
 def create_polza_admin_router(
     deps: Any, probe: Callable[[str], Awaitable[dict]] = check_polza_key,
+    catalog_fetch: Callable[[], Awaitable[list[dict]]] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/polza")
 
@@ -154,5 +157,39 @@ def create_polza_admin_router(
             )
             audit(conn, actor, "pricing_saved", request, {"revision": rev + 1, "modelCount": len(rows)})
         return result({"pricing": value})
+
+    @router.get("/catalog")
+    async def catalog(request: Request) -> JSONResponse:
+        deps.require_admin(request)
+        with closing(deps.db()) as conn, conn:
+            try:
+                return result({"catalog": polza_catalog.catalog_state(conn)})
+            except PolzaCatalogError as exc:
+                raise HTTPException(exc.status_code or 503, exc.code) from None
+
+    @router.post("/catalog/refresh")
+    async def catalog_refresh(request: Request) -> JSONResponse:
+        actor = deps.require_admin(request)
+        now = datetime.now(timezone.utc).isoformat()
+        try:
+            rows = await (catalog_fetch or polza_catalog.fetch_private_catalog)()
+        except (PolzaCatalogError, ValueError) as exc:
+            code = getattr(exc, "code", None) or "POLZA_CATALOG_UNREACHABLE"
+            try:
+                with closing(deps.db()) as conn, conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    polza_catalog.record_refresh_failure(conn, code, now=now)
+                    audit(conn, actor, "catalog_refresh_failed", request, {"code": code})
+            except PolzaCatalogError:
+                raise HTTPException(503, "POLZA_CATALOG_SETTINGS_UNAVAILABLE") from None
+            raise HTTPException(502, code) from None
+        try:
+            with closing(deps.db()) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                state = polza_catalog.save_refreshed(conn, rows, now=now)
+                audit(conn, actor, "catalog_refreshed", request, {"modelCount": len(rows), "fetchedAt": now})
+        except PolzaCatalogError:
+            raise HTTPException(503, "POLZA_CATALOG_SETTINGS_UNAVAILABLE") from None
+        return result({"catalog": state})
 
     return router
