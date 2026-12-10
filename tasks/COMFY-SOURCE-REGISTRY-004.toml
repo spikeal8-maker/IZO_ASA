@@ -1,0 +1,78 @@
+manifestVersion = 1
+id = "COMFY-SOURCE-REGISTRY-004"
+baseSha = "2fb310efb5454bbc567b488670cb31a1840655ab"
+goal = "Show and switch only enrolled private ComfyUI sources separately from 4B and 9B mode, with no arbitrary outbound URL and safe in-flight jobs."
+userOutcome = "The IZO admin can see the current source, test an approved source, and safely save it without changing generation profiles."
+beforeScenario = "The current school's private bridge works but the source is fixed in deployment and invisible in the editor."
+afterScenario = "Config UI shows enrolled source, server and probe result; reads check actual nodes/assets, activation keeps current choice on failure or active jobs, and the known bootstrap route stays authoritative until explicitly changed."
+nonGoals = [
+  "No arbitrary URL access, paid generation, other provider/network/DNS changes",
+  "No history, Qwen default, Polza, price or voice settings modifications",
+]
+declaredFiles = [
+  "tools/test_admin_mutation_audit.py",
+  "docs/admin-panel-guide.md",
+  "docs/context/admin-control-center.md",
+  "architecture/contract.json",
+  "backend/app/api/routers/comfyui_config.py",
+  "backend/app/api/routers/comfyui_source.py",
+  "backend/app/services/comfyui_bridge_probe.py",
+  "backend/app/services/comfyui_source_settings.py",
+  "backend/main.py",
+  "backend/test_comfyui_source_probe_canonical.py",
+  "backend/test_comfyui_source_settings.py",
+  "backend/SYMBOL_MAP.md",
+  "frontend/e2e-comfy-source-settings-001.mjs",
+  "frontend/src/adminComfyUiSource.tsx",
+  "frontend/src/adminModels.tsx",
+  "frontend/src/adminModelsCss.ts",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/admin-mutation-audit.md",
+  "docs/izo-model-settings-runbook.md",
+  "tasks/COMFY-SOURCE-REGISTRY-004.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "ops/**",
+  ".github/**",
+  "frontend/src/newUi.tsx",
+  "frontend/src/LegacyApp.tsx",
+  "backend/app/api/routers/polza_admin.py",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "frontend/src/adminModels.tsx",
+]
+domain = "admin-config-ui"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 8
+maxChangedLines = 3000
+acceptance = [
+  "Only enrolled private sources dispatch reads; current bootstrap URL preserved",
+  "Known canonical bridge two-read node and FLUX asset probe works with no generation",
+  "Fresh same-source probe and revision required to save, active jobs block atomically",
+  "Browser separate server/model selection and settings persistence, other providers unchanged",
+]
+requiredEvidence = [
+  "Focused regression, independent local bridge proof, generated maps, exact native/CI and staged runtime",
+]
+targetedTests = [
+  "backend/test_comfyui_source_settings.py",
+  "backend/test_comfyui_source_probe_canonical.py",
+  "backend/test_admin_v2.py",
+  "frontend/e2e-comfy-source-settings-001.mjs",
+]
+fileGrowthExpectations = [
+  "No growth of protected main.py/adminModels.tsx and only exact six reviewed Comfy route entries, no loosened thresholds; existing Config UI mutation router and CSS extracted only to make room",
+]
+forbiddenOperations = [
+  "No production or key/account mutation from source work",
+  "No network outside approved test resources",
+  "No security/scope or CI bypasses",
+]
+rollbackBoundary = "Revert source settings while preserving current enrolled bridge, live DB/settings and all previously received jobs."

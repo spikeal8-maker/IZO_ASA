@@ -44,6 +44,15 @@ except ImportError:
     from app.api.routers.openrouter_keys import OpenRouterKeyDependencies, create_openrouter_key_router, secret_auditor
 
 try:
+    from .app.api.routers.comfyui_config import ComfyUiConfigDependencies, create_comfyui_config_router
+    from .app.api.routers.comfyui_source import ComfyUISourceDependencies, create_comfyui_source_router
+    from .app.services.comfyui_source_settings import apply_saved_comfyui_source_at_startup
+except ImportError:
+    from app.api.routers.comfyui_config import ComfyUiConfigDependencies, create_comfyui_config_router
+    from app.api.routers.comfyui_source import ComfyUISourceDependencies, create_comfyui_source_router
+    from app.services.comfyui_source_settings import apply_saved_comfyui_source_at_startup
+
+try:
     from .app.integrations.smtp import SmtpConfig, SmtpError, SmtpMessage, send_smtp_email, verify_smtp_connection
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.integrations.smtp import SmtpConfig, SmtpError, SmtpMessage, send_smtp_email, verify_smtp_connection
@@ -1349,10 +1358,6 @@ class AdminDeleteImageV2Request(BaseModel):
     reason: str = ""
 
 
-class AdminConfigUiActionV2Request(BaseModel):
-    reason: str = ""
-
-
 class AdminMailTestV2Request(BaseModel):
     email: str = ""
     template: Literal["verify_email", "support_reply", "system_notice"] = "verify_email"
@@ -1609,11 +1614,6 @@ class AdminPromoRequest(BaseModel):
 
 class AdminSettingsRequest(BaseModel):
     settings: dict[str, Any]
-
-
-class AdminConfigUiSwitchRequest(BaseModel):
-    profileId: Literal["flux_klein_9b", "flux_klein_4b"]
-    reason: str = Field(default="глобальное переключение Config UI", min_length=3, max_length=300)
 
 
 class AdminSecretKeyRequest(BaseModel):
@@ -7548,6 +7548,7 @@ async def startup() -> None:
         assert_release_schema_compatible(RELEASE_IDENTITY, schema_version)
     validate_session_crypto_config()
     init_db()
+    apply_saved_comfyui_source_at_startup(db, _apply_comfyui_base_url)
     preserve_history = history_replay.history_preservation_enabled(os.environ)
     if not preserve_history:
         video_cleanup = drain_video_file_deletions(limit=200)
@@ -15070,72 +15071,38 @@ async def admin_config_ui_status_v2(request: Request) -> dict[str, Any]:
     return await compute_config_ui_status()
 
 
-@app.post("/api/admin/config-ui/reload-v2")
-async def admin_config_ui_reload_v2(req: AdminConfigUiActionV2Request, request: Request) -> dict[str, Any]:
-    admin = require_trusted_admin(request)
-    reason = truncate_admin_text(req.reason, 300).strip()
-    if not reason:
-        raise HTTPException(400, "Укажите причину.")
-    await interrupt_comfyui_prompt()
-    freed = await free_comfyui_models()
+def _invalidate_admin_models_page_cache() -> None:
     _admin_models_page_cache["ts"] = 0.0
     _admin_models_page_cache["data"] = None
-    status = await compute_config_ui_status()
-    with db() as conn:
-        record_audit_log(
-            conn,
-            "admin_config_ui_reload",
-            actor_internal_user_id=admin["internal_user_id"],
-            entity_type="system",
-            entity_id="config-ui",
-            after={"reason": reason, "status": status.get("status"), "memory_freed": freed},
-            request=request,
-        )
-    return {"ok": True, "reloaded": True, "memoryFreed": freed, "status": status}
 
 
-@app.post("/api/admin/config-ui/switch-v2")
-async def admin_config_ui_switch_v2(req: AdminConfigUiSwitchRequest, request: Request) -> dict[str, Any]:
-    admin = require_trusted_admin(request)
-    before = get_model_settings().get("editModelProfile") or "flux_klein_9b"
-    await interrupt_comfyui_prompt()
-    freed = await free_comfyui_models()
-    _save_setting("models", {"editModelProfile": req.profileId, "poseModelProfile": req.profileId})
-    current_routes = (_saved_setting("generation_routes") or {}).get("routes") or []
-    if current_routes:
-        _save_setting("generation_routes", {"routes": [{**route, "modelProfileId": req.profileId} if route.get("provider") == "local" else route for route in current_routes]})
-    _admin_models_page_cache["ts"] = 0.0
-    _admin_models_page_cache["data"] = None
-    status = await compute_config_ui_status()
-    with db() as conn:
-        record_audit_log(conn, "admin_config_ui_switch", actor_internal_user_id=admin["internal_user_id"], entity_type="system", entity_id="config-ui", before={"profileId": before}, after={"profileId": req.profileId, "reason": req.reason, "memory_freed": freed}, request=request)
-    return {"ok": True, "profileId": req.profileId, "memoryFreed": freed, "status": status}
+def _apply_comfyui_base_url(url: str) -> None:
+    global COMFYUI_BASE_URL
+    COMFYUI_BASE_URL = url
+    _invalidate_admin_models_page_cache()
 
 
-@app.post("/api/admin/config-ui/interrupt-v2")
-async def admin_config_ui_interrupt_v2(req: AdminConfigUiActionV2Request, request: Request) -> dict[str, Any]:
-    admin = require_trusted_admin(request)
-    reason = truncate_admin_text(req.reason, 300).strip()
-    if not reason:
-        raise HTTPException(400, "Укажите причину.")
-    active_before = [
-        item.get("id")
-        for item in jobs.values()
-        if item.get("status") in {"queued", "running", "uploading", "sent_to_comfyui", "sent_to_openrouter"}
-    ]
-    await interrupt_comfyui_prompt()
-    status = await compute_config_ui_status()
-    with db() as conn:
-        record_audit_log(
-            conn,
-            "admin_config_ui_interrupt",
-            actor_internal_user_id=admin["internal_user_id"],
-            entity_type="system",
-            entity_id="comfyui",
-            after={"reason": reason, "active_jobs_before": active_before, "status": status.get("status")},
-            request=request,
-        )
-    return {"ok": True, "interrupted": True, "active_jobs_before": active_before, "status": status}
+app.include_router(create_comfyui_config_router(ComfyUiConfigDependencies(
+    require_admin=require_trusted_admin,
+    truncate_admin_text=truncate_admin_text,
+    interrupt_comfyui_prompt=lambda: interrupt_comfyui_prompt(),
+    free_comfyui_models=lambda: free_comfyui_models(),
+    invalidate_models_page_cache=_invalidate_admin_models_page_cache,
+    compute_config_ui_status=compute_config_ui_status,
+    db=db,
+    audit=record_audit_log,
+    get_model_settings=get_model_settings,
+    save_setting=lambda key, value: _save_setting(key, value),
+    saved_setting=lambda key: _saved_setting(key),
+    snapshot_active_job_ids=lambda: [item.get("id") for item in jobs.values() if item.get("status") in {"queued", "running", "uploading", "sent_to_comfyui", "sent_to_openrouter"}],
+)))
+app.include_router(create_comfyui_source_router(ComfyUISourceDependencies(
+    db=db,
+    require_admin=require_trusted_admin,
+    audit=record_audit_log,
+    get_base_url=lambda: COMFYUI_BASE_URL,
+    apply_base_url=_apply_comfyui_base_url,
+)))
 
 
 # ── Админ → Модели v2 ───────────────────────────────────────────────────────

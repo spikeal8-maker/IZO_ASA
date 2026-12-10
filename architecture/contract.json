@@ -3,6 +3,42 @@
   "default_route_process_role": "all-dev-current-monolith",
   "reviewed_routes": [
     {
+      "method": "GET",
+      "path": "/api/admin/comfyui-source/status",
+      "handler": "comfyui_source_status",
+      "rationale": "Composed trusted-admin gate; read-only status for enrolled private sources."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/comfyui-source/test",
+      "handler": "comfyui_source_test",
+      "rationale": "Composed trusted-admin gate; only an enrolled target may receive the read-only capability probe."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/comfyui-source/activate",
+      "handler": "comfyui_source_activate",
+      "rationale": "Composed trusted-admin gate; current revision, fresh same-source probe, atomic idle gate and audit."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/config-ui/interrupt-v2",
+      "handler": "admin_config_ui_interrupt_v2",
+      "rationale": "The extracted existing v2 route preserves the trusted-admin gate, reason and audit checks."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/config-ui/reload-v2",
+      "handler": "admin_config_ui_reload_v2",
+      "rationale": "The extracted existing v2 route preserves the trusted-admin gate, reason and audit checks."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/config-ui/switch-v2",
+      "handler": "admin_config_ui_switch_v2",
+      "rationale": "The extracted existing v2 route preserves the trusted-admin gate and model-profile audit."
+    },
+    {
       "method": "PUT",
       "path": "/api/admin/bots/telegram/token-v2",
       "handler": "admin_bots_telegram_token_v2",
