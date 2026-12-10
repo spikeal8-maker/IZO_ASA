@@ -27,7 +27,7 @@ from ...integrations.openrouter import (
     format_openrouter_public_error,
     request_openrouter_chat_completion,
 )
-from ...services import chat_billing, chat_model_defaults, chat_request_lifecycle, chat_tool_policy, phone_chat_history
+from ...services import chat_billing, chat_model_defaults, chat_request_lifecycle, chat_tool_policy, phone_chat_history, polza_text_route
 
 
 PROVIDER_ENDPOINTS = load_provider_endpoint_policy()
@@ -133,6 +133,10 @@ class PhoneChatDependencies:
     connect_db: Callable[[], Any] | None = None
     usd_rub_snapshot: Callable[[], dict[str, Any]] | None = None
     openrouter_economy: Callable[[], dict[str, float]] | None = None
+    # Polza paid-text seams: the key reader and the transport seam. Tests inject
+    # a fixture transport; production reads the secret store and the private socket.
+    polza_api_key: Callable[[], str] | None = None
+    polza_transport: Callable[[], Any] | None = None
 
 
 def _chat_config(deps: PhoneChatDependencies) -> dict[str, Any]:
@@ -199,6 +203,9 @@ def _resolve_phone_chat_model(req: PhoneChatRequest, config: dict[str, Any], pla
         if not technical:
             raise ValueError("Эта модель чата сейчас недоступна.")
         return selected, LLAMA_CHAT_PROVIDER, technical, 0.0, "free"
+    # Polza explicit provider: polza:<model_id>. Never falls into legacy API/OpenRouter.
+    if selected.startswith("polza:"):
+        raise ValueError("Модель Polza должна быть выбрана явно и доступна только на тарифе с поддержкой Polza.")
     if config.get("enabled") is False or selected not in published_api or selected not in enabled_api:
         raise ValueError("Эта модель чата сейчас недоступна.")
     if plan is not None:
@@ -759,6 +766,115 @@ async def route_phone_chat(
     return reply, payload, provider, model, public_model_id, token_cost, token_kind
 
 
+async def _polza_phone_chat_turn(
+    *,
+    deps: PhoneChatDependencies,
+    user_id: str,
+    req: PhoneChatRequest,
+    config: dict[str, Any],
+    plan: str,
+    fingerprint: str,
+    lifecycle: chat_request_lifecycle.ChatRequestLifecycle,
+) -> dict[str, Any]:
+    from ...integrations.polza import PolzaTransportError
+    public_model_id = str(req.modelId or "").strip()
+    if req.images:
+        raise HTTPException(400, "Платный текстовый маршрут не принимает изображения.")
+    if req.toolChoice != "auto":
+        raise HTTPException(400, "Платный текстовый маршрут не поддерживает принудительный инструмент.")
+    if deps.connect_db is None or deps.polza_api_key is None or config.get("enabled") is False:
+        raise HTTPException(503, "Платный текстовый сервис временно недоступен.")
+    with deps.connect_db() as conn:
+        entitlement = polza_text_route.polza_entitlement(conn, public_model_id, plan)
+    if entitlement is None:
+        raise HTTPException(400, "Эта модель чата сейчас недоступна.")
+    api_key = polza_text_route.ready_key(deps.polza_api_key, deps.polza_transport)
+    if not api_key:
+        raise HTTPException(503, "Платный текстовый сервис временно недоступен.")
+    quote = entitlement["quote"]
+    system_prompt = _system_prompt(config)
+    messages = [{"role": "system", "content": system_prompt}, *_phone_chat_history(req)]
+    try:
+        messages = polza_text_route.fit_polza_history(messages, quote.max_input_tokens)
+    except ValueError:
+        raise HTTPException(400, "Сообщение слишком длинное для этой модели.")
+    claim = lifecycle.begin(
+        user_id=user_id,
+        token_cost=0.0,
+        request_id=req.requestId,
+        fingerprint=fingerprint,
+        provider="polza",
+        model=public_model_id,
+        exact_cost_millitokens=quote.reserve_milli_credits,
+    )
+    state = str(claim.get("state") or "")
+    if state == "succeeded":
+        response = claim.get("response")
+        if isinstance(response, dict):
+            return response
+        raise HTTPException(503, "Не удалось восстановить сохранённый ответ чата.")
+    if state in {"conflict", "processing", "failed"}:
+        headers = {"Retry-After": str(max(1, int(claim.get("retry_after") or 1)))} if state == "processing" else None
+        raise HTTPException(int(claim.get("status") or 503), str(claim.get("detail") or "Чат временно недоступен."), headers=headers)
+    if state != "started" or not isinstance(claim.get("charge"), dict):
+        raise HTTPException(503, "Не удалось безопасно начать запрос чата.")
+    try:
+        transport = deps.polza_transport() if deps.polza_transport is not None else None
+        async with _phone_chat_semaphore:
+            reply, payload = await asyncio.wait_for(
+                polza_text_route.run_polza_text(
+                    connect=deps.connect_db,
+                    user_id=user_id,
+                    request_id=req.requestId,
+                    fingerprint=fingerprint,
+                    public_model_id=public_model_id,
+                    messages=messages,
+                    api_key=api_key,
+                    quote=quote,
+                    transport=transport,
+                ),
+                timeout=60,
+            )
+    except asyncio.TimeoutError:
+        lifecycle.fail(user_id=user_id, request_id=req.requestId, fingerprint=fingerprint,
+                       status=504, detail="Чат отвечает слишком долго. Повторите запрос.", error_code="timeout")
+        raise HTTPException(504, "Чат отвечает слишком долго. Повторите запрос.")
+    except (PolzaTransportError, RuntimeError, ValueError):
+        lifecycle.fail(user_id=user_id, request_id=req.requestId, fingerprint=fingerprint,
+                       status=502, detail="Платный текстовый сервис временно недоступен.", error_code="polza_provider_error")
+        raise HTTPException(502, "Платный текстовый сервис временно недоступен.")
+    raw_usage = payload.get("usage")
+    usage = {
+        key: raw_usage[key] for key in ("prompt_tokens", "completion_tokens")
+        if isinstance(raw_usage, dict) and type(raw_usage.get(key)) is int
+    }
+    try:
+        completion = lifecycle.complete(
+            user_id=user_id,
+            request_id=req.requestId,
+            fingerprint=fingerprint,
+            reply=reply,
+            provider="polza",
+            public_model_id=public_model_id,
+            usage=usage,
+            cost_usd=None,
+            token_cost=0.0,
+            token_kind="main",
+            reservation_quote=None,
+            tool_runs=[],
+            thread_id=req.threadId,
+            user_content=req.messages[-1].content,
+            polza_quote=quote,
+        )
+    except Exception:
+        lifecycle.fail(user_id=user_id, request_id=req.requestId, fingerprint=fingerprint,
+                       status=502, detail="Чат временно недоступен. Повторите позже.", error_code="polza_completion_error")
+        raise HTTPException(502, "Чат временно недоступен. Повторите позже.")
+    if str(completion.get("state") or "") != "succeeded" or not isinstance(completion.get("response"), dict):
+        raise HTTPException(503, "Чат временно недоступен.")
+    return completion["response"]
+
+
 def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
     router = APIRouter()
 
@@ -933,7 +1049,7 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
 
         for model_id in config.get("enabledApiModels", []):
             model_id = str(model_id)
-            if model_id not in published_api or model_id not in enabled_api:
+            if polza_text_route.polza_is_provider(model_id) or model_id not in published_api or model_id not in enabled_api:
                 continue
             item = by_id.get(model_id, {})
             price_confirmed = model_id in by_id
@@ -972,6 +1088,10 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
+        if (deps.connect_db is not None and config.get("enabled") is not False
+                and polza_text_route.ready_key(deps.polza_api_key, deps.polza_transport)):
+            with deps.connect_db() as conn:
+                models.extend(polza_text_route.polza_chat_models(conn, plan))
         default_model = str(config.get("defaultModel") or chat_model_defaults.LOCAL_CHAT_ALIAS)
         available_ids = {str(item["id"]) for item in models if item.get("available", True)}
         if default_model not in available_ids:
@@ -1021,6 +1141,12 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             routed_req = req.model_copy(update={"messages": messages, "modelId": req.modelId or thread["chatModelId"]})
         config = _chat_config(deps)
         plan = trusted_user_plan(user_id)
+        polza_id = routed_req.modelId or (config.get("defaultModel") if routed_req.route == "auto" else None)
+        if polza_text_route.polza_is_provider(polza_id):
+            return await _polza_phone_chat_turn(
+                deps=deps, user_id=user_id, req=routed_req.model_copy(update={"modelId": polza_id}), config=config,
+                plan=plan, fingerprint=fingerprint, lifecycle=lifecycle,
+            )
         try:
             _public_id, selected_provider, selected_model, selected_cost, selected_kind = _resolve_phone_chat_model(routed_req, config, plan)
         except ValueError as exc:

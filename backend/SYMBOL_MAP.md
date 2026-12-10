@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 266
+- Routes: 268
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -260,25 +260,27 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | DELETE | `/api/admin/openrouter/key` | `delete` | 101 | admin |
 | GET | `/config` | `audio_config` | 124 | public/optional/review |
 | POST | `/speech` | `generate_speech` | 136 | public/optional/review |
-| GET | `/api/phone/chat/threads` | `phone_chat_threads` | 800 | public/optional/review |
-| POST | `/api/phone/chat/threads` | `phone_chat_thread_create` | 808 | public/optional/review |
-| PATCH | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_update` | 822 | public/optional/review |
-| DELETE | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_delete` | 834 | public/optional/review |
-| GET | `/api/phone/chat/threads/{thread_id}/messages` | `phone_chat_thread_messages` | 846 | public/optional/review |
-| PATCH | `/api/phone/chat/threads/{thread_id}/messages/{message_id}/tools` | `phone_chat_message_tools` | 858 | public/optional/review |
-| GET | `/api/phone/chat/models` | `phone_chat_models` | 870 | public/optional/review |
-| POST | `/api/phone/chat` | `phone_chat` | 987 | public/optional/review |
-| POST | `/api/phone/chat/stream` | `phone_chat_stream` | 1186 | public/optional/review |
+| GET | `/api/phone/chat/threads` | `phone_chat_threads` | 916 | public/optional/review |
+| POST | `/api/phone/chat/threads` | `phone_chat_thread_create` | 924 | public/optional/review |
+| PATCH | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_update` | 938 | public/optional/review |
+| DELETE | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_delete` | 950 | public/optional/review |
+| GET | `/api/phone/chat/threads/{thread_id}/messages` | `phone_chat_thread_messages` | 962 | public/optional/review |
+| PATCH | `/api/phone/chat/threads/{thread_id}/messages/{message_id}/tools` | `phone_chat_message_tools` | 974 | public/optional/review |
+| GET | `/api/phone/chat/models` | `phone_chat_models` | 986 | public/optional/review |
+| POST | `/api/phone/chat` | `phone_chat` | 1107 | public/optional/review |
+| POST | `/api/phone/chat/stream` | `phone_chat_stream` | 1312 | public/optional/review |
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 103 | public/optional/review |
-| PUT | `/key` | `save` | 110 | public/optional/review |
-| DELETE | `/key` | `remove` | 126 | public/optional/review |
-| POST | `/key/check` | `check` | 137 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 145 | public/optional/review |
-| GET | `/catalog` | `catalog` | 162 | public/optional/review |
-| POST | `/catalog/refresh` | `catalog_refresh` | 171 | public/optional/review |
+| GET | `/settings` | `settings` | 104 | public/optional/review |
+| PUT | `/key` | `save` | 111 | public/optional/review |
+| DELETE | `/key` | `remove` | 127 | public/optional/review |
+| POST | `/key/check` | `check` | 138 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 146 | public/optional/review |
+| GET | `/catalog` | `catalog` | 163 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 172 | public/optional/review |
+| GET | `/retail` | `get_retail` | 197 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 207 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |
 | POST | `/challenge` | `transcribe_polza_challenge` | 133 | public/optional/review |
 | POST | `` | `transcribe_polza` | 149 | public/optional/review |

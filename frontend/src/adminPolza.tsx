@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
+import { RetailAccessEditor } from './adminPolzaRetail'
+import {
+  isRetailEligible, loadRetail, publicPolzaId, retailActiveLabel, retailActivePricesLabel, type RetailState,
+} from './polzaRetailPolicy.ts'
 import {
   GROUP_LABELS,
   catalogDateLabel,
@@ -113,6 +117,9 @@ export default function AdminPolza() {
   const [izo, setIzo] = useState<Record<string, Partial<Pick<Row, 'priceIn' | 'priceOut'>>>>({})
   const [search, setSearch] = useState('')
   const [selectedGroup, setSelectedGroup] = useState<CatalogGroup | null>(null)
+  const [retail, setRetail] = useState<RetailState | null>(null)
+  const [retailError, setRetailError] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
 
   useEffect(() => {
     let current = true
@@ -124,6 +131,11 @@ export default function AdminPolza() {
     void request<{ catalog: Catalog }>('/catalog').then((state) => {
       if (current) setCatalog(state.catalog)
     }).catch(() => undefined)
+    void loadRetail(adminFetch).then((outcome) => {
+      if (!current) return
+      if (outcome.status === 'loaded') setRetail(outcome.retail)
+      else setRetailError(outcome.message)
+    })
     return () => { current = false }
   }, [])
 
@@ -172,6 +184,14 @@ export default function AdminPolza() {
         if (fresh) setCatalog(fresh.catalog)
         throw error
       }
+    })
+  }
+
+  function refreshRetail() {
+    void run(async () => {
+      const outcome = await loadRetail(adminFetch)
+      if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setMessage('Состояние активной публикации обновлено.') }
+      else setMessage(outcome.message)
     })
   }
 
@@ -234,10 +254,11 @@ export default function AdminPolza() {
     <p role="status">{message}</p>
     <article className="card">
       <h2>Каталог моделей и цен Polza AI</h2>
-      <p>Цены провайдера — Polza AI, только для чтения; «—» означает, что цена не подтверждена. Маржа — оценка по каталожной цене провайдера и цене ИЗО, не фактическое списание. Обновление — один read-only запрос без ключа и без платных операций.</p>
+      <p>Цены провайдера — Polza AI, только для чтения; «—» означает, что цена не подтверждена. Маржа — оценка по каталожной цене провайдера и цене ИЗО, не фактическое списание. Обновление — один read-only запрос без ключа и без платных операций. Колонка «Доступ в ИЗОчат» — активная публикация текста; проект цен на неё не влияет.</p>
       <p><strong>{catalogStatusText(catalog)}</strong></p>
       <div className="polza-controls">
         <button type="button" disabled={busy || !settings} onClick={refreshCatalog}>Обновить каталог</button>
+        <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
         <button type="button" disabled={busy || !settings || !catalog || !catalog.rows.some((row) => draftModelId.test(row.upstreamId))} onClick={saveIzoPrices}>Сохранить цены ИЗО</button>
         <label>Поиск<input type="search" value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} placeholder="модель или ID" disabled={!catalog} /></label>
       </div>
@@ -253,17 +274,21 @@ export default function AdminPolza() {
         <thead><tr>
           <th>Модель</th><th>Владелец в каталоге</th><th>Дата каталога</th><th>Тип</th>
           <th>Провайдер: вход, ₽/млн</th><th>Провайдер: выход, ₽/млн</th>
-          <th>ИЗО: вход, ₽/млн</th><th>ИЗО: выход, ₽/млн</th>
-          <th>Маржа: вход</th><th>Маржа: выход</th>
+          <th>ИЗО проект: вход, ₽/млн</th><th>ИЗО проект: выход, ₽/млн</th>
+          <th>Маржа проекта: вход</th><th>Маржа проекта: выход</th>
+          <th>Доступ в ИЗОчат</th>
         </tr></thead>
         {grouped.filter((g) => g.group === activeGroup).map(({ group, rows: groupRowsList }) => <tbody key={group}>
-          <tr className="polza-group-row"><th colSpan={10} scope="colgroup">{GROUP_LABELS[group]} ({groupRowsList.length})</th></tr>
+          <tr className="polza-group-row"><th colSpan={11} scope="colgroup">{GROUP_LABELS[group]} ({groupRowsList.length})</th></tr>
           {groupRowsList.map((row, i) => {
             const edit = { ...savedPrices.get(row.upstreamId), ...izo[row.upstreamId] }
             const editable = draftModelId.test(row.upstreamId)
             const inputEconomics = directionEconomics(row, edit.priceIn, 'in')
             const outputEconomics = directionEconomics(row, edit.priceOut, 'out')
-            return <tr key={row.upstreamId}>
+            const eligible = isRetailEligible(row)
+            const entry = retail?.rows[publicPolzaId(row.upstreamId)]
+            return <Fragment key={row.upstreamId}>
+            <tr>
               <td>{row.name && row.name !== row.upstreamId ? `${row.name} (${row.upstreamId})` : row.upstreamId}</td>
               <td>{makerLabel(row)}</td>
               <td>{catalogDateLabel(row)}</td>
@@ -277,7 +302,23 @@ export default function AdminPolza() {
               </td>)}
               <td>{economicsCell(inputEconomics)}</td>
               <td>{economicsCell(outputEconomics)}</td>
+              <td>
+                {eligible && retail ? <>
+                  <div>{retailActiveLabel(entry)}</div>
+                  <div>{retailActivePricesLabel(entry)}</div>
+                  <button type="button" disabled={busy} onClick={() => setEditing((current) => (current === row.upstreamId ? null : row.upstreamId))}>
+                    {editing === row.upstreamId ? 'скрыть панель' : 'изменить доступ'}
+                  </button>
+                </> : <span className="polza-margin-unavailable" title={retail ? 'Не подтверждённая текстовая модель или цена в другой единице' : retailError || 'Контроль активной публикации недоступен'}>недоступно</span>}
+              </td>
             </tr>
+            {eligible && retail && editing === row.upstreamId && <tr className="polza-retail-row"><td colSpan={11}>
+              <RetailAccessEditor row={row} entry={entry} revision={retail.revision} busy={busy}
+                draftPrices={{ priceIn: edit.priceIn ?? null, priceOut: edit.priceOut ?? null }}
+                onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage) }}
+                onClose={() => setEditing(null)} />
+            </td></tr>}
+            </Fragment>
           })}
         </tbody>)}
       </table></div>}

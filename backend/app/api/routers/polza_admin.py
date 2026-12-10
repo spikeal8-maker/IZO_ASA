@@ -15,8 +15,9 @@ from fastapi.responses import JSONResponse
 
 from ...integrations.polza_balance import check_polza_key
 from ...security.secret_store import SecretStoreError
-from ...services import polza_catalog
+from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
+from ...services.polza_retail_admin import PolzaRetailAdminError
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
@@ -191,5 +192,49 @@ def create_polza_admin_router(
         except PolzaCatalogError:
             raise HTTPException(503, "POLZA_CATALOG_SETTINGS_UNAVAILABLE") from None
         return result({"catalog": state})
+
+    @router.get("/retail")
+    async def get_retail(request: Request) -> JSONResponse:
+        deps.require_admin(request)
+        with closing(deps.db()) as conn, conn:
+            try:
+                revision, rows = polza_retail_admin.read_retail(conn)
+                return result({"ok": True, "retail": {"revision": revision, "rows": rows}})
+            except PolzaRetailAdminError as exc:
+                raise HTTPException(exc.status_code, exc.code) from None
+
+    @router.put("/retail")
+    async def put_retail(request: Request) -> JSONResponse:
+        actor = deps.require_admin(request)
+        payload = await read_json(request, 8192)
+
+        # Validate exact top-level structure
+        if set(payload) != {"revision", "modelId", "entry"}:
+            raise HTTPException(422, "POLZA_RETAIL_INVALID_REQUEST")
+
+        revision = payload.get("revision")
+        model_id = payload.get("modelId")
+        entry = payload.get("entry")
+
+        if not isinstance(revision, str):
+            raise HTTPException(422, "POLZA_RETAIL_INVALID_REVISION")
+        if not isinstance(model_id, str):
+            raise HTTPException(422, "POLZA_RETAIL_INVALID_MODEL_ID")
+
+        with closing(deps.db()) as conn, conn:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                new_rev, rows = polza_retail_admin.write_retail(
+                    conn,
+                    revision=revision,
+                    model_id=model_id,
+                    entry=entry,
+                    actor=actor,
+                    request=request,
+                    record_audit_fn=deps.record_audit,
+                )
+                return result({"ok": True, "retail": {"revision": new_rev, "rows": rows}})
+            except PolzaRetailAdminError as exc:
+                raise HTTPException(exc.status_code, exc.code) from None
 
     return router

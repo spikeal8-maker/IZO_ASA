@@ -153,6 +153,7 @@ class ChatRequestLifecycle:
         token_cost: float,
         provider: str,
         model: str,
+        exact_cost_millitokens: int | None = None,
     ) -> dict[str, Any]:
         """Atomically claim a new request and reserve its product tokens."""
 
@@ -205,6 +206,7 @@ class ChatRequestLifecycle:
                 provider=provider,
                 model=model,
                 daily_limit=int(tariff["daily_tokens"]),
+                exact_cost_millitokens=exact_cost_millitokens,
             )
             if charge.get("duplicate"):
                 conn.execute(
@@ -240,13 +242,14 @@ class ChatRequestLifecycle:
         provider: str,
         public_model_id: str,
         usage: dict[str, Any],
-        cost_usd: float,
+        cost_usd: float | None,
         token_cost: float,
         token_kind: str,
         reservation_quote: dict[str, Any] | None,
         tool_runs: list[dict[str, Any]],
         thread_id: str | None,
         user_content: str,
+        polza_quote: Any = None,
     ) -> dict[str, Any]:
         """Atomically settle billing, append history and persist the replay response."""
 
@@ -276,13 +279,23 @@ class ChatRequestLifecycle:
                 raise RuntimeError("PHONE_CHAT_CHARGE_LEDGER_INVALID")
             settlement: dict[str, Any] | None = None
             settled_token_cost = float(token_cost)
-            if reservation_quote is not None:
+            if polza_quote is not None:
+                settlement = chat_billing.settle_polza_charge(
+                    conn,
+                    user_id=user_id,
+                    ledger_id=ledger_id,
+                    quote=polza_quote,
+                    usage=usage,
+                )
+                settled_token_cost = float(settlement.get("settled_tokens", token_cost))
+                charge["new_balance"] = settlement.get("new_balance", charge.get("new_balance"))
+            elif reservation_quote is not None:
                 settlement = chat_billing.settle_chat_tokens(
                     conn,
                     user_id=user_id,
                     ledger_id=ledger_id,
                     quote=reservation_quote,
-                    actual_cost_usd=cost_usd if cost_usd > 0 else None,
+                    actual_cost_usd=cost_usd if cost_usd is not None and cost_usd > 0 else None,
                 )
                 settled_token_cost = float(settlement.get("settled_tokens", token_cost))
                 charge["new_balance"] = settlement.get("new_balance", charge.get("new_balance"))
@@ -320,7 +333,9 @@ class ChatRequestLifecycle:
                 "tokenBalance": charge.get("new_balance"),
                 "dailyTokensUsed": charge.get("daily_tokens_used_after"),
                 "dailyTokensLimit": charge.get("daily_tokens_limit"),
-                "reservedTokens": float(reservation_quote["reservedTokens"]) if reservation_quote is not None else settled_token_cost,
+                "reservedTokens": (polza_quote.reserve_milli_credits / 1000 if polza_quote is not None
+                                   else float(reservation_quote["reservedTokens"]) if reservation_quote is not None
+                                   else settled_token_cost),
                 "billingStatus": settlement.get("status") if settlement is not None else "fixed",
                 "tools": tool_runs,
                 "messageId": message_ids.get("assistantMessageId"),
