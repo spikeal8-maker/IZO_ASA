@@ -48,7 +48,7 @@ OpenRouter и Polza используют разные ключи. 9 декабр
 2. Для нового хоста подготовить точный проверенный релиз и digest образов из `receipt.json`; не брать `latest` или текущий main. Контейнерную сборку и изолированное испытание см. в [Linux Bundle Acceptance](docker-linux-bundle-acceptance.md). Frontend и его манифест переносить вместе.
 3. Проверить `COMPLETED` и SHA-256 по `MANIFEST.json`. Восстановить Compose и мосты, SQLite и media в **новые** тома. Не копировать живые WAL/SHM. Создать пустое защищённое хранилище; ключи вводит администратор. TLS отдельно.
 
-Для голосовой проверки Polza восстановить отдельный проект `izo-prod-polza-asr` с профилем `polza-asr` перед запуском ИЗО. Сокет `/run/izo-polza-asr/polza-asr.sock` подключается к backend только для чтения, с тем же путём в `POLZA_ASR_PRIVATE_SOCKET`. TCP-порт не открывать. Список разрешённых ASR-моделей хранится в Compose без ключей.
+Голос Polza: проект `izo-prod-polza-asr`, шаблоны `ops/docker/dev/compose.polza-asr.yml` и `polza_asr_relay.py` из релиза. В `.env` только пути, проверенный guard-образ и список моделей. Каталог сокета `10008:10001`, `0750`; сокет `0660`. Backend монтирует каталог только для чтения; `POLZA_ASR_PRIVATE_SOCKET=/run/izo-polza-asr/polza-asr.sock`. Без TCP и ключей в Compose. Если пул Docker исчерпан, сверить маршруты и задать свободную подсеть для `polza-asr-egress` в `compose.network.override.yml` (сейчас `10.246.184.0/29`), подключив его через `COMPOSE_FILE=docker-compose.yml:compose.network.override.yml`. Чужие сети не удалять.
 
 4. Без запуска проверить каждый проект через `docker compose config -q`. Стартовать только обычные службы, в таком порядке (по одному проекту из его каталога в терминале 1Panel):
 
@@ -57,7 +57,8 @@ OpenRouter и Polza используют разные ключи. 9 декабр
 | 1 | `izo-prod-local-providers` | `docker compose up -d --wait` |
 | 2 | `izo-prod-polza-admin-readonly` | `docker compose up -d --wait` |
 | 3 | `izo-prod-polza-catalog-readonly` | `docker compose --profile polza-catalog up -d --wait polza-catalog` |
-| 4 | `izo-asa-production-rehearsal` (основной ИЗО) | `docker compose up -d --wait --no-deps backend model-provider-bridge web` |
+| 4 | `izo-prod-polza-asr` | `docker compose --profile polza-asr up -d --wait polza-asr` |
+| 5 | `izo-asa-production-rehearsal` (основной ИЗО) | `docker compose up -d --wait --no-deps backend model-provider-bridge web` |
 
 Основной ИЗО на SQLite v9. При `IZO_PREPROD_PRESERVE_HISTORY=1` запуск не мигрирует v8. Штатную `apply_phone_chat_provider_cost_rub_migration` из точного нового образа применять офлайн к **копии** v8 в новом томе, в транзакции с журналом. До открытия проверить целостность, v9 и историю. Обычный запуск не должен поднимать `restore-data`/`migrate-data`.
 

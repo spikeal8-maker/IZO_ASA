@@ -1,0 +1,46 @@
+manifestVersion = 1
+id = "IZO-POLZA-ASR-RESTORE-001"
+baseSha = "01d71932b0e18c6bd77baec6beece85d544b1039"
+goal = "Document restoration of the deployed private Polza voice preview relay."
+userOutcome = "Restore the admin voice preview after a clean rebuild without putting credentials in Git."
+beforeScenario = "The runbook names the relay but omits it from the startup table and does not explain explicit subnet recovery."
+afterScenario = "Runbook records the verified startup order, socket and isolated network setup."
+nonGoals = [
+  "No runtime code, actual provider requests or production mutations.",
+]
+declaredFiles = [
+  "docs/izo-model-settings-runbook.md",
+  "tasks/IZO-POLZA-ASR-RESTORE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "low"
+changeClass = "documentation"
+maxProductionFiles = 2
+maxChangedLines = 100
+acceptance = [
+  "Describe the verified sidecar, startup order, permissions and safe recovery without credentials.",
+]
+requiredEvidence = [
+  "Exact-base changed-files checks and no secrets.",
+]
+targetedTests = [
+  "git diff --check",
+  "python -m tools.file_hygiene",
+]
+fileGrowthExpectations = [
+  "Only the operations runbook and scope manifest.",
+]
+forbiddenOperations = [
+  "Do not edit or restart production.",
+]
+rollbackBoundary = "Revert the docs-only commit."
