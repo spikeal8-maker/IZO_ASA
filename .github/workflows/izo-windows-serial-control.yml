@@ -1,0 +1,103 @@
+# Isolated comparison only. Never merge this diagnostic workflow.
+name: IZO exact-source serial control
+on:
+  push:
+    branches: [agent/ci-windows-serial-control-001]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/agent/ci-windows-serial-control-001' && github.actor == 'spikeal8-maker'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      IZO_CONTROL_SHA: d432e850867f9ee7a422d61313b772fe2a3a1825
+    steps:
+      - name: Require hosted Windows x64
+        shell: powershell
+        env:
+          IZO_RUNNER_KIND: ${{ runner.environment }}
+          IZO_RUNNER_OS: ${{ runner.os }}
+          IZO_RUNNER_ARCH: ${{ runner.arch }}
+        run: |
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:IZO_RUNNER_KIND -ne 'github-hosted' -or $env:IZO_RUNNER_OS -ne 'Windows' -or $env:IZO_RUNNER_ARCH -ne 'X64') { throw 'Unexpected runner' }
+      - name: Check out wrapper and pinned source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          clean: true
+          persist-credentials: false
+      - name: Check out exact candidate separately
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ env.IZO_CONTROL_SHA }}
+          path: candidate
+          fetch-depth: 0
+          clean: true
+          persist-credentials: false
+      - name: Configure pinned Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version-file: candidate/.python-version
+          architecture: x64
+      - name: Configure pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: candidate/.node-version
+          architecture: x64
+          package-manager-cache: false
+      - name: Install backend
+        working-directory: candidate
+        run: python -m pip install --requirement backend/requirements.txt
+      - name: Install frontend
+        working-directory: candidate/frontend
+        run: npm ci
+      - name: Install browser
+        working-directory: candidate/frontend
+        run: npx playwright install chromium
+      - name: Run exact source full pytest serially
+        working-directory: candidate
+        shell: powershell
+        run: |
+          $head = (& git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:IZO_CONTROL_SHA) { throw 'Exact source mismatch' }
+          $env:APP_ENV = 'test'
+          $env:BOT_UPDATES_MODE = 'disabled'
+          $env:MAX_UPDATES_MODE = 'disabled'
+          $env:COMFYUI_REQUIRED = 'false'
+          $env:COMFYUI_MOCK_FALLBACK = 'false'
+          $env:TELEGRAM_BOT_TOKEN = ''
+          $env:MAX_BOT_TOKEN = ''
+          $env:OPENROUTER_API_KEY = ''
+          $env:SESSION_HMAC_SECRET = ''
+          $env:EMAIL_PROVIDER = ''
+          $env:DATABASE_URL = Join-Path $env:RUNNER_TEMP 'izo-ci.sqlite3'
+          $env:MEDIA_DIR = Join-Path $env:RUNNER_TEMP 'izo-ci-media'
+          $env:IZO_SECRET_DIR = Join-Path $env:RUNNER_TEMP 'izo-ci-secrets'
+          $proof = Join-Path $env:RUNNER_TEMP 'serial-proof'
+          New-Item -ItemType Directory -ErrorAction Stop -Path $proof | Out-Null
+          $env:IZO_SERIAL_RECEIPT = Join-Path $proof 'serial-receipt.json'
+          $env:IZO_SERIAL_PROFILE = (Resolve-Path tools/ci-windows-gate-profile.json).Path
+          $env:PYTHONPATH = Join-Path $env:GITHUB_WORKSPACE 'tools'
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          & python -m pytest -q -p ci_windows_serial_control backend tools --durations=10
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $timer.Stop()
+          if (-not (Test-Path -LiteralPath $env:IZO_SERIAL_RECEIPT -PathType Leaf)) { throw 'Missing receipt' }
+          @{head=$head; runId=$env:GITHUB_RUN_ID; attempt=[int]$env:GITHUB_RUN_ATTEMPT; pytestSeconds=$timer.Elapsed.TotalSeconds} |
+            ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $proof 'metadata.json') -Encoding Ascii
+      - name: Upload serial outcome receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-serial-control
+          path: ${{ runner.temp }}/serial-proof
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove isolated runtime data
+        if: always()
+        shell: powershell
+        run: |
+          foreach ($n in @("izo-ci.sqlite3", "izo-ci-media", "izo-ci-secrets", "serial-proof")) {
+            $p = Join-Path $env:RUNNER_TEMP $n
+            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }
+          }

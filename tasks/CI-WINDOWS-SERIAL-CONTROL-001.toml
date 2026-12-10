@@ -1,0 +1,50 @@
+manifestVersion = 1
+id = "CI-WINDOWS-SERIAL-CONTROL-001"
+baseSha = "1ae1f35d883105a2f679094014bf1399291abfbb"
+goal = "Measure exact PR 312 source with one hosted Windows runner for parallel parity."
+userOutcome = "Measure that the mandatory CI change retains all tests on exactly the same code."
+beforeScenario = "The experimental baseline uses an earlier source revision than PR 312."
+afterScenario = "One hosted Windows serial control runs exact PR 312 source and records the collected IDs and outcomes."
+nonGoals = [
+  "Do not merge the trial, use secrets, or touch production.",
+]
+declaredFiles = [
+  ".github/workflows/izo-windows-serial-control.yml",
+  "tools/ci_windows_serial_control.py",
+  "tasks/CI-WINDOWS-SERIAL-CONTROL-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+  ".github/workflows/izo-windows-serial-control.yml",
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 350
+acceptance = [
+  "Full hosted serial exact source pass",
+  "Matched collection fingerprint and terminal outcomes",
+]
+requiredEvidence = [
+  "Pinned hosted GitHub Windows receipt",
+]
+targetedTests = [
+  "tools/test_ci_workflow.py",
+]
+fileGrowthExpectations = [
+  "Disposable branch only",
+]
+forbiddenOperations = [
+  "Do not merge this diagnostic workflow or alter required checks",
+]
+rollbackBoundary = "Isolated diagnostic branch can be left unmerged without changing main."
