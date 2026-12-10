@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "ENERGY-MEASUREMENT-AVAILABILITY-002"
+baseSha = "8a1fec442e76a77860a0af26a68af4dd4adcdacc"
+goal = "Stop showing zero utilization and estimated costs when the legacy meter is absent or stale."
+userOutcome = "The IZO energy page says the meter is unavailable, rather than claiming the new server used zero electricity, and does not poll absent hardware."
+beforeScenario = "The page displays fixed zeros and polls every three seconds even when no PowerPanel readings exist."
+afterScenario = "No fresh actual sample means a clear unavailable state and a manual retry only; a functioning meter keeps charts and reports; no changes to billing or existing history."
+nonGoals = [
+  "No billing, API, collector, infrastructure or historical-data changes",
+  "No change to ComfyUI, chat, or other admin pages",
+]
+declaredFiles = [
+  "frontend/src/adminEnergy.tsx",
+  "frontend/e2e-energy-meter-availability-001.mjs",
+  "tasks/ENERGY-MEASUREMENT-AVAILABILITY-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "ops/**",
+  ".github/**",
+  "frontend/src/adminModels.tsx",
+  "frontend/src/AdminApp.tsx",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 450
+acceptance = [
+  "Missing/stale actual samples must not show dollars, watts, or 0 kWh totals",
+  "Fresh measured values continue to show, but no today's subtotal without today's real samples",
+  "No repeated fetch on absent meter; manual retry supports recovery; no secrets or live traffic in browser fixtures",
+]
+requiredEvidence = [
+  "Browser with current, stale and absent meter fixtures",
+  "Frontend lint, build and generated map where applicable",
+]
+targetedTests = [
+  "frontend/e2e-energy-meter-availability-001.mjs",
+]
+fileGrowthExpectations = [
+  "Scoped UI render/data check; no new dependencies or backend growth",
+]
+forbiddenOperations = [
+  "Do not change live metering or costs",
+]
+rollbackBoundary = "Revert frontend release only; no data or measurement source has changed."

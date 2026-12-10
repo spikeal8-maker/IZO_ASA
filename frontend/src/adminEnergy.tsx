@@ -12,19 +12,32 @@ async function energyFetch(path: string, init: RequestInit = {}) {
 
 type Sample = { sampled_at: string; server_estimated_watts: number; ups_reference_watts?: number | null; overhead_watts: number; gpu_3090_watts: number; gpu_4070_watts: number; cpu_percent: number; active_local_jobs: number }
 type Generation = { job_id: string; provider: string; mode: string; model: string; completed_at: string; duration_seconds: number; average_watts: number; peak_watts: number; energy_wh: number; incremental_wh: number; cost_rub: number }
+type ActualSample = { sampled_at: string; average_watts: number }
 type Report = {
   ok: boolean
   settings: { rub_per_kwh: number }
   measurement: { realtime_interval_seconds: number; realtime_source: string; billing_source: string; billing_resolution: string; model?: string | null; collector_started_at?: string | null }
   current?: Sample | null
   realtime: Sample[]
+  actual_hourly?: ActualSample[]
   daily: Array<{ date: string; energy_kwh: number; cost_rub: number }>
-  totals: { today_kwh: number; today_cost_rub: number; month_kwh: number; month_cost_rub: number; period_days: number; period_kwh: number; period_cost_rub: number; idle_today_estimated_kwh: number; generation_today_estimated_kwh: number }
+  totals: { today_kwh: number; today_cost_rub: number; month_kwh: number; month_cost_rub: number; period_days: number; period_kwh: number; period_cost_rub: number; idle_today_estimated_kwh: number; generation_today_estimated_kwh: number; measured_samples_today?: number }
   generations: Generation[]
 }
 
 const number = (value: number | null | undefined, digits = 1) => Number.isFinite(value) ? Number(value).toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—'
 const date = (value?: string | null) => value ? new Date(value).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—'
+
+const METER_FRESH_MS = 3 * 60 * 60 * 1000
+const moscowDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+function actualMeterSamples(report: Report | null, now: number): ActualSample[] {
+  return (Array.isArray(report?.actual_hourly) ? report.actual_hourly : []).filter((row) => {
+    if (!row || typeof row.sampled_at !== 'string' || typeof row.average_watts !== 'number' || !Number.isFinite(row.average_watts) || row.average_watts < 0) return false
+    const timestamp = Date.parse(row.sampled_at)
+    return Number.isFinite(timestamp) && timestamp <= now
+  })
+}
 
 function LineChart({ samples }: { samples: Sample[] }) {
   const width = 920; const height = 260; const left = 50; const right = 16; const top = 18; const bottom = 30
@@ -57,14 +70,36 @@ const CSS = `
 `
 
 export default function AdminEnergy() {
-  const [data, setData] = useState<Report | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [rate, setRate] = useState('0'); const [minutes, setMinutes] = useState(15); const [days, setDays] = useState(30)
-  const load = useCallback(async (quiet = false) => { if (!quiet) setBusy(true); const response = await energyFetch(`/admin/energy?realtime_minutes=${minutes}&period_days=${days}`).catch(() => null); const result = response?.ok ? await response.json().catch(() => null) as Report | null : null; if (result?.ok) { setData(result); if (!quiet) setRate(String(result.settings.rub_per_kwh ?? 0)); setError('') } else setError(response ? `Энергомониторинг недоступен: HTTP ${response.status}` : 'Энергомониторинг не ответил'); if (!quiet) setBusy(false) }, [days, minutes])
-  useEffect(() => { queueMicrotask(() => void load()); const timer = window.setInterval(() => void load(true), 3000); return () => window.clearInterval(timer) }, [load])
+  const [data, setData] = useState<Report | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [rate, setRate] = useState('0'); const [minutes, setMinutes] = useState(15); const [days, setDays] = useState(30); const [now, setSeenAt] = useState(0)
+  const load = useCallback(async (quiet = false, signal?: AbortSignal) => { if (!quiet) setBusy(true); const response = await energyFetch(`/admin/energy?realtime_minutes=${minutes}&period_days=${days}`, { signal }).catch(() => null); const result = response?.ok ? await response.json().catch(() => null) as Report | null : null; if (signal?.aborted) return; setSeenAt(Date.now()); if (result?.ok) { setData(result); if (!quiet) setRate(String(result.settings.rub_per_kwh ?? 0)); setError('') } else { setData(null); setError(response ? `Энергомониторинг недоступен: HTTP ${response.status}` : 'Энергомониторинг не ответил'); } if (!quiet) setBusy(false) }, [days, minutes])
+  const actual = actualMeterSamples(data, now)
+  const last = actual.reduce<ActualSample | undefined>((latest, item) => !latest || Date.parse(item.sampled_at) > Date.parse(latest.sampled_at) ? item : latest, undefined)
+  const meterReady = Boolean(last && now - Date.parse(last.sampled_at) <= METER_FRESH_MS)
+  const today = moscowDay.format(now)
+  const hasToday = actual.some((item) => moscowDay.format(Date.parse(item.sampled_at)) === today)
+  const hasMonth = actual.some((item) => moscowDay.format(Date.parse(item.sampled_at)).slice(0, 7) === today.slice(0, 7))
+  useEffect(() => {
+    const controller = new AbortController()
+    queueMicrotask(() => { if (!controller.signal.aborted) void load(false, controller.signal) })
+    return () => controller.abort()
+  }, [load])
+  useEffect(() => {
+    if (!meterReady) return
+    const controller = new AbortController()
+    let timer: number
+    const refresh = async () => {
+      await load(true, controller.signal)
+      if (!controller.signal.aborted) timer = window.setTimeout(() => void refresh(), 3000)
+    }
+    timer = window.setTimeout(() => void refresh(), 3000)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [load, meterReady])
   const save = async () => { const parsed = Number(rate.replace(',', '.')); if (!Number.isFinite(parsed) || parsed < 0) { setError('Укажите корректный тариф за 1 кВт·ч'); return } setBusy(true); const response = await energyFetch('/admin/settings/energy_economy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: { rub_per_kwh: parsed } }) }).catch(() => null); const result = response?.ok ? await response.json().catch(() => null) as { ok?: boolean; settings?: { rub_per_kwh?: number }; detail?: string } | null : null; if (!result?.ok) setError(result?.detail || 'Тариф не сохранён'); else { setRate(String(result.settings?.rub_per_kwh ?? parsed)); setError('') } await load(); setBusy(false) }
+  if (!meterReady) return <><style>{CSS}</style><section className="card"><div className="energy-toolbar" role="status"><div><h2 className="card-title">Нет свежих показаний счётчика</h2><p className="card-note">{error || (busy ? 'Проверяю…' : last ? `Последний замер: ${date(last.sampled_at)}. Текущий расход неизвестен.` : 'Фактический расход и стоимость неизвестны.')}</p></div><button className="ghost" disabled={busy} onClick={() => void load()}>Проверить ещё раз</button></div></section></>
   return <><style>{CSS}</style><section className="card"><div className="energy-toolbar"><div><h2 className="card-title">Экономика электроэнергии</h2><p className="card-note">Тариф применяется к фактическим данным ИБП, суточным итогам и себестоимости каждой локальной генерации.</p></div><div className="energy-rate"><label>Цена за 1 кВт·ч, ₽<input inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} /></label><button className="primary" disabled={busy} onClick={() => void save()}>{busy ? 'Сохраняю…' : 'Сохранить тариф'}</button></div><div className="energy-periods">{[1, 7, 30, 90].map((value) => <button key={value} className={days === value ? 'active' : ''} onClick={() => setDays(value)}>{value === 1 ? 'Сегодня' : `${value} дней`}</button>)}</div></div></section>
     {error && <div className="energy-note" style={{ color: 'var(--red)', borderColor: 'rgba(255,116,121,.35)' }}>{error} <button className="ghost" onClick={() => void load()}>Повторить</button></div>}
     {data ? <><div className="energy-note"><strong>Два уровня точности.</strong> Фактические кВт·ч и сумма берутся из CyberPower PowerPanel с шагом один час. График каждые {data.measurement.realtime_interval_seconds} секунды и расчёт одной генерации — оперативная оценка по видеокартам, откалиброванная по последнему часу ИБП.</div>
-      <section className="energy-metrics"><div className="energy-metric"><span>Сейчас</span><strong>{number(data.current?.server_estimated_watts)} Вт</strong><small>оценка всего сервера</small></div><div className="energy-metric"><span>Последний час ИБП</span><strong>{number(data.current?.ups_reference_watts)} Вт</strong><small>фактическое среднее PowerPanel</small></div><div className="energy-metric"><span>Сегодня</span><strong>{number(data.totals.today_kwh, 3)} кВт·ч</strong><small>{number(data.totals.today_cost_rub, 2)} ₽</small></div><div className="energy-metric"><span>Текущий месяц</span><strong>{number(data.totals.month_kwh, 2)} кВт·ч</strong><small>{number(data.totals.month_cost_rub, 2)} ₽</small></div><div className="energy-metric"><span>{data.totals.period_days} дней</span><strong>{number(data.totals.period_kwh, 2)} кВт·ч</strong><small>{number(data.totals.period_cost_rub, 2)} ₽</small></div><div className="energy-metric"><span>Оценка сегодня</span><strong>{number(data.totals.generation_today_estimated_kwh * 1000, 2)} Вт·ч</strong><small>генерации · простой {number(data.totals.idle_today_estimated_kwh * 1000, 2)} Вт·ч</small></div></section>
+      <section className="energy-metrics"><div className="energy-metric"><span>Сейчас</span><strong>{number(data.current?.server_estimated_watts)} Вт</strong><small>оценка всего сервера</small></div><div className="energy-metric"><span>Последний час ИБП</span><strong>{number(last?.average_watts)} Вт</strong><small>фактическое среднее PowerPanel</small></div><div className="energy-metric"><span>Сегодня</span><strong>{hasToday ? `${number(data.totals.today_kwh, 3)} кВт·ч` : '—'}</strong><small>{hasToday ? `${number(data.totals.today_cost_rub, 2)} ₽` : 'Нет замеров за сегодня'}</small></div><div className="energy-metric"><span>Текущий месяц</span><strong>{hasMonth ? `${number(data.totals.month_kwh, 2)} кВт·ч` : '—'}</strong><small>{hasMonth ? `${number(data.totals.month_cost_rub, 2)} ₽` : 'Нет замеров в этом месяце'}</small></div><div className="energy-metric"><span>{data.totals.period_days} дней</span><strong>{number(data.totals.period_kwh, 2)} кВт·ч</strong><small>{number(data.totals.period_cost_rub, 2)} ₽</small></div><div className="energy-metric"><span>Оценка сегодня</span><strong>{number(data.totals.measured_samples_today ? data.totals.generation_today_estimated_kwh * 1000 : null, 2)} Вт·ч</strong><small>генерации · простой {number(data.totals.measured_samples_today ? data.totals.idle_today_estimated_kwh * 1000 : null, 2)} Вт·ч</small></div></section>
       <section className="energy-grid"><article className="energy-card"><div className="energy-card-head"><div><h2>Мощность в реальном времени</h2><p>Короткие пики генерации не теряются: новая точка каждые {data.measurement.realtime_interval_seconds} секунды.</p></div><div className="energy-periods">{[15, 30, 60].map((value) => <button key={value} className={minutes === value ? 'active' : ''} onClick={() => setMinutes(value)}>{value} мин</button>)}</div></div><div className="energy-card-head" style={{ borderBottom: 0, paddingBottom: 0 }}><div className="energy-legend"><span><i className="server" />Сервер</span><span><i className="gpu3090" />RTX 3090</span><span><i className="gpu4070" />RTX 4070</span></div><span className={`state ${data.current?.active_local_jobs ? 'warn' : 'ok'}`}>{data.current?.active_local_jobs ? `локальных задач: ${data.current.active_local_jobs}` : 'простой'}</span></div><LineChart samples={data.realtime} /></article><article className="energy-card"><div className="energy-card-head"><div><h2>Фактические кВт·ч по дням</h2><p>Сумма часовых записей PowerPanel.</p></div></div><DailyChart rows={data.daily} /></article></section>
       <section className="energy-card" style={{ marginBottom: 12 }}><div className="energy-card-head"><div><h2>Себестоимость локальных генераций</h2><p>Отдельная строка сохраняется после завершения задачи и не исчезает после очистки частых показаний.</p></div><span className="state ok">{data.generations.length} последних</span></div><div className="energy-table-wrap"><table className="energy-table"><thead><tr><th>Завершено</th><th>Режим</th><th>Модель</th><th>Время</th><th>Средняя / пик</th><th>Энергия</th><th>Сверх простоя</th><th>Стоимость</th></tr></thead><tbody>{data.generations.map((row) => <tr key={row.job_id}><td>{date(row.completed_at)}</td><td>{row.mode}</td><td className="model" title={row.model}>{row.model}</td><td>{number(row.duration_seconds, 1)} с</td><td>{number(row.average_watts)} / {number(row.peak_watts)} Вт</td><td>{number(row.energy_wh, 3)} Вт·ч</td><td>{number(row.incremental_wh, 3)} Вт·ч</td><td>{number(row.cost_rub, 4)} ₽</td></tr>)}{!data.generations.length && <tr><td colSpan={8} style={{ color: 'var(--muted)', textAlign: 'center', padding: 24 }}>После первой локальной генерации здесь появится её время, мощность, энергия и стоимость.</td></tr>}</tbody></table></div></section>
       <section className="energy-card"><div className="energy-source"><div><span>ИБП</span><strong>{data.measurement.model || 'CyberPower'}</strong></div><div><span>Фактический источник</span><strong>{data.measurement.billing_source} · {data.measurement.billing_resolution}</strong></div><div><span>Оперативный источник</span><strong>{data.measurement.realtime_source}</strong></div><div><span>Сбор с</span><strong>{date(data.measurement.collector_started_at)}</strong></div></div></section>
