@@ -162,7 +162,10 @@ def forward(method: str, path: str, auth: str, body: bytes | None, deadline: flo
         raise TimeoutError("RELAY_DEADLINE")
     conn = http.client.HTTPSConnection(HOST, PORT, context=TLS, timeout=min(CONNECT_TIMEOUT_SECONDS, deadline - time.monotonic()))
     try:
-        conn.request(method, path, body=body, headers={"Accept": "application/json", "Accept-Encoding": "identity", "Authorization": auth})
+        headers = {"Accept": "application/json", "Accept-Encoding": "identity", "Authorization": auth}
+        if method == "POST":
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, body=body, headers=headers)
         if conn.sock is not None:
             conn.sock.settimeout(max(0.001, deadline - time.monotonic()))
         resp = conn.getresponse()

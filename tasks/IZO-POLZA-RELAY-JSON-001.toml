@@ -1,0 +1,46 @@
+manifestVersion = 1
+id = "IZO-POLZA-RELAY-JSON-001"
+baseSha = "56477956d959a2f9674d6d971d0fd9291fb80eec"
+goal = "Make the dedicated Polza relay forward authenticated chat payloads with the required JSON Content-Type."
+userOutcome = "The paid connection no longer drops the mandatory JSON header between IZO and Polza; no retry or expanded permissions."
+beforeScenario = "The live Polza key/balance read verifies, but one real paid request through the separate relay returned an unconfirmed transport error. Static inspection proves the relay omits the upstream Content-Type."
+afterScenario = "An isolated regression proves only POST chat carries application/json to the existing fixed origin, while GET and existing strict protections remain unchanged."
+nonGoals = [
+  "No repeated real provider request, secret access, provider history write, production code cutover, allowlist widening or raw error logging.",
+]
+declaredFiles = [
+  "ops/docker/dev/polza_chat_relay.py",
+  "backend/test_polza_chat_relay.py",
+  "tasks/IZO-POLZA-RELAY-JSON-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/**",
+  "frontend/**",
+]
+protectedFilesTouched = [
+]
+domain = "ops-polza-relay"
+riskClass = "high-assurance"
+changeClass = "fix"
+maxProductionFiles = 1
+maxChangedLines = 140
+acceptance = [
+  "Only fixed-origin authenticated JSON POST gets Content-Type application/json, exact wire body preserved and no second HTTPS attempt. Tests mock HTTPS only. No raw auth or upstream body leakage.",
+]
+requiredEvidence = [
+  "A failing-before isolated HTTPS request assertion and focused relay tests, native scope, exact CI before credential-free sidecar replacement.",
+]
+targetedTests = [
+  "backend/test_polza_chat_relay.py",
+]
+fileGrowthExpectations = [
+  "Small change to existing outbound forwarding only.",
+]
+forbiddenOperations = [
+  "No live paid call, no push to main, no production restart or traffic at this stage.",
+]
+rollbackBoundary = "Retain exact previously deployed site and sidecar, no live database/credential changes."

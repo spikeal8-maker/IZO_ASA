@@ -209,6 +209,18 @@ def test_forward_is_single_attempt_fixed_origin_and_sanitized(monkeypatch, respo
         assert AUTH.encode() not in data
 
 
+def test_upstream_chat_post_declares_content_type_json(monkeypatch):
+    install(monkeypatch)
+    body = body_for()
+    status, _ = relay.forward("POST", relay.CHAT_PATH, AUTH, body, time.monotonic() + 20)
+    assert status == 200 and len(FakeConnection.instances) == 1
+    connection = FakeConnection.instances[0]
+    assert connection.closed and connection.calls == [("POST", relay.CHAT_PATH, body, {
+        "Accept": "application/json", "Accept-Encoding": "identity", "Authorization": AUTH,
+        "Content-Type": "application/json",
+    })]
+
+
 @pytest.mark.parametrize("response", [None])
 def test_forward_timeout_and_transport_failure_stay_bounded(monkeypatch, response):
     install(monkeypatch, fail=TimeoutError("upstream deadline"))
