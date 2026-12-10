@@ -271,14 +271,16 @@ def _optional_cache_prices_rub(block: dict[str, Any]) -> tuple[str | None, str |
 _UNIT_FIELDS = ("per_request", "stt_per_minute", "tts_per_million_characters", "video_per_second")
 
 
-def _extra_rub_prices(model: dict[str, Any], selected: Any) -> tuple[list[dict[str, str]] | None, bool]:
+def _extra_rub_prices(model: dict[str, Any]) -> tuple[list[dict[str, str]] | None, bool]:
     top = model.get("top_provider")
     blocks = [p for p in (top.get("pricing") if isinstance(top, dict) else None, model.get("pricing"))
               if isinstance(p, dict) and str(p.get("currency") or model.get("currency") or "").upper() in {"RUB", "RUR"}]
     conditional = any(p.get("tiers") or p.get("overrides") for p in blocks)
-    source = selected[0] if selected is not None else blocks[0] if len(blocks) == 1 else {}
-    units = [{"unit": field, "amount": str(amount)} for field in _UNIT_FIELDS
-             if (amount := _rub_amount(source.get(field))) is not None]
+    units = []
+    for field in _UNIT_FIELDS:
+        prices = [_rub_amount(block.get(field)) for block in blocks]
+        if prices and prices[0] is not None and all(price == prices[0] for price in prices):
+            units.append({"unit": field, "amount": str(prices[0])})
     return units or None, conditional
 
 
@@ -318,7 +320,7 @@ def parse_polza_models(payload: Any) -> list[dict[str, Any]]:
             context_value = 0
         name = row.get("name") if isinstance(row.get("name"), str) and row["name"].strip() else model_id
         model_type = _model_type(row)
-        quoted_units, conditional = _extra_rub_prices(row, selected)
+        quoted_units, conditional = _extra_rub_prices(row)
         result.append({
             "id": polza_public_model_id(model_id),
             "upstreamId": model_id,

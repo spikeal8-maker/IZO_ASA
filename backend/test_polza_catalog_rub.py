@@ -234,7 +234,7 @@ def test_distinct_units_are_kept_exact_and_never_converted_to_token_prices():
 
 
 def test_unknown_unit_fields_are_not_quoted_and_block_selection_fails_closed():
-    # Unknown unit fields stay verbatim under their raw key, still not comparable.
+    # Unknown numeric fields are not quoted.
     row = _row({"id": "a/u2", "top_provider": {"pricing": {"currency": "RUB",
                                                            "per_request": "3", "future_unit_xyz": "9"}}})
     assert {entry["unit"]: entry["amount"] for entry in row["quotedUnits"]} == {"per_request": "3"}
@@ -247,7 +247,7 @@ def test_unknown_unit_fields_are_not_quoted_and_block_selection_fails_closed():
     ambiguous = _row({"id": "a/u5", "pricing": {"currency": "RUB", "per_request": "1"},
                       "top_provider": {"pricing": {"currency": "RUB", "per_request": "2"}}})
     assert ambiguous["quotedUnits"] is None
-    # When the token pair agrees, its block is the unit source.
+    # Each unit must agree independently, including when token prices match.
     agreed = _row({"id": "a/u6",
                    "pricing": {"currency": "RUB", "prompt_per_million": "5", "completion_per_million": "6", "per_request": "9"},
                    "top_provider": {"pricing": {"currency": "RUB", "prompt_per_million": "5.0", "completion_per_million": "6.0", "per_request": "9"}}})
@@ -261,3 +261,11 @@ def test_catalog_flags_conditional_pricing_instead_of_claiming_one_universal_rat
     assert row["pricingConditional"] is True
     assert row["quotedUnits"] == [{"unit": "per_request", "amount": "4"}]
     assert _row(DOCUMENTED_GPT4O)["pricingConditional"] is False
+
+
+def test_matching_token_rates_do_not_authorize_conflicting_native_price():
+    token = {"currency": "RUB", "prompt_per_million": "5", "completion_per_million": "6"}
+    row = _row({"id": "a/conflict", "pricing": {**token, "per_request": "1", "stt_per_minute": "2"},
+                "top_provider": {"pricing": {**token, "per_request": "9", "stt_per_minute": "2"}}})
+    assert row["pricingVerified"] is True
+    assert row["quotedUnits"] == [{"unit": "stt_per_minute", "amount": "2"}]
