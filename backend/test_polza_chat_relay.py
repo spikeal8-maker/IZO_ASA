@@ -375,11 +375,7 @@ def test_max_tokens_is_forwarded_byte_exact_once(monkeypatch, cap):
     packet = post_packet(body, f"{HOST_HEADER}\r\nAuthorization: {AUTH}")
     response, requests = run_handler(packet, monkeypatch)
     assert int(response.split(b" ", 2)[1]) == 200
-    assert len(requests) == 1  # one attempt, never retried
-    method, path, auth, forwarded = requests[0]
-    assert (method, path, auth) == ("POST", relay.CHAT_PATH, AUTH)
-    assert forwarded == body
-    assert json.loads(forwarded)["max_tokens"] == cap
+    assert requests == [("POST", relay.CHAT_PATH, AUTH, body)]
 
 
 def test_upstream_timeout_maps_to_bounded_sanitized_error(monkeypatch):
