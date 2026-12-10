@@ -1,0 +1,71 @@
+manifestVersion = 1
+id = "POLZA-CATALOG-RELAY-002"
+baseSha = "a1673f8126b3017ebe2f62a838adcb12658a674c"
+goal = "Minimal dedicated catalog-only Polza relay source candidate: one anonymous credential-free GET /api/v1/models from the fixed HTTPS vendor origin over a dedicated Unix socket, isolated from the authenticated key/balance and chat relays."
+userOutcome = "The read-only catalog can later be provisioned over its own private socket without opening or joining the authenticated relays; until an owner deploys it the catalog stays offline by default and no public port, tunnel or live configuration changes."
+beforeScenario = "No catalog-only relay exists in ops/docker/dev: the read-only relay serves only the two authenticated key/balance actions and must stay byte-identical, and the chat relay authenticates every request, so the strict socket-only catalog consumer has no matching private route."
+afterScenario = "A bounded catalog-only relay script plus an isolated profiled compose file exist as source only: default off, no public port, no live config or tunnel change, with focused real-socket tests against a fake upstream proving no Authorization is accepted or forwarded, wrong methods/paths/queries are denied, redirects are never followed, and failures are bounded and sanitized."
+nonGoals = [
+  "No deployment, restart, production relay provisioning or live environment change",
+  "No change to polza_readonly_relay.py or polza_chat_relay.py (both stay byte-identical)",
+  "No tunnel, port, DNS, FRP or AdGuard change and no public exposure",
+  "No billing, publication or settlement behavior changes",
+  "No real vendor network calls in tests (fake upstream only)",
+  "No app-side catalog code changes (they live in POLZA-READONLY-PRICING-CATALOG-001)",
+]
+declaredFiles = [
+  "ops/docker/dev/polza_catalog_relay.py",
+  "ops/docker/dev/compose.polza-catalog.yml",
+  "backend/test_polza_catalog_relay.py",
+  "tasks/POLZA-CATALOG-RELAY-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "ops/docker/dev/polza_readonly_relay.py",
+  "ops/docker/dev/polza_chat_relay.py",
+  "ops/docker/dev/compose.yml",
+  "ops/docker/dev/compose.polza-readonly.yml",
+  "backend/app/**",
+  "frontend/**",
+  "tools/**",
+  "docs/**",
+  ".github/**",
+  "architecture/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "ops-polza-relay"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 900
+acceptance = [
+  "The relay serves exactly one credential-free GET /api/v1/models (plus a /healthz probe) from the fixed HTTPS vendor origin with default TLS validation; it never accepts, logs or forwards an Authorization header and denies every other method, path and query string.",
+  "Redirects are never followed, upstream responses are bounded above the measured 782055-byte production catalog, timeouts and failures return one sanitized uppercase code, and concurrency stays bounded.",
+  "Application access is Unix-socket only on a dedicated directory with its own owner/group; there is no public port, no TCP listener and the compose file is profiled so it is off by default.",
+  "The existing read-only and chat relays remain byte-identical and no live configuration or tunnel is touched.",
+  "Focused real-socket tests with a fake upstream prove no auth/header forwarding, no TCP fallback, denial of wrong requests and bounded sanitized failures; they skip where AF_UNIX is unavailable and run in the Linux dev image.",
+]
+requiredEvidence = [
+  "agent verify ENFORCE_OK receipt for the package head",
+  "focused pytest run for backend/test_polza_catalog_relay.py on the host and inside the Linux dev image (real AF_UNIX)",
+  "tools/file_hygiene.py pass for the changed test file",
+  "byte-identity receipt for polza_readonly_relay.py and polza_chat_relay.py",
+]
+targetedTests = [
+  "backend/test_polza_catalog_relay.py",
+]
+fileGrowthExpectations = [
+  "No existing file grows; every file in this package is new and starts within the bounded test/source limits",
+]
+forbiddenOperations = [
+  "No paid provider requests, charges or production key usage",
+  "No real vendor network calls from tests",
+  "No deploy, restart, production data access or live environment change",
+  "No tunnel, port, DNS or firewall change and no public exposure",
+  "No secrets in code, logs or evidence",
+  "No budget or contract limit increases",
+]
+rollbackBoundary = "Revert the package commits; the new relay script and profiled compose file are inert unless explicitly launched, and the existing relays, tunnels and live configuration are untouched."
