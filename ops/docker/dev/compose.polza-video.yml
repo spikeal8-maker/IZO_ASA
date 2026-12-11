@@ -1,0 +1,42 @@
+# Optional isolated Polza video transport; no ports, no secrets stored in Compose.
+services:
+  polza-video:
+    profiles: [polza-video]
+    image: ${IZO_POLZA_VIDEO_RELAY_IMAGE:?verified local Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /polza_video_relay.py]
+    user: "10013:10001"
+    environment:
+      POLZA_VIDEO_RELAY_ENABLE: "${IZO_POLZA_VIDEO_RELAY_ENABLE:-0}"
+      POLZA_VIDEO_RELAY_SUBMIT_ENABLE: "${IZO_POLZA_VIDEO_RELAY_SUBMIT_ENABLE:-0}"
+    networks: [polza-video-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_VIDEO_RELAY_FILE:?verified sidecar source required}
+        target: /polza_video_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_VIDEO_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-video
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-video/polza-video.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\nHost: polza-video-relay.invalid\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"200"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+networks:
+  polza-video-egress: {}

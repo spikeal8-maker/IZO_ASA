@@ -37,8 +37,8 @@ async function ready() {
   throw Error('Vite preview did not start')
 }
 
-async function setup(ctx, {off=false, guest=false, mixed=false, stale=false}={}) {
-  const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,off,stale}
+async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, review=false}={}) {
+  const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,phonePolls:0,off,stale}
   await ctx.route('**/api/**', route=>{
     const req=route.request(), p=new URL(req.url()).pathname
     if(p==='/api/auth/bootstrap-v2') return route.fulfill({json:{installation_id:'qa',anonymous_id:'qa'}})
@@ -58,8 +58,8 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false}={})
       return route.fulfill({json:{id,status:'completed',progress:100}})
     }
     if(p==='/api/video/generate') {state.oldRouteCalls++;return route.fulfill({status:503,json:{detail:'old route not tested here'}})}
-    if(p==='/api/video/history') return route.fulfill({json:{items:state.accepted?[history]:[]}})
-    if(p==='/api/phone/v1/jobs/'+id) return route.fulfill({json:{job:donePhone}})
+    if(p==='/api/video/history') return route.fulfill({json:{items:review?[{...history,status:'queued',videoUrl:null,reviewRequired:true,error:'Не запускайте его повторно: списание ещё сверяется.'}]:state.accepted?[history]:[]}})
+    if(p==='/api/phone/v1/jobs/'+id) {state.phonePolls++;return route.fulfill({json:{job:donePhone}})}
     if(p===media) return route.fulfill({status:200,contentType:'video/mp4',body:mp4})
     return route.fulfill({json:{ok:true,items:[],models:[],profiles:[],tariffs:{}}})
   })
@@ -131,6 +131,19 @@ async function staleScenario(browser,phone) {
   await ctx.close()
 }
 
+async function reviewScenario(browser,phone) {
+  const ctx=await browser.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1440,height:930}})
+  const state=await setup(ctx,{off:true,mixed:true,review:true})
+  const p=await ctx.newPage(),path=phone?'/phone/video':'/video'
+  await p.goto(base+path,{waitUntil:'networkidle'})
+  await p.getByText('Запрос на проверке',{exact:true}).waitFor()
+  await p.getByText('Не запускайте его повторно: списание ещё сверяется.',{exact:true}).waitFor()
+  assert.equal(await p.getByText('Попробовать снова',{exact:true}).count(),0)
+  assert.equal(state.phonePolls,0)
+  assert.equal(state.requests.length,0);assert.equal(state.debits.size,0);assert.equal(state.oldRouteCalls,0)
+  await ctx.close()
+}
+
 try {
   await ready()
   const browser=await chromium.launch()
@@ -139,6 +152,8 @@ try {
     await scenario(browser,true)
     await staleScenario(browser,false)
     await staleScenario(browser,true)
+    await reviewScenario(browser,false)
+    await reviewScenario(browser,true)
     const off=await browser.newContext()
     const blocked=await setup(off,{off:true})
     const pg=await off.newPage()
@@ -146,6 +161,6 @@ try {
     assert.equal(await pg.getByText(/3\.50/).count(),0)
     assert.equal(blocked.requests.length,0)
     await off.close()
-    console.log('POLZA_VIDEO_DESKTOP_PHONE_OK one synthetic debit, mixed-catalog original request recovery, quote reconfirmation, real clip persists, off hidden')
+    console.log('POLZA_VIDEO_DESKTOP_PHONE_OK one synthetic debit, mixed-catalog original request recovery, quote reconfirmation, held review visible, real clip persists, off hidden')
   } finally {await browser.close()}
 } finally {child.kill()}

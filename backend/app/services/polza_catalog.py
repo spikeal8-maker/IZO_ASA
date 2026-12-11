@@ -131,7 +131,9 @@ async def fetch_private_catalog(
         raise PolzaCatalogError("POLZA_CATALOG_INVALID") from None
     if len(rows) > CATALOG_MAX_ROWS:
         raise PolzaCatalogError("POLZA_CATALOG_TOO_LARGE")
-    return rows
+    # Keep one strict normalized video profile from the same anonymous refresh.
+    from .polza_video_sale import enrich_catalog
+    return enrich_catalog(parsed, rows)
 
 
 def _empty_state() -> dict[str, Any]:

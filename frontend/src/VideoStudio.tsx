@@ -62,6 +62,7 @@ type VideoJob = {
   progress: number
   prompt: string
   error?: string | null
+  reviewRequired?: boolean
   createdAt: string
   completedAt?: string | null
   model?: string
@@ -359,9 +360,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     const data = await response.json() as { items?: VideoJob[] }
     const items = (Array.isArray(data.items) ? data.items : []).filter((item) => !item.galleryDeleted)
     setHistory(items)
-    const running = items.find((item) => !['completed', 'failed', 'cancelled', 'expired'].includes(item.status)) || null
+    const running = items.find((item) => !item.reviewRequired && !['completed', 'failed', 'cancelled', 'expired'].includes(item.status)) || null
     setActiveJob(running)
-    setSelectedJob((current) => current ? items.find((item) => item.id === current.id) || items.find((item) => item.status === 'completed') || running || null : items.find((item) => item.status === 'completed') || running || null)
+    setSelectedJob((current) => current ? items.find((item) => item.id === current.id) || items.find((item) => item.status === 'completed') || running || items.find((item) => item.reviewRequired) || null : items.find((item) => item.status === 'completed') || running || items.find((item) => item.reviewRequired) || null)
   }, [])
 
   useEffect(() => {
@@ -385,9 +386,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         const data = await historyResponse.json() as { items?: VideoJob[] }
         const items = (data.items || []).filter((item) => !item.galleryDeleted)
         setHistory(items)
-        const running = items.find((item) => !['completed', 'failed', 'cancelled', 'expired'].includes(item.status)) || null
+        const running = items.find((item) => !item.reviewRequired && !['completed', 'failed', 'cancelled', 'expired'].includes(item.status)) || null
         setActiveJob(running)
-        setSelectedJob(items.find((item) => item.status === 'completed') || running || null)
+        setSelectedJob(items.find((item) => item.status === 'completed') || running || items.find((item) => item.reviewRequired) || null)
       }
       if (imageHistoryResponse.ok) {
         const data = await imageHistoryResponse.json() as { items?: GalleryImage[] }
@@ -1127,6 +1128,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
           </div>
           {shownImage && historyImageSource(shownImage) ? <img className="video-stage-image" src={apiUrl(historyImageSource(shownImage))} alt={shownImage.promptOriginal || 'Изображение из истории'} />
             : shownJob?.status === 'completed' && shownJob.videoUrl ? <video ref={stageVideoRef} key={shownJob.videoUrl} src={shownJob.videoUrl} controls autoPlay={autoPlayJobId === shownJob.id} muted={autoPlayJobId === shownJob.id} playsInline preload="metadata" />
+            : shownJob?.reviewRequired ? <div className="video-stage-message" role="status"><Film /><strong>Запрос на проверке</strong><p>{shownJob.error || 'Не запускайте его повторно.'}</p></div>
             : shownJob && !['failed', 'cancelled', 'expired'].includes(shownJob.status) ? <div className="video-progress"><Film /><strong>{statusLabel(shownJob.status)}</strong><p>{shownElapsed || 'Только что'} · Можно продолжать работать — результат появится автоматически.</p><div><i style={{ width: `${Math.max(8, shownJob.progress || 10)}%` }} /></div><small>{shownJob.progress || 10}%</small></div>
             : shownJob?.error ? <div className="video-stage-message error"><RotateCcw /><strong>Видео не создано</strong><p>{shownJob.error}</p><button type="button" onClick={() => setSelectedJob(null)}>Попробовать снова</button></div>
             : <>

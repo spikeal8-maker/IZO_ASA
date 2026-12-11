@@ -19,7 +19,7 @@ export type PhoneVideoConfig = { modes: Record<PhoneVideoMode, PhoneVideoModel[]
 export type PhoneVideoHistoryItem = {
   id: string; mode: PhoneVideoMode; status: string; progress: number; prompt: string; createdAt: string; completedAt?: string | null
   model?: string; publicModelLabel?: string; duration?: number; resolution?: string; aspectRatio?: string; tokenCost?: number
-  videoUrl?: string | null; galleryVideoId?: string | null; generateAudio?: boolean; galleryDeleted?: boolean
+  videoUrl?: string | null; galleryVideoId?: string | null; generateAudio?: boolean; galleryDeleted?: boolean; reviewRequired?: boolean
 }
 export type PhoneVideoGalleryFrame = { id: string; url: string; thumbnailUrl: string; width: number; height: number }
 export type PhoneVideoRequest = { mode: PhoneVideoMode; model: string; prompt: string; duration: number; resolution: string; aspectRatio: string; generateAudio: boolean; firstFrame?: string | null; lastFrame?: string | null; references?: string[] }
