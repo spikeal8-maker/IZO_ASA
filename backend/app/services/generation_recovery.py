@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 from typing import Any, Protocol
 from collections.abc import Callable
 
@@ -17,6 +18,7 @@ ACTIVE_GENERATION_STATUSES = (
     "sent_to_openrouter",
 )
 RESUMABLE_VIDEO_PROVIDERS = ("openrouter", "local_ltx")
+POLZA_IMAGE_QUEUE_LIMIT = 48
 STARTUP_INTERRUPTION_MESSAGE = "Генерация прервана перезапуском сервиса. Токены возвращены."
 
 
@@ -52,6 +54,34 @@ class GenerationRecoveryReport:
         }
 
 
+def resumable_polza_images(conn: RecoveryConnection) -> list[dict[str, Any]]:
+    """Only nonterminal, explicitly owned, historically eligible Polza jobs."""
+    policy = history_policy_for_connection(conn)
+    allowed, bindings = policy.where_allowed("jobs", "id")
+    states = ",".join("?" for _ in ACTIVE_GENERATION_STATUSES)
+    rows = conn.execute(
+        f"""SELECT id,user_id,mode,provider,status,progress,created_at,started_at,settings_json
+            FROM jobs WHERE provider='polza' AND mode='text_to_image' AND status IN ({states})
+            AND ({allowed}) ORDER BY created_at,id LIMIT ?""",
+        (*ACTIVE_GENERATION_STATUSES, *bindings, POLZA_IMAGE_QUEUE_LIMIT),
+    ).fetchall()
+    result = []
+    for row in rows:
+        try:
+            settings = json.loads(row["settings_json"] or "")
+            if not isinstance(settings, dict) or settings.get("provider") != "polza" or settings.get("mode") != "text_to_image":
+                continue
+        except (ValueError, TypeError, RecursionError):
+            continue
+        result.append(dict(
+            id=row["id"], userId=row["user_id"], mode=row["mode"], provider=row["provider"],
+            status=row["status"], progress=row["progress"], createdAt=row["created_at"],
+            startedAt=row["started_at"], request=settings, tokenCost=settings.get("tokenCost"), polzaPolls=settings.get("polzaPolls"),
+            polzaCostRub=settings.get("polzaCostRub"), polzaStatus=settings.get("polzaStatus"),
+        ))
+    return result
+
+
 def reconcile_stale_generation_jobs(
     conn: RecoveryConnection,
     *,
@@ -77,7 +107,7 @@ def reconcile_stale_generation_jobs(
     placeholders = ",".join("?" for _ in ACTIVE_GENERATION_STATUSES)
     rows = conn.execute(
         f"""
-        SELECT id, user_id
+        SELECT id, user_id, provider
         FROM jobs
         WHERE status IN ({placeholders})
           AND COALESCE(provider, '') NOT IN (?, ?) AND ({allowed})
@@ -118,6 +148,8 @@ def reconcile_stale_generation_jobs(
             completed_from_images += 1
             continue
 
+        if row["provider"] == "polza":
+            continue  # The dedicated driver resumes from the admitted receipt, never refunds here.
         if refund_job(conn, job_id, reason="startup_reconciliation"):
             refunds_created += 1
         conn.execute(

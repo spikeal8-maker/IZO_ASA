@@ -353,7 +353,7 @@ try:
         comfyui_workflows,
         application_lifespan, generation_admission, history_replay,
         generation_jobs,
-        generation_recovery,
+        generation_recovery, polza_image_runtime,
         generation_results,
         generation_worker,
         generation_queue, image_model_publication, openrouter_availability, openrouter_image_economics, cloud_quote,
@@ -406,7 +406,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
         comfyui_workflows,
         application_lifespan, generation_admission, history_replay,
         generation_jobs,
-        generation_recovery,
+        generation_recovery, polza_image_runtime,
         generation_results,
         generation_worker,
         generation_queue, image_model_publication, openrouter_availability, openrouter_image_economics, cloud_quote,
@@ -1022,7 +1022,7 @@ EMAIL_OTP_CLEANUP_EXPIRED_AFTER_SECONDS = int(os.getenv("EMAIL_OTP_CLEANUP_EXPIR
 # Dev/test mock email outbox. Records destination + timestamp only — never the OTP.
 _mock_email_outbox: list[dict[str, str]] = []
 
-GENERATION_CONSUMER = application_lifespan.GenerationConsumerOwner()
+GENERATION_CONSUMER, POLZA_IMAGE_CONSUMER = application_lifespan.GenerationConsumerOwner(), application_lifespan.GenerationConsumerOwner()
 app = FastAPI(
     title="OneNode Image Studio API", version="0.1.0",
     lifespan=application_lifespan.make_application_lifespan(
@@ -1101,7 +1101,7 @@ class EditImage(BaseModel):
 
 class GenerateRequest(BaseModel):
     mode: Literal["text_to_image", "image_to_image", "edit", "paint", "inpaint", "outpaint", "faceswap", "remove_background", "try_on", "texture_transfer"]
-    provider: Literal["comfyui", "openrouter"] = "comfyui"
+    provider: Literal["comfyui", "openrouter", "polza"] = "comfyui"
     prompt: str = ""
     negativePrompt: str = ""
     seed: int = 42
@@ -1665,7 +1665,7 @@ class OpenRouterResult:
 
 jobs: dict[str, dict[str, Any]] = {}
 images: dict[str, dict[str, Any]] = {}
-queue: asyncio.Queue[str] = asyncio.Queue()
+queue, polza_image_queue = asyncio.Queue(), asyncio.Queue()
 worker_started = False
 # bot_polling_started / bot_polling_tasks are worker-owned mutable state on
 # BOT_RUNTIME.polling_started / .polling_tasks (ARCH-BE-BOTS-001).
@@ -4411,46 +4411,8 @@ def persist_job(job: dict[str, Any], request: GenerateRequest | None = None, con
 
 
 def persist_image(record: dict[str, Any], job_id: str) -> None:
-    settings = {
-        "seed": record.get("seed"),
-        "modelProfile": record.get("modelProfile"),
-        "loras": record.get("loras", []),
-        "preset": record.get("preset"),
-        "generationTimeMs": record.get("generationTimeMs"),
-        "tokenCost": record.get("tokenCost"),
-        "comfyuiPromptId": record.get("comfyuiPromptId"),
-        "comfyuiHistory": record.get("comfyuiHistory"),
-        "openrouterModel": record.get("openrouterModel"),
-        "openrouterResponseId": record.get("openrouterResponseId"),
-        "openrouterUsage": record.get("openrouterUsage"),
-        "openrouterCostUsd": record.get("openrouterCostUsd"),
-        "openrouterBilling": record.get("openrouterBilling"),
-        "openrouterRequest": record.get("openrouterRequest"),
-    }
     with db() as conn:
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO images (id, user_id, job_id, url, thumbnail_url, width, height, mode, provider,
-                                           prompt_original, prompt_translated, settings_json, is_favorite, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                record["id"],
-                record.get("userId", "demo_user"),
-                job_id,
-                record["url"],
-                record["thumbnailUrl"],
-                record["width"],
-                record["height"],
-                record["mode"],
-                record["provider"],
-                record["promptOriginal"],
-                record.get("promptTranslated", ""),
-                json.dumps(settings, ensure_ascii=False),
-                1 if record.get("isFavorite") else 0,
-                record["createdAt"],
-            ),
-        )
+        generation_jobs.persist_image(conn, record, job_id)
 
 
 def local_media_path_from_url(url: str) -> Path | None:
@@ -7513,14 +7475,16 @@ def _generation_worker_runtime() -> generation_worker.GenerationWorkerRuntime:
         sleep=asyncio.sleep,
         save_image=_worker_save_image,
         register_transient_image=_worker_register_transient_image,
+        advance_polza_image=partial(polza_image_runtime.advance_from_app, db, lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or "",
+            save_gallery_original, create_thumbnail), requeue_polza_image=lambda job_id: polza_image_runtime.requeue(job_id, polza_image_queue, lambda: polza_image_queue, lambda: POLZA_IMAGE_CONSUMER.running),
     )
 
 
-def _generation_queue_runtime() -> generation_queue.GenerationQueueRuntime:
+def _generation_queue_runtime(target_queue: asyncio.Queue[str] | None = None) -> generation_queue.GenerationQueueRuntime:
     return generation_queue.GenerationQueueRuntime(
         history_guard=_guard_generation_job,
         history_guard_required=history_replay.history_preservation_enabled(os.environ),
-        queue=queue,
+        queue=queue if target_queue is None else target_queue,
         jobs=jobs,
         parse_request=lambda payload: GenerateRequest(**payload),
         perf_counter=time.perf_counter,
@@ -7529,12 +7493,12 @@ def _generation_queue_runtime() -> generation_queue.GenerationQueueRuntime:
     )
 
 
-async def worker() -> None:
-    await generation_queue.consume_generation_queue(_generation_queue_runtime())
+async def worker(target_queue: asyncio.Queue[str] | None = None) -> None:
+    await generation_queue.consume_generation_queue(_generation_queue_runtime(target_queue))
 
 
 async def startup() -> None:
-    global worker_started, queue
+    global worker_started, queue, polza_image_queue
     validate_config_production_configuration(
         runtime=RUNTIME_ENVIRONMENT_POLICY,
         http_security=_HTTP_SECURITY_POLICY,
@@ -7617,8 +7581,14 @@ async def startup() -> None:
     if storage_maintenance_enabled:
         asyncio.create_task(asyncio.to_thread(optimize_existing_gallery_storage))
     if not worker_started:
-        queue = asyncio.Queue()
+        queue, polza_image_queue = asyncio.Queue(), asyncio.Queue()
         worker_started = GENERATION_CONSUMER.start(worker)
+        with closing(db()) as conn:
+            for pending in generation_recovery.resumable_polza_images(conn):
+                jobs[pending["id"]] = pending
+                polza_image_queue.put_nowait(pending["id"])
+        if not polza_image_queue.empty() or os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") == "1":
+            POLZA_IMAGE_CONSUMER.start(partial(worker, polza_image_queue))
     if not preserve_history:
         start_bot_workers(
             BOT_RUNTIME,
@@ -7633,7 +7603,7 @@ async def shutdown() -> None:
             assistant_runtime.OLLAMA_RESIDENCY.stop, energy_telemetry.POWER_TELEMETRY_WORKER.stop,
             ACCOUNT_RETENTION_WORKER.stop, ADMIN_NOTIFICATION_DELIVERY_WORKER.stop,
             SOCIAL_DELIVERY_WORKER.stop, stop_feed_video_publication_worker,
-            lambda: stop_bot_workers(BOT_RUNTIME),
+            POLZA_IMAGE_CONSUMER.stop, lambda: stop_bot_workers(BOT_RUNTIME),
         )
     finally:
         worker_started = False
@@ -7976,6 +7946,7 @@ async def transcribe_audio(
         "actualCostUsd": actual_cost_usd,
     }
 
+
 @app.post("/api/generate")
 async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     req = normalize_generation_request(req)
@@ -7983,7 +7954,16 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     user_id = trusted["legacy_user_id"]
     internal_user_id = trusted["internal_user_id"]
     session_id = trusted.get("session_id")
+    polza_key = lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or ""
+    polza_quote = partial(polza_image_runtime.app_quote, HTTPException, polza_key)
+    if req.provider == "polza" and request.headers.get("X-IZO-Image-Quote-Only") == "1":
+        require_generation_social_verification(trusted, req)
+        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
+        with closing(db()) as conn:
+            return polza_image_runtime.public_quote(polza_quote(conn, req, user_id))
     idempotency_key = request.headers.get("Idempotency-Key")
+    if req.provider == "polza" and not idempotency_key:
+        raise HTTPException(400, "POLZA_IMAGE_IDEMPOTENCY_REQUIRED")
     if idempotency_key is None:
         idempotency_key = "legacy-" + uuid.uuid4().hex
     normalized_request = req.model_dump(mode="json")
@@ -8002,10 +7982,12 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     expire_paid_plan_if_needed(internal_user_id)
     require_generation_social_verification(trusted, req)
     openrouter_billing: dict[str, Any] | None = None
+    expected_polza_quote = request.headers.get("X-IZO-Image-Quote")
     with db() as conn:
         user_row = conn.execute("SELECT id, plan FROM users WHERE id = ?", (user_id,)).fetchone()
         if user_row is None:
             raise HTTPException(404, "User not found.")
+    target_queue = polza_image_queue if req.provider == "polza" else queue
     plan = str(user_row["plan"] or "mini").lower()
     if plan not in PLAN_ORDER:
         plan = "mini"
@@ -8065,6 +8047,12 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
             raise HTTPException(422, "Выбранное разрешение не поддерживается этой моделью.")
         openrouter_billing = await estimate_openrouter_billing(req, capability)
         token_cost = int(openrouter_billing["chargedTokens"])
+    elif req.provider == "polza":
+        if not expected_polza_quote:
+            raise HTTPException(400, "POLZA_IMAGE_QUOTE_REQUIRED")
+        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
+        with closing(db()) as conn:
+            token_cost = polza_quote(conn, req, user_id, expected_polza_quote).tokens
     else:
         token_cost = estimate_token_cost(req)
     # FaceSwap lora auto-selection is handled by choose_faceswap_lora() inside
@@ -8092,14 +8080,18 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     }
     def create_job_and_accounting(conn: sqlite3.Connection) -> tuple[str, dict[str, Any]]:
         ensure_rate_limit(user_id)
+        billing = polza_image_runtime.admission_billing(conn, req, user_id, expected_polza_quote,
+            quote=polza_quote, alternate=openrouter_billing, error=HTTPException)
         token_charge = reserve_or_charge_generation(
             conn, internal_user_id, job_id, now=datetime.now(timezone.utc).isoformat(), job=job,
-            charge=lambda: charge_generation_tokens(conn, user_id, token_cost, job_id, req, openrouter_billing),
+            charge=lambda: charge_generation_tokens(conn, user_id, token_cost, job_id, req, billing),
             denied=lambda detail: HTTPException(403, detail=detail),
         )
+        polza_image_runtime.check_paid_reservation(conn, req, user_id, expected_polza_quote,
+            charge=token_charge, credits=token_cost, quote=polza_quote, error=HTTPException)
         persist_job(job, req, conn=conn)
         return job_id, {k: v for k, v in job.items() if k != "request"} | {
-            "queuePosition": queue.qsize() + 1,
+            "queuePosition": target_queue.qsize() + 1,
             "tokenCost": int(job["tokenCost"]),
             "usedDailyBudget": token_charge["used_daily"],
             "tokenBalance": token_charge["new_balance"],
@@ -8121,7 +8113,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     if not admission.created:
         return admission.response | (get_persisted_job_response(admission.job_id, user_id) or {})
     jobs[job_id] = job
-    await queue.put(job_id)
+    await target_queue.put(job_id)
     try:
         record_event_log(
             "generation_started",
@@ -8167,6 +8159,8 @@ async def cancel_job(job_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(404, "Job not found")
     if jobs[job_id].get("status") in {"completed", "failed", "cancelled"}:
         return {k: v for k, v in jobs[job_id].items() if k != "request"}
+    if jobs[job_id].get("provider") == "polza":
+        raise HTTPException(409, "POLZA_IMAGE_CANCELLATION_UNAVAILABLE")
     with db() as conn:
         refund_generation_tokens(conn, job_id, reason="user_cancelled")
     jobs[job_id].update(status="cancelled", progress=100, message="Отменено")

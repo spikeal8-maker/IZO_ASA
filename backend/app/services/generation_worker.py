@@ -9,6 +9,7 @@ from typing import Any, Protocol
 from .history_replay import HistoricalReplayBlocked, HistoryReplayConfigurationError
 
 from . import generation_results
+from .polza_image_runtime import Outcome as PolzaImageOutcome
 
 
 class ComfyUIWorkerResult(Protocol):
@@ -50,6 +51,8 @@ class GenerationWorkerRuntime:
     register_transient_image: Callable[[dict[str, Any]], None]
     history_guard: Callable[[str], None] | None = None
     history_guard_required: bool = False
+    advance_polza_image: Callable[[str, str, str], Awaitable[PolzaImageOutcome]] | None = None
+    requeue_polza_image: Callable[[str], None] | None = None
 
 
 async def process_generation_job(
@@ -67,8 +70,31 @@ async def process_generation_job(
             runtime.history_guard(job_id)
     except HistoricalReplayBlocked:
         return
+    polza = request.provider == "polza"
+    polza_files = None
     try:
-        if job.get("status") == "cancelled":
+        if polza:
+            if job.get("status") == "cancelled":
+                return  # Do not dispatch or refund a cancelled paid job.
+            if runtime.advance_polza_image is None or runtime.requeue_polza_image is None:
+                raise RuntimeError("POLZA_IMAGE_RELAY_OFFLINE")
+            outcome = await runtime.advance_polza_image(job_id, job["userId"], request.prompt)
+            if outcome.cost_rub is not None:
+                job["polzaCostRub"] = format(outcome.cost_rub, "f")
+            job["polzaStatus"] = outcome.status
+            if outcome.status in {"awaiting_readiness", "awaiting_provider", "awaiting_artifact"}:
+                polls = int(job.get("polzaPolls") or 0) + 1
+                pending_state = job["status"] if outcome.status == "awaiting_readiness" else "running"
+                job.update(status=pending_state, progress=12 if pending_state == "queued" else 45, polzaPolls=polls)
+                if polls < 36:
+                    runtime.persist_job(job, request)
+                    runtime.requeue_polza_image(job_id)
+                    return
+                raise RuntimeError("POLZA_IMAGE_RECONCILIATION_REQUIRED")
+            if outcome.status != "ready" or outcome.files is None:
+                raise RuntimeError("POLZA_IMAGE_RECONCILIATION_REQUIRED")
+            polza_files = outcome.files
+        if job.get("status") == "cancelled" and not polza:
             runtime.refund_tokens(job_id, "cancelled_before_start")
             runtime.persist_job(job, request)
             return
@@ -77,14 +103,17 @@ async def process_generation_job(
             job["startedAt"] = runtime.now_iso()
         job.update(status="uploading", progress=12, message="Загружаем изображения")
         runtime.persist_job(job, request)
-        await runtime.sleep(0.5)
+        if not polza:
+            await runtime.sleep(0.5)
 
         prompt_id = None
         image_path = None
         thumbnail_path = None
         comfyui_history = None
         openrouter_result: OpenRouterWorkerResult | None = None
-        if request.provider == "comfyui":
+        if polza_files is not None:
+            image_path, thumbnail_path = polza_files.image_path, polza_files.thumbnail_path
+        elif request.provider == "comfyui":
             job.update(status="sent_to_comfyui", progress=24, message="Отправляем в ComfyUI")
             runtime.persist_job(job, request)
             result = await runtime.send_to_comfyui(request, job)
@@ -121,12 +150,14 @@ async def process_generation_job(
                 runtime.persist_job(job, request)
                 await runtime.sleep(0.45)
 
-        if job["status"] == "cancelled":
+        if job["status"] == "cancelled" and not polza:
             runtime.refund_tokens(job_id, "cancelled_during_generation")
             runtime.persist_job(job, request)
             return
 
         if not image_path or not thumbnail_path:
+            if polza:
+                raise RuntimeError("POLZA_IMAGE_RECONCILIATION_REQUIRED")
             image_path, thumbnail_path = runtime.mock_image(request, job_id)
 
         user_id = job.get("userId", "demo_user")
@@ -147,6 +178,8 @@ async def process_generation_job(
             openrouter_result=openrouter_result,
         )
 
+        if polza_files is not None:
+            record.update(width=polza_files.width, height=polza_files.height)
         if gallery_quota["gallery_full"]:
             evicted_count = runtime.evict_gallery(user_id, gallery_quota, created_at)
             if evicted_count:
@@ -174,7 +207,10 @@ async def process_generation_job(
         )
         runtime.persist_job(job, request)
     except Exception as exc:
-        runtime.refund_tokens(job_id, "generation_failed")
+        if polza:
+            exc = RuntimeError("POLZA_IMAGE_RECONCILIATION_REQUIRED")
+        else:
+            runtime.refund_tokens(job_id, "generation_failed")
         generation_results.fail_generation_job(
             job,
             error=exc,
