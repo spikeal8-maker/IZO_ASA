@@ -290,14 +290,32 @@ async def relay_alive(
         return False
 
 
-async def prepare_chat_search(query: str) -> tuple[dict[str, Any], str]:
-    """Build bounded, untrusted evidence for a model with no browsing tools."""
-    outcome = await search_free(query)
+def _source_allowed(url: str, allow: list[str], block: list[str]) -> bool:
+    host = urlsplit(url).hostname or ""
+
+    def matches(domain: str) -> bool:
+        return host == domain or host.endswith("." + domain)
+
+    return not any(matches(domain) for domain in block) and (
+        not allow or any(matches(domain) for domain in allow)
+    )
+
+
+async def prepare_chat_search(
+    query: str, policy: dict[str, Any],
+) -> tuple[dict[str, Any], str]:
+    """Build bounded, untrusted evidence; domain policy filters shown sources."""
+    outcome = await search_free(query) if policy["enabled"] else SearchOutcome("disabled")
     statuses = {"success", "disabled", "unavailable", "empty", "filtered"}
     status = outcome.status if outcome.status in statuses else "unavailable"
-    rows = outcome.results[:5] if status == "success" else ()
+    rows = (
+        [row for row in outcome.results if _source_allowed(
+            row.url, policy["allowedDomains"], policy["blockedDomains"],
+        )][:policy["maxResults"]]
+        if status == "success" else []
+    )
     if status == "success" and not rows:
-        status = "empty"
+        status = "filtered" if outcome.results else "empty"
     sources = [{"title": row.title, "url": row.url} for row in rows]
     tool = {
         "name": "web_search",

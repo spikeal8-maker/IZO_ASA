@@ -394,3 +394,25 @@ def test_results_without_usable_links_report_filtered(sock_env):
     transport = RecordingTransport(payload={"results": [{"url": "/relative", "title": "not a source"}]})
     outcome = run(search_free("moon", transport=transport))
     assert outcome.status == "filtered" and outcome.results == ()
+
+
+def test_prepared_search_applies_public_domain_policy_before_limit(monkeypatch):
+    from app.integrations import izo_free_search as search
+
+    async def lookup(query):
+        rows = [
+            search.SearchResult("wrong", "https://notexample.org/1", "payload", "test"),
+            search.SearchResult("blocked", "https://docs.private.example.org/2", "payload", "test"),
+            search.SearchResult("valid", "https://docs.example.org/3", "payload", "test"),
+            search.SearchResult("also valid", "https://example.org/4", "payload", "test"),
+        ]
+        return search.SearchOutcome("success", tuple(rows))
+
+    monkeypatch.setattr(search, "search_free", lookup)
+    policy = {"enabled": True, "maxResults": 1, "allowedDomains": ["example.org"], "blockedDomains": ["private.example.org"]}
+    tool, evidence = run(search.prepare_chat_search("sample", policy))
+    assert tool["sources"] == [{"title": "valid", "url": "https://docs.example.org/3"}]
+    assert "notexample.org" not in evidence and "private.example.org" not in evidence
+    assert "https://example.org/4" not in evidence
+    tool, evidence = run(search.prepare_chat_search("sample", {**policy, "blockedDomains": ["example.org"]}))
+    assert tool["status"] == "filtered" and tool["sources"] == [] and evidence == ""

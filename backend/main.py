@@ -14537,7 +14537,7 @@ async def admin_assistants(request: Request) -> dict[str, Any]:
         "openrouterAudioModels": audio_models,
         "openrouterAudioModelsError": audio_models_error,
         "usage": assistant_usage_report(),
-        "chatUsage": chat_usage,
+        "chatUsage": chat_usage, "webSearchRelay": await chat_billing.web_search_admin_status(),
     }
 
 @app.put("/api/admin/mail/config-v2")

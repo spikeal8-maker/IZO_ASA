@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import sqlite3
@@ -11,6 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from ..integrations import izo_free_search
 from . import chat_model_defaults, cloud_quote
 
 
@@ -31,6 +33,15 @@ DEFAULT_CHAT_CONFIG: dict[str, Any] = {
     "apiTimeoutSeconds": 60,
     "usageBillingEnabled": True,
 }
+
+
+async def web_search_admin_status() -> str:
+    """Check only the private relay, never external engines or a paid provider."""
+    try:
+        async with asyncio.timeout(2.0):
+            return "connected" if await izo_free_search.relay_alive() else "unavailable"
+    except TimeoutError:
+        return "unavailable"
 
 
 def normalize_chat_config(value: Any) -> dict[str, Any]:
@@ -80,6 +91,7 @@ def normalize_chat_config(value: Any) -> dict[str, Any]:
         "localTimeoutSeconds": bounded(source.get("localTimeoutSeconds"), 60, 10, 180),
         "apiTimeoutSeconds": bounded(source.get("apiTimeoutSeconds"), 60, 10, 90),
         "usageBillingEnabled": bool(source.get("usageBillingEnabled", True)),
+        "webSearch": chat_model_defaults.normalize_web_search(source.get("webSearch")),
     })
     # The default falls back only to the local chat, never silently to a
     # paid model; with the local chat off it stays empty and unnamed requests
