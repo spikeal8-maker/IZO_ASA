@@ -1,0 +1,117 @@
+import {
+  formatMarginBps,
+  formatRubScaled,
+  parseRubScaled,
+  providerRubLabel,
+  type CatalogBusinessRow,
+  type Direction,
+} from './polzaCatalogBusiness.ts'
+
+const SCALE = 100_000_000n
+const PERCENT = 10_000n // basis points of revenue: 10000 = 100%
+const MAX_RETAIL = 999_999_999n
+
+/**
+ * Target margin percent ("12", "12.34", "12,34") parsed once into basis
+ * points of revenue (10000 bps = 100%). Requires 0 <= margin < 100 with at
+ * most two decimals; anything else is rejected, never guessed.
+ */
+export function parseMarginPercent(input: string | null | undefined): bigint | null {
+  const text = (input ?? '').trim().replace(',', '.')
+  if (!/^(?:[0-9]{1,2})(?:\.[0-9]{1,2})?$/.test(text)) return null
+  const [whole, fraction = ''] = text.split('.')
+  const bps = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2))
+  return bps >= 0n && bps < PERCENT ? bps : null
+}
+
+/**
+ * Exact suggested retail for one confirmed unit cost, documented formula:
+ * suggested = cost / (1 − margin/100), rounded UP to the 8-decimal RUB
+ * precision the price store accepts. Returns null for negative costs, a
+ * margin outside [0, 100), or a result above the sane retail ceiling —
+ * never an overflowed or invented price.
+ */
+export function suggestedPriceScaled(costScaled: bigint, marginBps: bigint): bigint | null {
+  if (costScaled < 0n || costScaled > MAX_RETAIL * SCALE) return null
+  if (marginBps < 0n || marginBps >= PERCENT) return null
+  const numerator = costScaled * PERCENT
+  const denominator = PERCENT - marginBps
+  const suggested = (numerator + denominator - 1n) / denominator
+  return suggested > MAX_RETAIL * SCALE ? null : suggested
+}
+
+export function suggestedRubLabel(costScaled: bigint, marginBps: bigint | null): string | null {
+  if (marginBps === null) return null
+  const suggested = suggestedPriceScaled(costScaled, marginBps)
+  return suggested === null ? null : formatRubScaled(suggested)
+}
+
+/**
+ * Projected unit economics for one direction: draft contribution over the
+ * confirmed provider cost plus the realized gross margin percent of revenue.
+ * Effective margin differs from markup; over zero (or negative) revenue the
+ * percent stays undefined — never 0.
+ */
+export function projectionFor(
+  costScaled: bigint | null,
+  draftScaled: bigint | null,
+): { contribution: bigint; marginBps: bigint | null; undefinedMargin: boolean } | null {
+  if (costScaled === null || draftScaled === null) return null
+  const contribution = draftScaled - costScaled
+  if (draftScaled <= 0n) return { contribution, marginBps: null, undefinedMargin: true }
+  return { contribution, marginBps: contribution * PERCENT / draftScaled, undefinedMargin: false }
+}
+
+export function projectionLabel(projection: ReturnType<typeof projectionFor>): string {
+  if (!projection) return '—'
+  if (projection.undefinedMargin) {
+    return projection.contribution < 0n
+      ? `убыток ${formatRubScaled(-projection.contribution)} · маржа не определена`
+      : 'нулевая цена · маржа не определена'
+  }
+  return `${formatRubScaled(projection.contribution)} ₽ · ${formatMarginBps(projection.marginBps)}`
+}
+
+/** A per-million token quote only when the provider side is a verified, unconditional, single-unit RUB pair. */
+export function isSimplePerMillionPair(row: CatalogBusinessRow, direction: Direction): boolean {
+  if (!row.pricingVerified || row.pricingConditional || row.quotedUnits?.length) return false
+  const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
+  return parseRubScaled(typeof price === 'string' ? providerRubLabel(price) : null) !== null
+}
+
+export function simpleProviderCost(row: CatalogBusinessRow, direction: Direction): bigint | null {
+  if (!isSimplePerMillionPair(row, direction)) return null
+  const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
+  return parseRubScaled(providerRubLabel(String(price)))
+}
+
+/**
+ * Media catalogue estimate for one explicit quoted unit. Only a verified,
+ * unconditional quote in the exact unit produces a suggestion; the estimate
+ * never binds a sale and never mixes units (a per-second quote never becomes
+ * a per-clip price or vice versa).
+ */
+export function mediaEstimate(
+  row: CatalogBusinessRow,
+  unit: string,
+  marginBps: bigint | null,
+): { costScaled: bigint; suggested: string | null } | null {
+  if (!row.pricingVerified || row.pricingConditional) return null
+  const quote = row.quotedUnits?.find((entry) => entry.unit === unit)
+  if (!quote) return null
+  const costScaled = parseRubScaled(providerRubLabel(quote.amount))
+  if (costScaled === null) return null
+  return { costScaled, suggested: suggestedRubLabel(costScaled, marginBps) }
+}
+
+/**
+ * The page is bounded to this many rows per page (contract: 25–40). Filters
+ * or tabs reset to page 1; the page clamps when the filtered set shrinks.
+ */
+export const PAGE_SIZE = 30
+
+export function pageSlice(rows: CatalogBusinessRow[], page: number): { visible: CatalogBusinessRow[]; pages: number; page: number } {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const current = Math.min(Math.max(1, page), pages)
+  return { visible: rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE), pages, page: current }
+}

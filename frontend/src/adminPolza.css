@@ -18,3 +18,39 @@
 .polza-tabs button { min-height: 2.25rem; padding: .4rem .9rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; font: inherit; }
 .polza-tabs button.active { background: rgba(127, 127, 127, .15); border-color: currentColor; font-weight: 600; }
 .polza-tabs button:hover:not(.active) { background: rgba(127, 127, 127, .08); }
+.polza-matrix-controls { align-items: center; }
+.polza-matrix-formula { font-size: .8rem; opacity: .75; max-width: 22rem; }
+.polza-matrix-controls input[type='search'] { width: 14rem; }
+.polza-cell-model strong { display: block; }
+.polza-cell-model small { display: block; opacity: .7; word-break: break-all; }
+.polza-cell-drafts > div { display: flex; gap: .5rem; }
+.polza-cell-drafts label { display: grid; gap: .15rem; font-size: .8rem; }
+.polza-cell-drafts input { width: 6.5rem; }
+.polza-cell-projection > div, .polza-cell-suggested > div { display: grid; gap: .15rem; font-size: .85rem; white-space: nowrap; }
+.polza-retail-panel { margin-top: 1rem; padding: .75rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: .35rem; }
+.polza-connection > button { margin-bottom: .5rem; }
+.polza-admin table td, .polza-admin table th { vertical-align: top; }
+.polza-table table { width: 100%; }
+.polza-table tbody tr:not(.polza-group-row) { border-bottom: 1px solid rgba(127, 127, 127, .24); }
+.polza-cell-model { min-width: 9rem; }
+.polza-cell-active small { display: block; opacity: .8; }
+.polza-cell-drafts input { max-width: 5.4rem; }
+.polza-table th { min-width: 5rem; overflow-wrap: normal; word-break: normal; }
+.polza-table th:nth-child(2) { min-width: 7rem; }
+.polza-table th:nth-child(3) { min-width: 6rem; }
+.polza-cell-projection > div, .polza-cell-suggested > div { white-space: normal; }
+.polza-cell-projection .polza-margin-estimate { white-space: normal; }
+.polza-cell-model small { overflow-wrap: anywhere; word-break: normal; }
+.polza-admin button:not(.active) { font: inherit; }
+.polza-admin :is(.polza-connection, .polza-controls, .polza-table) button:not(.active) {
+  padding: .3rem .6rem; border: 1px solid rgba(127, 127, 127, .45);
+  border-radius: .35rem; background: transparent; color: inherit;
+}
+.polza-admin :is(.polza-connection, .polza-controls, .polza-table) button:hover:not(:disabled) {
+  background: rgba(127, 127, 127, .15);
+}
+@media (max-width: 480px) {
+  .polza-matrix-controls input[type='search'] { width: 100%; }
+  .polza-matrix-controls label { width: 100%; }
+  .polza-cell-projection, .polza-cell-suggested { white-space: normal; }
+}

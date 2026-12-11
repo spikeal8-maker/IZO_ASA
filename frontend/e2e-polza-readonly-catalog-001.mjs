@@ -163,10 +163,10 @@ try {
   step('catalog-starts-not-refreshed')
 
   // 2. Seeded last-good snapshot (built through the real parse_polza_models,
-  //    no HTTP): the grouped business grid renders RUB provider prices with
-  //    nulls as "—" and the estimated draft margin over a positive draft price
-  //    (full labeling — maker, catalog date, type group, exact non-comparable
-  //    unit — is covered by polzaCatalogBusiness.test.ts).
+  //    no HTTP): the matrix renders RUB provider prices with nulls as "—" and
+  //    the estimated projection over a positive draft price (full labeling —
+  //    maker, catalog date, type group, exact non-comparable unit — is covered
+  //    by polzaCatalogBusiness.test.ts).
   const seed = execFileSync(pythonExe, ['-c', [
     'import json, sqlite3, sys',
     'db = sys.argv[1]',
@@ -194,53 +194,56 @@ try {
   await deepseekRow.locator('text=7.50 ₽').first().waitFor()
   await deepseekRow.locator('text=22.50 ₽').first().waitFor()
   const tabs = page.locator('nav.polza-tabs')
-  await page.getByRole('columnheader', { name: 'Владелец в каталоге' }).waitFor()
-  await deepseekRow.getByText('polza-ai', { exact: true }).waitFor()
-  await deepseekRow.getByText('2026-02-22', { exact: true }).waitFor()
+  await page.getByRole('columnheader', { name: 'Модель · поставщик · дата', exact: true }).waitFor()
+  await deepseekRow.getByText('polza-ai · 2026-02-22', { exact: true }).waitFor()
   await tabs.getByRole('button', { name: /^Другое / }).click()
   assert(await deepseekRow.count() === 0, 'text must not appear in the Other tab')
-  assert(await page.locator('tr', { hasText: 'acme/bare' }).locator('td').nth(4).textContent() === '—', 'unknown price is not zero')
+  assert(await page.locator('tr', { hasText: 'acme/bare' }).locator('td').nth(1).textContent() === '—', 'unknown price is not zero')
   await tabs.getByRole('button', { name: /^Аудио / }).click()
   const stt = page.locator('tr', { hasText: 'acme/stt' })
   await stt.getByText(/за минуту распознавания.*1\.25/).waitFor()
-  assert(await stt.locator('td').nth(5).textContent() === '—', 'native quote displayed only once')
+  assert(await stt.locator('.polza-cell-drafts').textContent() === '—', 'native quote displayed only once')
   await tabs.getByRole('button', { name: /^Текст / }).click()
   const mixed = page.locator('tr', { hasText: 'acme/mixed' })
-  await mixed.getByText('0.00000001 ₽; ₽ за запрос: 9', { exact: true }).waitFor()
+  await mixed.getByText('вход 0.00000001 ₽/млн').first().waitFor()
+  await mixed.getByText(/₽ за запрос: 9/).waitFor()
   await page.screenshot({ path: path.join(evidence, '02-catalog-last-good.png'), fullPage: true })
   step('seeded-last-good-renders-provider-prices-and-nulls')
 
-  // 2b. Estimated margin over a positive draft price renders as an estimate.
-  await deepseekRow.locator('input').first().fill('12.25')
-  await deepseekRow.locator('text=4.75 ₽/млн · 38.77%').first().waitFor()
+  // 2b. Estimated projection over a positive draft price renders as an estimate.
+  await deepseekRow.getByLabel('Проект входа, deepseek/v4-chat').fill('12.25')
+  await deepseekRow.locator('text=4.75 ₽ · 38.77%').first().waitFor()
   step('business-margin-renders-as-estimate')
 
   // 3. Editable IZO prices persist across a full reload (existing draft store).
-  await deepseekRow.locator('input').first().fill('1.25')
+  await deepseekRow.getByLabel('Проект входа, deepseek/v4-chat').fill('1.25')
   await page.locator('button', { hasText: 'Сохранить цены ИЗО' }).click()
   await page.locator('text=Цены ИЗО сохранены').first().waitFor({ timeout: 30000 })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await cardTitle.waitFor({ state: 'visible', timeout: 60000 })
   const reloadedRow = page.locator('tr', { hasText: 'deepseek/v4-chat' })
   await reloadedRow.locator('text=7.50 ₽').first().waitFor()
-  assert(await reloadedRow.locator('input').first().inputValue() === '1.25', 'IZO price must persist across reload')
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Проект входа, deepseek/v4-chat"]')?.value === '1.25')
+  assert(await reloadedRow.getByLabel('Проект входа, deepseek/v4-chat').inputValue() === '1.25', 'IZO price must persist across reload')
   await page.screenshot({ path: path.join(evidence, '03-izo-persisted.png'), fullPage: true })
   step('izo-prices-persist-after-reload')
 
-  // Saving the manual draft must not let a later grid save restore a stale untouched field.
-  const manual = page.locator('article').filter({ has: page.getByRole('button', { name: 'Сохранить проект цен', exact: true }) })
-  await manual.locator('tbody input').nth(4).fill('9.5')
-  await manual.getByRole('button', { name: 'Сохранить проект цен', exact: true }).click()
-  await page.getByText(/Проект цен сохранён/).waitFor()
-  await deepseekRow.locator('input').first().fill('')
+  // 3b. Manual draft grid is removed; clearing a saved draft keeps other saved fields.
+  assert(await page.getByRole('button', { name: 'Сохранить проект цен', exact: true }).count() === 0, 'manual price grid must be gone')
+  assert(await page.getByRole('button', { name: 'Сохранить цены ИЗО', exact: true }).count() === 0, 'unchanged drafts must not offer a write')
+  await deepseekRow.getByLabel('Проект входа, deepseek/v4-chat').fill('')
   await page.locator('button', { hasText: 'Сохранить цены ИЗО' }).click()
   await page.locator('text=Цены ИЗО сохранены').first().waitFor({ timeout: 30000 })
+  const readSettings = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/admin/polza/settings' && response.request().method() === 'GET')
   await page.reload({ waitUntil: 'domcontentloaded' })
+  const savedSettings = await (await readSettings).json()
+  const storedRow = savedSettings.pricing.rows.find((row) => row.modelId === 'deepseek/v4-chat')
+  assert(storedRow?.priceIn == null, 'cleared draft must also be null in persisted settings')
   await cardTitle.waitFor({ state: 'visible', timeout: 60000 })
   const clearedRow = page.locator('tr', { hasText: 'deepseek/v4-chat' })
   await clearedRow.locator('text=7.50 ₽').first().waitFor()
-  assert(await clearedRow.locator('input').first().inputValue() === '', 'cleared IZO price must stay empty after reload')
-  assert(await clearedRow.locator('input').nth(1).inputValue() === '9.5', 'untouched manual price must survive grid save')
+  assert(await clearedRow.getByLabel('Проект входа, deepseek/v4-chat').inputValue() === '', 'cleared IZO price must stay empty after reload')
   await page.screenshot({ path: path.join(evidence, '03b-izo-cleared.png'), fullPage: true })
   step('cleared-draft-price-persists-as-null')
 
