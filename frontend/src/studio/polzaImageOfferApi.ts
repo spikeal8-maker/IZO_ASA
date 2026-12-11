@@ -1,0 +1,60 @@
+import { normalizeGeneration } from '../runtimeContracts'
+import { apiFetch } from './studioApi'
+
+const MODEL = 'polza:bytedance/seedream-4'
+const SHA = /^[a-f0-9]{64}$/
+const MONEY = /^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?$/
+export type PolzaQuote = { quote: string; priceRub: string; tokens: number }
+export type ImageAttempt = { id: string; quote: string; promptHash: string }
+
+function body(prompt: string) {
+  return JSON.stringify({ provider: 'polza', mode: 'text_to_image', modelProfile: MODEL, prompt, width: 1024, height: 1024 })
+}
+
+export async function fetchPolzaQuote(signal?: AbortSignal): Promise<PolzaQuote | null> {
+  const response = await apiFetch('/generate', { method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', 'X-IZO-Image-Quote-Only': '1' }, body: body('Quote preview') })
+  if (!response.ok) return null
+  const value = await response.json()
+  return value?.model === MODEL && value.unit === 'image' && typeof value.quote === 'string' && SHA.test(value.quote)
+    && typeof value.priceRub === 'string' && MONEY.test(value.priceRub) && Number(value.priceRub) > 0
+    && Number.isSafeInteger(value.tokens) && value.tokens >= 1 && value.tokens <= 10000
+    ? { quote: value.quote, priceRub: value.priceRub, tokens: value.tokens } : null
+}
+
+function storageKey(account: string) { return 'izo:polza-image:attempt:v1:' + account }
+
+export function readPolzaAttempt(account: string): ImageAttempt | null {
+  const raw = sessionStorage.getItem(storageKey(account))
+  if (raw === null) return null
+  const item: ImageAttempt = JSON.parse(raw)
+  if (typeof item?.id !== 'string' || !/^pza-[a-f0-9-]{36}$/.test(item.id)
+      || typeof item.quote !== 'string' || !SHA.test(item.quote)
+      || typeof item.promptHash !== 'string' || !SHA.test(item.promptHash)) throw new Error('Invalid attempt')
+  return item
+}
+
+export function forgetPolzaAttempt(account: string) { sessionStorage.removeItem(storageKey(account)) }
+
+export async function reservePolzaAttempt(account: string, prompt: string, quote: PolzaQuote | null) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body(prompt)))
+  const promptHash = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  const existing = readPolzaAttempt(account)
+  if (existing) return existing.promptHash === promptHash ? existing : null
+  if (!quote) return null
+  const item = { id: 'pza-' + crypto.randomUUID(), quote: quote.quote, promptHash }
+  sessionStorage.setItem(storageKey(account), JSON.stringify(item))
+  return item
+}
+
+export async function submitPolzaImage(prompt: string, item: ImageAttempt) {
+  const response = await apiFetch('/generate', { method: 'POST', headers: { 'Content-Type': 'application/json',
+    'Idempotency-Key': item.id, 'X-IZO-Image-Quote': item.quote }, body: body(prompt) })
+  if (response.ok) return { state: 'accepted' as const, job: normalizeGeneration(await response.json()) }
+  const value = await response.json().catch(() => null)
+  if (response.status === 409 && value?.detail === 'POLZA_IMAGE_QUOTE_CHANGED') return { state: 'price' as const }
+  if (response.status === 402 && value?.detail === 'Not enough tokens.') return { state: 'balance' as const }
+  // Only this exact backend result proves pre-admission prompt rejection.
+  if (response.status === 422 && value?.detail === 'POLZA_IMAGE_INVALID_REQUEST') return { state: 'invalid' as const }
+  return { state: 'unconfirmed' as const }
+}
