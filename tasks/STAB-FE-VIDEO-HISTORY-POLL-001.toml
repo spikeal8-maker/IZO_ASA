@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "STAB-FE-VIDEO-HISTORY-POLL-001"
+baseSha = "637633b79941345c6eaa6c87dea825830122a5f6"
+goal = "Prevent duplicate periodic video history fetches when generation and publication overlap."
+userOutcome = "Refresh video status at the same useful cadence with fewer avoidable server requests."
+beforeScenario = "Active video and preparing publication create separate history intervals."
+afterScenario = "One stable poll cadence: 2500 ms when preparing, else 3000 ms for active non-submitting work, else off."
+nonGoals = [
+  "No CSS/JSX behavior, pricing, authentication, media scheduling, backend or global repo changes.",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/e2e-video-history-poll.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/STAB-FE-VIDEO-HISTORY-POLL-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/src/videoStudio.css",
+  "docs/NOW.md",
+  "architecture/contract.json",
+  "frontend/package-lock.json",
+]
+protectedFilesTouched = [
+]
+domain = "video-gallery-feed"
+riskClass = "standard"
+changeClass = "fix"
+maxProductionFiles = 1
+maxChangedLines = 240
+acceptance = [
+  "RED/GREEN with fake clock in a localhost browser: with active generation + publication, delay fake response to isolate both timers and assert only one GET by 3100 ms.",
+  "Publication remains at 2500ms, active-only 3000ms, neither means no poll; manual refresh and API shape remain unchanged.",
+]
+requiredEvidence = [
+  "Exact source diff, browser red on base/green on candidate, chosen local regression cases, native scope, exact CI.",
+]
+targetedTests = [
+  "frontend/e2e-video-history-poll.mjs",
+]
+fileGrowthExpectations = [
+  "VideoStudio should not grow materially; browser fixture under 160 lines.",
+]
+forbiddenOperations = [
+  "No live provider, paid calls, credentials, production DB, deploy by worker, changes to other tests or dashboard policies.",
+]
+rollbackBoundary = "Revert one frontend change; no data or schema changes."
