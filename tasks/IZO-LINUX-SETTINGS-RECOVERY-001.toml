@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-LINUX-SETTINGS-RECOVERY-001"
+baseSha = "de16f5e9bb7b3dd83931be7e4881f41ba08cd189"
+goal = "Document correct recovery of the main Linux IZO settings and distinguish production checkpoints from the separately scoped test backup."
+userOutcome = "The next operator knows exactly what Git restores, what requires a verified database and media snapshot, and where to reenter API keys."
+beforeScenario = "The main text runbook predates the new admin releases; Windows and test backup documentation can be mistaken for a full current production backup."
+afterScenario = "One linked recovery checklist records the verified scope and what still needs proof without changing storage or scheduling."
+nonGoals = [
+  "No copying user data, cloud transfers, secrets, backup rebinding, new schedules, migrations, runtime or public deployment.",
+]
+declaredFiles = [
+  "docs/izo-provider-settings-recovery.md",
+  "docs/polza-text-runbook.md",
+  "tasks/IZO-LINUX-SETTINGS-RECOVERY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "operations"
+riskClass = "low"
+changeClass = "documentation"
+maxProductionFiles = 0
+maxChangedLines = 150
+acceptance = [
+  "Use actual settings keys and existing tools, separate state by audience, record the test-versus-production binding without claiming an unsupported full backup, no credentials or user records.",
+]
+requiredEvidence = [
+  "Exact source comparison, read-only host receipts, canonical generated checks, native package gates and documentation checks.",
+]
+targetedTests = [
+  "tools/test_backup_restore.py",
+]
+fileGrowthExpectations = [
+  "One bounded recovery guide and one cross-reference.",
+]
+forbiddenOperations = [
+  "No writes to live database, backup destinations, cloud, schedule or production configuration.",
+]
+rollbackBoundary = "Remove the documentation; operational behavior is unchanged."
