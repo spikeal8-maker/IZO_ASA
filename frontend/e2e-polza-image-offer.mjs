@@ -7,6 +7,8 @@ const port = '5227'
 const origin = 'http://127.0.0.1:' + port
 const model = 'polza:bytedance/seedream-4'
 const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n0kAAAAASUVORK5CYII='
+const historyVideo = { id: 'pre-existing-video', mediaType: 'video', videoUrl: 'data:video/mp4;base64,AAAA',
+  thumbnailUrl: px, promptOriginal: 'Fixture video from history', width: 1280, height: 720, mode: 'text_to_video' }
 const cwd = fileURLToPath(new URL('.', import.meta.url))
 const vite = fileURLToPath(new URL('./node_modules/vite/bin/vite.js', import.meta.url))
 const child = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'], { cwd, stdio: 'ignore' })
@@ -56,6 +58,7 @@ async function scenario(browser, mode) {
       observed.polls++
       return route.fulfill({ json: { id: 'job_pza_browser', status: 'completed', resultUrl: px, resultImageId: 'image_pza_browser', width: 1024, height: 1024 } })
     }
+    if (pathname === '/api/gallery/items' && mode === 'price' && !observed.polls) return route.fulfill({ json: { items: [historyVideo] } })
     if (pathname === '/api/gallery/items' && accepted && observed.polls > 0) return route.fulfill({ json: { items: [{ id: 'image_pza_browser', url: px, thumbnailUrl: px, promptOriginal: 'Green square', width: 1024, height: 1024 }] } })
     return route.fulfill({ json: { ok: true, items: [] } })
   })
@@ -63,7 +66,7 @@ async function scenario(browser, mode) {
   await page.goto(origin + '/#text-to-image', { waitUntil: 'networkidle' })
   const prompt = page.locator('.prompt-section textarea').first()
   await prompt.waitFor()
-  const offer = page.getByRole('button', { name: 'Seedream 4 · Польза ИИ' })
+  const offer = page.getByRole('button', { name: 'Изображения · Польза ИИ' })
   if (mode === 'guest' || mode === 'offline') {
     assert.equal(await offer.count(), 0)
     assert.equal(observed.previews, mode === 'guest' ? 0 : 1)
@@ -73,6 +76,10 @@ async function scenario(browser, mode) {
   }
 
   await prompt.fill('Green square')
+  if (mode === 'price') {
+    await page.locator('.history-strip .history-item.video').click()
+    await page.locator('.iv3-history-video-preview').waitFor()
+  }
   await offer.click()
   await page.getByText(/4,01/).waitFor()
   assert.equal(observed.submissions.length, 0)
@@ -97,6 +104,7 @@ async function scenario(browser, mode) {
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.preview-panel img')).some((img) => img.complete && img.naturalWidth && img.src.startsWith('data:image/png')))
   assert.equal(observed.submissions.length, 2)
   assert.ok(observed.polls >= 1)
+  assert.equal(await page.locator('.iv3-history-video-preview').count(), 0)
   assert.equal(observed.submissions[0].body.prompt, 'Green square')
   if (mode === 'lost') {
     assert.equal(observed.submissions[1].id, observed.submissions[0].id)

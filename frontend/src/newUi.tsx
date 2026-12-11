@@ -2763,7 +2763,7 @@ export default function NewStudio(): ReactElement {
           </div>
           {formatAutoNotice && <div className="format-auto-note">{formatAutoNotice}</div>}
         </section>
-        {studioMode === 'text' && authStatus === 'authed' && me?.internal_user_id && <PolzaImageOffer key={me.internal_user_id} account={me.internal_user_id} prompt={prompts.text} disabled={isSubmitting || jobActive} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }} onAccepted={(created) => { setJobMode('text'); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />}
+        {studioMode === 'text' && authStatus === 'authed' && me?.internal_user_id && <PolzaImageOffer key={me.internal_user_id} account={me.internal_user_id} prompt={prompts.text} disabled={isSubmitting || jobActive} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }} onAccepted={(created) => { setJobMode('text'); setHistoryVideoPreview(null); setResultUrl(undefined); setResultSource(undefined); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />}
         <section className="form-section quality-section">
           <div className="section-title studio-model-title">
             <div className="studio-model-heading">

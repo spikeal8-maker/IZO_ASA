@@ -70,7 +70,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
   return (
     <section className="form-section" aria-label="Генерация изображений через Пользу ИИ">
       <button className="pro-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        Seedream 4 · Польза ИИ
+        Изображения · Польза ИИ
       </button>
       {open && <>
         {quote && <p>Одно изображение · 1K, 1:1: {rub.format(Number(quote.priceRub))} · {quote.tokens} ток. с основного баланса.</p>}
