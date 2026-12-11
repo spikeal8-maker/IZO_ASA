@@ -67,22 +67,33 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
   const [polzaOffer, setPolzaOffer] = useState<{ owner: string; quote: NonNullable<Awaited<ReturnType<typeof fetchPolzaVideoOffer>>> } | null>(null)
   const [polzaAttempt, setPolzaAttempt] = useState<{ owner: string; state: 'pending' | 'accepted' } | null>(null)
   const purchases = useMemo(() => browserVideoPurchases(postPolzaVideoPurchase), [])
+  const [polzaRefresh, setPolzaRefresh] = useState(0)
+  const [polzaPriceOwner, setPolzaPriceOwner] = useState<string | null>(null)
   const polzaQuote = polzaOffer?.owner === accountId ? polzaOffer?.quote : null
   const polzaState = polzaAttempt?.owner === accountId ? polzaAttempt?.state : undefined
+  const polzaRecovering = polzaState === 'pending'
+  const polzaRepricing = polzaPriceOwner !== null && polzaPriceOwner === accountId
   useEffect(() => {
     if (!accountId || !purchases || offline) return
     const controller = new AbortController()
-    try { const attempt = purchases.read(accountId); if (attempt) setPolzaAttempt({ owner: accountId, state: attempt.state }) } catch { return }
+    const syncAttempt = () => {
+      try { const attempt = purchases.read(accountId); setPolzaAttempt(attempt ? { owner: accountId, state: attempt.state } : null) } catch { /* An invalid local attempt cannot start a Polza purchase. */ }
+    }
+    syncAttempt()
+    window.addEventListener('storage',syncAttempt)
     void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      if (!controller.signal.aborted) {
+        setPolzaOffer(quote ? { owner: accountId, quote } : null)
+        setPolzaPriceOwner(null)
+      }
     })
-    return () => controller.abort()
-  }, [accountId, purchases, offline])
+    return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
+  }, [accountId, purchases, offline, polzaRefresh])
   const models = useMemo<PhoneVideoModel[]>(() => {
     const regular = (config?.modes?.[mode] || []).filter(item => item.id !== POLZA_VIDEO)
-    return mode === 'text_to_video' && accountId && purchases && (polzaQuote || polzaState)
+    return mode === 'text_to_video' && accountId && purchases && (polzaQuote || polzaState || polzaRepricing)
       ? [...regular, polzaVideoModel(polzaQuote)] : regular
-  }, [config, mode, accountId, purchases, polzaQuote, polzaState])
+  }, [config, mode, accountId, purchases, polzaQuote, polzaState, polzaRepricing])
   const model = models.find((item) => item.id === modelId) || models.find((item) => item.available !== false) || models[0]
   const buildRequest = (): PhoneVideoRequest | null => model && model.available !== false ? { mode, model: model.id, prompt: prompt.trim() || 'Короткая естественная сцена.', duration, resolution, aspectRatio, generateAudio: model.generateAudio !== false && audio, firstFrame: firstFrame || null, lastFrame: lastFrame || null, references } : null
 
@@ -122,26 +133,36 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, modelId, prompt, duration, resolution, aspectRatio, audio, firstFrame, lastFrame, references])
 
-  const generate = async () => {
-    if (model?.id === POLZA_VIDEO) {
-      if (!accountId || !purchases || busy || offline || !prompt.trim()) return
+  const canPurchase = !polzaRecovering && !polzaRepricing && (!polzaState || model?.id !== POLZA_VIDEO)
+  const generate = async (replayOnly = false) => {
+    if (replayOnly || model?.id === POLZA_VIDEO) {
+      if (!accountId || !purchases || busy || offline || !prompt.trim()
+          || (replayOnly ? !polzaRecovering : !canPurchase || !polzaQuote)) return
       setBusy(true); setError(''); setNotice(''); setStartedAt(Date.now())
       let waiting = false
       try {
-        const result = await purchases.submit(accountId,prompt,polzaQuote || undefined)
+        const result = await purchases.submit(accountId,prompt,polzaQuote || undefined,replayOnly)
         const attempt = purchases.read(accountId)
         setPolzaAttempt(attempt ? { owner: accountId, state: attempt.state } : null)
         if (result.state === 'accepted') { waiting = true; await startWaiting(result.jobId); return }
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
-        else if (result.state !== 'busy') { setError('Запрос не принят. Проверьте цену, описание и баланс.'); setPolzaOffer(null) }
+        else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
+          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
+          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')
       } finally { if (!waiting) setBusy(false) }
       return
     }
     const request = buildRequest()
-    if (!request || busy || offline) return
+    if (!request || !canPurchase || busy || offline) return
+    try {
+      if (accountId && purchases?.read(accountId)?.state === 'pending') {
+        setPolzaAttempt({ owner: accountId, state: 'pending' }); return
+      }
+    } catch { setError('Не удалось проверить сохранённые запросы. Новый запрос не запущен.'); return }
     if (!prompt.trim()) { setError('Опишите движение и сцену.'); return }
     if (mode === 'image_to_video' && !firstFrame) { setError('Добавьте исходное изображение.'); return }
     if (mode === 'first_last_frame' && (!firstFrame || !lastFrame)) { setError('Добавьте начальный и конечный кадры.'); return }
@@ -162,8 +183,9 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
     <div className="phone-video-preview">{videoUrl ? <><video key={videoUrl} src={videoUrl} controls playsInline preload="metadata" /><button type="button" className="dismiss" aria-label="Освободить предпросмотр" onClick={() => setSelected(null)}><X /></button><div className="actions"><a href={videoUrl} download aria-label="Скачать видео"><Download /></a><button type="button" aria-label="Поделиться видео" onClick={() => { const url = new URL(videoUrl, location.origin).toString(); if (navigator.share) void navigator.share({ title: 'ИЗО АСА', url }); else void navigator.clipboard?.writeText(url) }}><Share2 /></button><button type="button" aria-label="В ленту" disabled={!selected?.galleryVideoId} onClick={() => { if (!selected?.galleryVideoId) return; void publishPhoneVideo(selected.galleryVideoId, selected.prompt).then(() => setNotice('Видео отправлено в ленту.')).catch((caught) => setError(caught instanceof Error ? caught.message : 'Не удалось опубликовать видео.')) }}><Send /></button></div></> : <><img src="/phone-preview-placeholder.jpg" alt="" /><div><Film /><b>Создайте видео</b><span>Результат полностью поместится здесь</span></div></>}{busy && <div className="phone-video-busy"><Play /><b>Создаём видео</b><span>Прошло {elapsedLabel(startedAt)}</span><i style={{ width: `${Math.max(5, progress)}%` }} /></div>}</div>
     <div className="phone-video-modes">{modes.map((item) => <button type="button" className={mode === item.id ? 'active' : ''} key={item.id} onClick={() => { setMode(item.id); const candidates = config?.modes?.[item.id] || []; const next = candidates.find((candidate) => candidate.available !== false) || candidates[0]; if (next) applyModel(next) }}><b>{item.label}</b><span>{item.note}</span></button>)}</div>
     {mode !== 'text_to_video' && <><div className="phone-video-sources"><input ref={fileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const value = await fileToPhoneVideoFrame(file); if (uploadTarget === 'first') setFirstFrame(value); else if (uploadTarget === 'last') setLastFrame(value); else setReferences((items) => [...items, value].slice(0, 4)) } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } }} />{mode === 'image_to_video' && <SourcePicker label="Исходный кадр" value={firstFrame} onPick={() => openUpload('first')} onClear={() => setFirstFrame('')} />}{mode === 'first_last_frame' && <><SourcePicker label="Начальный кадр" value={firstFrame} onPick={() => openUpload('first')} onClear={() => setFirstFrame('')} /><SourcePicker label="Конечный кадр" value={lastFrame} onPick={() => openUpload('last')} onClear={() => setLastFrame('')} /></>}{mode === 'reference_to_video' && <>{references.map((value, index) => <SourcePicker key={`${value.slice(-16)}-${index}`} label={`Референс ${index + 1}`} value={value} onPick={() => undefined} onClear={() => setReferences((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}{references.length < 4 && <SourcePicker label="Добавить референс" onPick={() => openUpload('reference')} onClear={() => undefined} />}</>}</div>{galleryFrames.length > 0 && <section className="phone-video-gallery-frames"><h2>Из галереи</h2><div>{galleryFrames.map((item) => <button type="button" key={item.id} style={{ aspectRatio: item.width > 0 && item.height > 0 ? `${item.width}/${item.height}` : '1' }} onClick={() => chooseGalleryFrame(item.url)}><img src={item.thumbnailUrl} alt="Использовать изображение из галереи" /></button>)}</div></section>}</>}
-    {model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}{polzaState === 'pending' && <p>Проверьте тот же запрос без новой покупки.</p>}{polzaState === 'accepted' && accountId && purchases && <button type="button" disabled={busy || offline} onClick={() => void purchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button>}</div>}
-    <div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); sessionStorage.setItem('izo.phone.video.prompt', event.target.value) }} /><button type="button" disabled={busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{estimate || model?.publicPricing?.fromTokens || 0} ток.</em></button></div>
+    {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p><button type="button" disabled={busy || offline || !prompt.trim()} onClick={() => void generate(true)}>Проверить исходный запрос</button></div>}
+    {model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}{polzaState === 'accepted' && accountId && purchases && <button type="button" disabled={busy || offline} onClick={() => void purchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button>}</div>}
+    <div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); sessionStorage.setItem('izo.phone.video.prompt', event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{estimate || model?.publicPricing?.fromTokens || 0} ток.</em></button></div>
     {model?.available === false && <div className="phone-video-message">{model.unavailableReason || 'Эта модель недоступна на вашем тарифе.'}</div>}
     {error && <div className="phone-video-message error">{error}<button type="button" onClick={() => setError('')} aria-label="Закрыть ошибку"><X /></button></div>}{notice && <div className="phone-video-message success">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Закрыть уведомление"><X /></button></div>}
     <section className="phone-video-settings"><h2>Формат</h2><div>{aspectOptions.map((value) => <button type="button" disabled={!model?.supportedAspectRatios.includes(value)} className={aspectRatio === value ? 'active' : ''} key={value} onClick={() => setAspectRatio(value)}>{value}</button>)}</div><h2>Качество</h2><div>{resolutionOptions.map((value) => <button type="button" disabled={!model?.supportedResolutions.includes(value)} className={resolution.toLowerCase() === value.toLowerCase() ? 'active' : ''} key={value} onClick={() => setResolution(model?.supportedResolutions.find((item) => item.toLowerCase() === value.toLowerCase()) || value)}>{value}</button>)}</div><h2>Длительность</h2><div>{(model?.supportedDurations || []).map((value) => <button type="button" className={duration === value ? 'active' : ''} key={value} onClick={() => setDuration(value)}>{value} сек.</button>)}</div><label className="phone-video-audio"><span>{audio ? <Volume2 /> : <VolumeX />}<b>Звук в ролике</b></span><input type="checkbox" disabled={model?.generateAudio !== true} checked={audio} onChange={(event) => setAudio(event.target.checked)} /></label><label className="phone-video-model">Модель<select value={model?.id || ''} onChange={(event) => applyModel(models.find((item) => item.id === event.target.value))}>{models.map((item) => <option value={item.id} key={item.id} disabled={item.available === false}>{item.name}{item.available === false ? ' — недоступна' : ''}</option>)}</select><small>{modelDescription(model)}</small></label></section>

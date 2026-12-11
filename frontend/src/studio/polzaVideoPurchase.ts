@@ -41,7 +41,7 @@ function parse(raw: string | null): Purchase | null {
 export function videoPurchases(d: Dependencies) {
   const active = new Set<string>()
   const read = (account: string) => parse(d.storage.getItem(key(account)))
-  async function submit(account: string, prompt: string, quote?: Quote) {
+  async function submit(account: string, prompt: string, quote?: Quote, replayOnly = false) {
     const k = key(account)
     if (active.has(k)) return { state: 'busy' as const }
     active.add(k)
@@ -54,6 +54,7 @@ export function videoPurchases(d: Dependencies) {
         if (p?.state === 'accepted') return { state: 'accepted' as const, jobId: p.jobId }
         if (p && p.requestHash !== requestHash) return { state: 'restore_prompt' as const }
         if (!p) {
+          if (replayOnly) return { state: 'quote_required' as const }
           if (!quote || quote.model !== MODEL || !SHA.test(quote.fingerprint)
               || !/^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?$/.test(quote.priceRub) || Number(quote.priceRub) <= 0
               || !Number.isSafeInteger(quote.credits) || quote.credits < 1 || quote.credits > 10000) {

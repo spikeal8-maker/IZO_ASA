@@ -78,3 +78,13 @@ test('corrupt persisted attempt or write failure never starts a purchase', async
   await assert.rejects(v2.submit(account,'sunlit ocean',price), SyntaxError)
   assert.equal(calls.length,0)
 })
+
+test('recovery cannot open a new purchase even with a current quote', async () => {
+  const {deps,calls} = harness(n => n===1 ? unknown() : good())
+  const v=videoPurchases(deps)
+  assert.equal((await v.submit(account,'sunlit ocean',price,true)).state,'quote_required')
+  assert.equal(calls.length,0)
+  assert.equal((await v.submit(account,'sunlit ocean',price)).state,'unknown')
+  assert.equal((await v.submit(account,'sunlit ocean',undefined,true)).state,'accepted')
+  assert.deepEqual(calls[0],calls[1])
+})

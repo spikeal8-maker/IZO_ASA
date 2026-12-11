@@ -224,17 +224,28 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   const [polzaOffer, setPolzaOffer] = useState<{ owner: string; quote: NonNullable<Awaited<ReturnType<typeof fetchPolzaVideoOffer>>> } | null>(null)
   const [polzaAttempt, setPolzaAttempt] = useState<{ owner: string; state: 'pending' | 'accepted' } | null>(null)
   const polzaPurchases = useMemo(() => browserVideoPurchases(postPolzaVideoPurchase), [])
+  const [polzaRefresh, setPolzaRefresh] = useState(0)
+  const [polzaPriceOwner, setPolzaPriceOwner] = useState<string | null>(null)
   const polzaQuote = polzaOffer?.owner === accountId ? polzaOffer?.quote : null
   const polzaState = polzaAttempt?.owner === accountId ? polzaAttempt?.state : undefined
+  const polzaRecovering = polzaState === 'pending'
+  const polzaRepricing = polzaPriceOwner !== null && polzaPriceOwner === accountId
   useEffect(() => {
     if (authStatus !== 'authed' || !accountId || !polzaPurchases) return
     const controller = new AbortController()
-    try { const attempt = polzaPurchases.read(accountId); if (attempt) setPolzaAttempt({ owner: accountId, state: attempt.state }) } catch { return }
+    const syncAttempt = () => {
+      try { const attempt = polzaPurchases.read(accountId); setPolzaAttempt(attempt ? { owner: accountId, state: attempt.state } : null) } catch { /* An invalid local attempt cannot start a Polza purchase. */ }
+    }
+    syncAttempt()
+    window.addEventListener('storage',syncAttempt)
     void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      if (!controller.signal.aborted) {
+        setPolzaOffer(quote ? { owner: accountId, quote } : null)
+        setPolzaPriceOwner(null)
+      }
     })
-    return () => controller.abort()
-  }, [authStatus, accountId, polzaPurchases])
+    return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
+  }, [authStatus, accountId, polzaPurchases, polzaRefresh])
   const [modelId, setModelId] = useState(String(initialDraft.modelId || ''))
   const [duration, setDuration] = useState(Number(initialDraft.duration || 0))
   const [resolution, setResolution] = useState(String(initialDraft.resolution || ''))
@@ -305,8 +316,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   const models = useMemo(() => {
     const regular = (config?.modes[mode] || []).filter(item => item.id !== POLZA_VIDEO && visibility[mode]?.[item.id] !== false)
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
-    return allowPolza && (polzaQuote || polzaState) ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
-  }, [config, visibility, mode, authStatus, accountId, polzaPurchases, polzaQuote, polzaState])
+    return allowPolza && (polzaQuote || polzaState || polzaRepricing) ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
+  }, [config, visibility, mode, authStatus, accountId, polzaPurchases, polzaQuote, polzaState, polzaRepricing])
   const sortedModels = useMemo(() => [...models].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999)), [models])
   const qualityModel = useCallback((nextQuality: VideoQuality, candidates = sortedModels) => {
     const stored = qualityModels[mode]?.[nextQuality]
@@ -647,24 +658,34 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     setGalleryLoading(false)
   }
 
-  const canSubmit = Boolean(authStatus === 'authed' && prompt.trim() && selectedModel && !submitting && !activeJob && (mode === 'text_to_video' || (mode === 'image_to_video' && firstFrame) || (mode === 'first_last_frame' && firstFrame && lastFrame) || (mode === 'reference_to_video' && references.length)) && (!selectedIsPolza || Boolean(polzaQuote || polzaState)))
-  const submit = async () => {
-    if (selectedIsPolza && canSubmit && accountId && polzaPurchases) {
+  const canSubmit = Boolean(!polzaRecovering && !polzaRepricing && authStatus === 'authed' && prompt.trim() && selectedModel && !submitting && !activeJob && (mode === 'text_to_video' || (mode === 'image_to_video' && firstFrame) || (mode === 'first_last_frame' && firstFrame && lastFrame) || (mode === 'reference_to_video' && references.length)) && (!selectedIsPolza || Boolean(polzaQuote && polzaState !== 'accepted')))
+  const submit = async (replayOnly = false) => {
+    if (replayOnly || selectedIsPolza) {
+      if (!accountId || !polzaPurchases || !prompt.trim() || submitting
+          || (replayOnly ? !polzaRecovering : !canSubmit)) return
       setSubmitting(true); setError('')
       try {
-        const result = await polzaPurchases.submit(accountId,prompt,polzaQuote || undefined)
+        const result = await polzaPurchases.submit(accountId,prompt,polzaQuote || undefined,replayOnly)
         const attempt = polzaPurchases.read(accountId)
         setPolzaAttempt(attempt ? { owner: accountId, state: attempt.state } : null)
         if (result.state === 'accepted') { await loadHistory(); return }
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
-        else if (result.state !== 'busy') { setError('Запрос не принят. Проверьте цену, описание и баланс.'); setPolzaOffer(null) }
+        else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
+          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
+          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')
       } finally { setSubmitting(false) }
       return
     }
     if (!requestBody || !canSubmit) return
+    try {
+      if (accountId && polzaPurchases?.read(accountId)?.state === 'pending') {
+        setPolzaAttempt({ owner: accountId, state: 'pending' }); return
+      }
+    } catch { setError('Не удалось проверить сохранённые запросы. Новый запрос не запущен.'); return }
     const submittedAt = new Date().toISOString()
     const optimisticId = `local-video-${Date.now()}`
     const optimisticJob: VideoJob = {
@@ -1076,7 +1097,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
           </section>
         </> : <div className="video-empty-models">{error || config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}</div>}
         </div>
-        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}{polzaState === 'pending' && <p>Повтор проверяет исходный запрос без новой покупки.</p>}{polzaState === 'accepted' && accountId && polzaPurchases && <button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button>}</div>}
+        {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p><button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
+        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}{polzaState === 'accepted' && accountId && polzaPurchases && <button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button>}</div>}
               {!loading && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Нет модели'}</b></button>}
       </aside>
 
