@@ -29,6 +29,7 @@ const me = {
 
 const catalogRows = [
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', ownedBy: 'DeepSeek', catalogDate: '2026-02-22', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Video Gen', supplier: 'acme', modelType: 'video', group: 'video', ownedBy: 'Acme', catalogDate: '2026-03-01', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }], pricingConditional: false },
@@ -144,6 +145,7 @@ try {
       // 6. Explicit save of a draft price goes through the revision endpoint; row keeps working.
       await page.getByLabel('Целевая маржа, процентов').fill('38.77')
       await page.getByLabel('Проект входа, deepseek/v4-chat').fill('12.25')
+      await page.getByLabel('Проект выхода, deepseek/v4-chat').fill('30.25')
       await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).click()
       await page.getByText('Цены ИЗО сохранены').waitFor()
       assert.equal(putBodies.length, 1, `${label}: exactly one explicit save`)
@@ -165,8 +167,25 @@ try {
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
       await page.locator('tr', { hasText: 'deepseek/v4-chat' }).getByRole('button', { name: 'изменить доступ' }).click()
       await page.locator('.polza-retail-editor').waitFor()
-      await page.locator('.polza-retail-editor').getByText('Активно сейчас:').waitFor()
-      await page.locator('.polza-retail-editor').getByRole('button', { name: 'Отмена' }).click()
+      const editor = page.locator('.polza-retail-editor')
+      await editor.getByText('Активно сейчас:').waitFor()
+      const inputField = editor.getByLabel('Активная цена входа, ₽/млн')
+      const outputField = editor.getByLabel('Активная цена выхода, ₽/млн')
+      const copyDraft = editor.getByRole('button', { name: 'Скопировать из проекта цен' })
+      await copyDraft.click()
+      assert.equal(await inputField.inputValue(), '12.25', 'copy reads the saved project price after reload')
+      assert.equal(await outputField.inputValue(), '30.25')
+      await page.getByLabel('Проект входа, deepseek/v4-chat').fill('13.10')
+      await copyDraft.click()
+      assert.equal(await inputField.inputValue(), '13.10')
+      assert.equal(await outputField.inputValue(), '30.25', 'untouched direction keeps its saved project price')
+      assert.equal(await editor.getByRole('checkbox', { name: 'Включено в ИЗОчат' }).isChecked(), true)
+      await page.locator('tr', { hasText: 'acme/chat-b' }).getByRole('button', { name: 'изменить доступ' }).click()
+      await editor.getByText(/Доступ в ИЗОчат.*Chat B/).waitFor()
+      assert.equal(await inputField.inputValue(), '', 'switching models clears the previous model form')
+      assert.equal(await outputField.inputValue(), '')
+      assert.equal(await editor.getByRole('checkbox', { name: 'Включено в ИЗОчат' }).isChecked(), false)
+      await editor.getByRole('button', { name: 'Отмена' }).click()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
       await page.locator('tr', { hasText: 'acme/stt' }).getByText('недоступно').waitFor()
 

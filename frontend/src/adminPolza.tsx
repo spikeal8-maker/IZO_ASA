@@ -248,8 +248,8 @@ export default function AdminPolza() {
       />
       {editingRow && retail && isRetailEligible(editingRow) && (
         <div className="polza-retail-panel">
-          <RetailAccessEditor row={editingRow} entry={retail.rows[publicPolzaId(editingRow.upstreamId)]} revision={retail.revision} busy={busy}
-            draftPrices={{ priceIn: drafts[editingRow.upstreamId]?.priceIn ?? null, priceOut: drafts[editingRow.upstreamId]?.priceOut ?? null }}
+          <RetailAccessEditor key={editingRow.upstreamId} row={editingRow} entry={retail.rows[publicPolzaId(editingRow.upstreamId)]} revision={retail.revision} busy={busy}
+            draftPrices={{ priceIn: displayDrafts[editingRow.upstreamId]?.priceIn ?? null, priceOut: displayDrafts[editingRow.upstreamId]?.priceOut ?? null }}
             onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null) }}
             onClose={() => setEditing(null)} />
         </div>
