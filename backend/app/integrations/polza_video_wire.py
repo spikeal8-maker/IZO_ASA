@@ -67,7 +67,7 @@ def _artifact_url(value):
     return value
 
 
-def parse_status(raw: bytes, *, expected_id: str | None = None) -> VideoStatus:
+def _envelope(raw: bytes, expected_id: str | None = None) -> tuple[dict,str,str]:
     if type(raw) is not bytes or not 0 < len(raw) <= _MAX_STATUS_BYTES:
         raise MediaContractError("VIDEO_BAD_STATUS")
     try:
@@ -83,6 +83,18 @@ def parse_status(raw: bytes, *, expected_id: str | None = None) -> VideoStatus:
     state = payload.get("status")
     if type(state) is not str or state not in _STATES:
         raise MediaContractError("VIDEO_BAD_STATUS")
+    return payload,media_id,state
+
+
+def parse_ack(raw: bytes) -> VideoStatus:
+    """Bind the first valid supplier ID before requiring receipt or artifact data."""
+    _, media_id, state = _envelope(raw)
+    # A POST response cannot settle the job. Always read final status by exact ID.
+    return VideoStatus(media_id,"processing" if state != "pending" else state)
+
+
+def parse_status(raw: bytes, *, expected_id: str | None = None) -> VideoStatus:
+    payload,media_id,state = _envelope(raw,expected_id)
     if state != "completed":
         return VideoStatus(media_id,state)
     data = payload.get("data")

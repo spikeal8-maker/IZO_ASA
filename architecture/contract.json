@@ -162,6 +162,30 @@
       "watchdog": "bounded retry loop; no independent supervisor"
     },
     {
+      "id": "polza-video-readiness",
+      "call_source": "backend/app/services/polza_video_runtime.py",
+      "target": "readiness",
+      "kind": "worker",
+      "owner": "backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER",
+      "role": "local process readiness only; no supplier sends or billing",
+      "persistence": "Short-lived fixed private Unix socket readiness observation in memory, never credentials",
+      "startup": "TaskGroup nested under independently owned media lifecycle",
+      "recovery": "Closed until a new explicit enable and successful local readiness check",
+      "watchdog": "Bounded readiness probe expires on inactivity; application lifespan cancels and drains its TaskGroup"
+    },
+    {
+      "id": "polza-video-consumer",
+      "call_source": "backend/app/services/polza_video_runtime.py",
+      "target": "run_worker",
+      "kind": "worker",
+      "owner": "backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER",
+      "role": "combined-application-lifespan; same single SQLite writer and separate private Unix relay",
+      "persistence": "Owned SQLite video admission, scheduling lease and exact native receipt in token ledger; immutable gallery MP4",
+      "startup": "main.startup starts the independent consumer only when configured and not preserving history; both new sales gates default off",
+      "recovery": "Database lease expiry resumes eligible jobs; only a known supplier ID permits polling; unknown submit is held without retry or refund",
+      "watchdog": "Bounded worker and readiness tasks are owned by one lifespan; readiness expires without local relay success; startup and shutdown do not touch unrelated workers"
+    },
+    {
       "id": "feed-video-publication",
       "call_source": "backend/main.py",
       "target": "feed_video_publication_worker",

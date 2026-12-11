@@ -485,7 +485,7 @@ try:
     from .app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from .app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from .app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from .app.api.routers.polza_video import create_polza_video_router as _cpvr; from .app.services.polza_video_studio import Studio as _PVS
+    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from .app.api.routers.polza_video import create_polza_video_router as _cpvr; from .app.services.polza_video_studio import Studio as _PVS; from .app.services import polza_video_runtime as _pvr
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.services.platform_status import (
         mini_app_public_url,
@@ -523,7 +523,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from app.api.routers.polza_video import create_polza_video_router as _cpvr; from app.services.polza_video_studio import Studio as _PVS
+    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from app.api.routers.polza_video import create_polza_video_router as _cpvr; from app.services.polza_video_studio import Studio as _PVS; from app.services import polza_video_runtime as _pvr
 
 try:
     from .app.services.bot_admin import (
@@ -7589,6 +7589,8 @@ async def startup() -> None:
                 polza_image_queue.put_nowait(pending["id"])
         if not polza_image_queue.empty() or os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") == "1":
             POLZA_IMAGE_CONSUMER.start(partial(worker, polza_image_queue))
+    if not preserve_history and _pvr.configured():
+        _pvr.POLZA_VIDEO_CONSUMER.start(partial(_pvr.run, db, OPENROUTER_SECRET_STORE.get, MEDIA, _pvr.eviction(_evict_videos_for_new_result), allow_job=lambda conn, job_id: not _history_replay_policy(conn).is_historical('jobs', job_id)))
     if not preserve_history:
         start_bot_workers(
             BOT_RUNTIME,
@@ -7603,11 +7605,10 @@ async def shutdown() -> None:
             assistant_runtime.OLLAMA_RESIDENCY.stop, energy_telemetry.POWER_TELEMETRY_WORKER.stop,
             ACCOUNT_RETENTION_WORKER.stop, ADMIN_NOTIFICATION_DELIVERY_WORKER.stop,
             SOCIAL_DELIVERY_WORKER.stop, stop_feed_video_publication_worker,
-            POLZA_IMAGE_CONSUMER.stop, lambda: stop_bot_workers(BOT_RUNTIME),
+            POLZA_IMAGE_CONSUMER.stop, _pvr.POLZA_VIDEO_CONSUMER.stop, lambda: stop_bot_workers(BOT_RUNTIME),
         )
     finally:
         worker_started = False
-
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
@@ -15957,7 +15958,6 @@ def _video_storage_reservation(
         )
     return state
 
-
 def _queue_video_file_deletion(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
@@ -15983,7 +15983,6 @@ def _queue_video_file_deletion(
             "VALUES (?,?,?,?,0,NULL,?)",
             (uuid.uuid4().hex, row["id"], row["job_id"], filename, now),
         )
-
 
 def drain_video_file_deletions(*, limit: int = 50) -> dict[str, int]:
     with db() as conn:
@@ -16012,7 +16011,6 @@ def drain_video_file_deletions(*, limit: int = 50) -> dict[str, int]:
                 )
     return {"checked": len(rows), "removed": removed, "failed": failed}
 
-
 def _evict_videos_for_new_result(
     conn: sqlite3.Connection,
     user_row: sqlite3.Row | None,
@@ -16029,7 +16027,6 @@ def _evict_videos_for_new_result(
     for row in rows:
         _queue_video_file_deletion(conn, row, now=now)
     return len(rows)
-
 
 def _claim_video_finalization(job_id: str) -> tuple[bool, sqlite3.Row]:
     with db() as conn:
@@ -16051,7 +16048,6 @@ def _claim_video_finalization(job_id: str) -> tuple[bool, sqlite3.Row]:
             (json.dumps(settings, ensure_ascii=False), job_id),
         )
         return True, conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
-
 
 def _release_video_finalization(job_id: str, error: str) -> None:
     with db() as conn:
@@ -16088,9 +16084,9 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
         storage_state_for_user=video_storage.storage_state, row_get=_row_get,
     )
     trusted, plan, is_admin = viewer["trusted"], viewer["plan"], viewer["is_admin"]
-    catalog = await fetch_openrouter_video_catalog()
+    catalog = await video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog)
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)
-    exchange = await fetch_usd_rub_rate()
+    exchange = await fetch_usd_rub_rate() if catalog else {}
     exchange_rate = exchange.get("rate") if isinstance(exchange.get("rate"), (int, float)) else None
     economy = openrouter_economy_settings()
     pricing_history = video_pricing.load_actual_pricing_samples(db, safe_json_load)
@@ -16280,6 +16276,7 @@ async def estimate_video(req: VideoGenerateRequest, request: Request) -> dict[st
         raise HTTPException(422, "Модель не поддерживает выбранный формат кадра.")
     return await estimate_openrouter_video_billing(model, req)
 async def _refresh_video_job(row: sqlite3.Row) -> sqlite3.Row:
+    if row["provider"] == "polza": return row  # Only the owning background driver advances this lane.
     with closing(db()) as conn:
         if _history_replay_policy(conn).is_historical("jobs", str(row["id"])):
             return row
@@ -16419,7 +16416,6 @@ async def _refresh_video_job(row: sqlite3.Row) -> sqlite3.Row:
         with suppress(Exception):
             await local_client.free_memory()
     return result
-
 
 @app.get("/api/video/jobs/{job_id}")
 async def get_video_job(job_id: str, request: Request) -> dict[str, Any]:
@@ -16816,7 +16812,7 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
     record_event=record_event_log,
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
-app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, lambda *_: None, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification))
+app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification))
 app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(
     require_trusted_admin=lambda request: require_trusted_admin(request),

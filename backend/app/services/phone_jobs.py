@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from . import polza_video_review as video_review
+
 import json
 from collections.abc import Mapping
 from typing import Any, Protocol
@@ -74,6 +76,7 @@ def normalize_phone_job(payload: Mapping[str, Any], *, modality: str | None = No
     else:
         phase = "terminal" if status in TERMINAL_STATES else "created"
     resolved_modality = modality or phone_job_modality(_value(payload, "mode"))
+    review = resolved_modality == "video" and _value(payload,"reviewRequired") is True and status not in TERMINAL_STATES
     error = _value(payload, "error") or _value(payload, "error_message")
     result_url = _value(payload, "resultUrl") or _value(payload, "videoUrl")
     result_id = _value(payload, "resultImageId") or _value(payload, "galleryVideoId")
@@ -94,13 +97,14 @@ def normalize_phone_job(payload: Mapping[str, Any], *, modality: str | None = No
         "modality": resolved_modality,
         "operation": str(_value(payload, "mode") or ""),
         "status": status,
-        "phase": phase,
+        "phase": "terminal" if review else phase,
+        **({"reviewRequired": True} if review else {}),
         "progress": _progress(_value(payload, "progress", 0)),
-        "message": public_generation_error_message(error) if error else str(_value(payload, "message") or ""),
+        "message": video_review.MESSAGE if review else (public_generation_error_message(error) if error else str(_value(payload, "message") or "")),
         "createdAt": _value(payload, "createdAt") or _value(payload, "created_at"),
         "startedAt": _value(payload, "startedAt") or _value(payload, "started_at"),
         "completedAt": _value(payload, "completedAt") or _value(payload, "completed_at"),
-        "terminal": status in TERMINAL_STATES,
+        "terminal": review or status in TERMINAL_STATES,
         "result": asset,
         "billing": {
             "chargedTokens": _value(payload, "tokenCost") or _value(payload, "chargedTokens"),
@@ -128,7 +132,11 @@ def list_phone_jobs(
         settings = _settings(_value(row, "settings_json"))
         mode = _value(row, "mode")
         modality = phone_job_modality(mode)
+        review = video_review.required(_value(row,"provider"),mode,_value(row,"status"),settings)
+        if active_only and review:
+            continue
         payload = {
+            **({"reviewRequired": True} if review else {}),
             "id": _value(row, "id"),
             "mode": mode,
             "status": _value(row, "status"),

@@ -37,7 +37,6 @@ def create_polza_video_router(studio: Studio, require_user: Callable, verify_soc
     @router.post("/generate")
     def generate(body: Body, request: Request) -> JSONResponse:
         trusted = require_user(request)
-        verify_social(trusted)
         # Keep the client-facing purchase rejection explicit for a definitive
         # pre-admission invalid request. Unknown server failures are not releases.
         if body.model != MODEL or type(body.duration) is not int or body.generateAudio is not False:
@@ -45,7 +44,8 @@ def create_polza_video_router(studio: Studio, require_user: Callable, verify_soc
         try:
             result = studio.submit(trusted["legacy_user_id"],VideoIntent(body.prompt),
                                    key=request.headers.get("Idempotency-Key",""),
-                                   quote_id=request.headers.get("X-IZO-Video-Quote",""))
+                                   quote_id=request.headers.get("X-IZO-Video-Quote",""),
+                                   check_new=lambda: verify_social(trusted))
             return JSONResponse(result,headers=cache_headers)
         except VideoStudioError as exc:
             raise HTTPException(exc.status,exc.code,headers=cache_headers) from None

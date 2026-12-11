@@ -1,14 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 
-const route = '/admin/polza/image-policy'
 const tiers = [['mini', 'Мини'], ['plus', 'Плюс'], ['pro', 'Про'], ['business', 'Бизнес']] as const
 const money = [['retailRub','Цена изображения, ₽'], ['creditRub','Цена одного кредита, ₽'],
   ['supplierCapRub','Максимальная цена поставщика, ₽']] as const
 type Tier = typeof tiers[number][0]
 type Money = typeof money[number][0]
 type Policy = {enabled: boolean; plans: Tier[]} & Record<Money,string>
-type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null}
+type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null}
 const errors: Record<string,string> = {
   POLZA_IMAGE_CONFIG_STALE: 'Настройки изменились в другой вкладке. Загрузите их снова.',
   POLZA_IMAGE_CONFIG_INVALID: 'Проверьте цены и выбранные тарифы.',
@@ -16,9 +15,15 @@ const errors: Record<string,string> = {
   POLZA_IMAGE_ABOVE_CONFIGURED_PRICE: 'Цена поставщика выше указанного предела или вашей цены.',
   POLZA_IMAGE_CAP_ABOVE_RETAIL: 'Предел цены поставщика не может быть выше вашей цены.',
   POLZA_IMAGE_UNVERIFIED_PRICE: 'Не удалось подтвердить цену поставщика. Публикация не изменена.',
+  VIDEO_POLICY_STALE: 'Настройки видео изменились в другой вкладке. Загрузите их снова.',
+  VIDEO_POLICY_INVALID: 'Проверьте цены и выбранные тарифы для видео.',
+  VIDEO_POLICY_UNCONFIRMED: 'Обновите каталог и проверьте предел цены поставщика.',
+  VIDEO_PRICE_UNCONFIRMED: 'Не удалось подтвердить цену поставщика для видео.',
 }
 
-export function AdminPolzaImagePolicy({disabled}: {disabled?: boolean}) {
+export function AdminPolzaImagePolicy({disabled, media='image'}: {disabled?: boolean; media?: 'image' | 'video'}) {
+  const video = media === 'video'
+  const route = '/admin/polza/' + media + '-policy'
   const [state,setState]=useState<State | null>(null)
   const [draft,setDraft]=useState<Policy | null>(null)
   const [busy,setBusy]=useState(false)
@@ -31,9 +36,9 @@ export function AdminPolzaImagePolicy({disabled}: {disabled?: boolean}) {
       if(!r.ok) throw Error()
       const data:State=await r.json()
       if(current){setState(data);setDraft(data.policy);setFeedback('')}
-    }).catch(()=>{if(current)setFeedback('Не удалось загрузить настройки изображений.')})
+    }).catch(()=>{if(current)setFeedback(video ? 'Не удалось загрузить настройки видео.' : 'Не удалось загрузить настройки изображений.')})
     return ()=>{current=false}
-  },[reload])
+  },[reload,route,video])
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -45,14 +50,16 @@ export function AdminPolzaImagePolicy({disabled}: {disabled?: boolean}) {
       const reply=await r.json()
       if(!r.ok) {setFeedback(errors[reply?.detail] || 'Настройки не сохранены.');return}
       setState(reply);setDraft(reply.policy)
-      setFeedback(reply.policy.enabled ? 'Доступ сохранён. Модель появится при рабочем подключении и подтверждённой цене.' : 'Изображения для пользователей выключены.')
+      setFeedback(reply.policy.enabled ? 'Доступ сохранён. Модель появится при рабочем подключении и подтверждённой цене.'
+        : video ? 'Видео через Пользу ИИ для пользователей выключено.' : 'Изображения для пользователей выключены.')
     } catch {setFeedback('Не удалось подтвердить сохранение. Загрузите настройки снова.')}
     finally {setBusy(false)}
   }
 
   return <article className="card">
-    <h2>Изображения через Пользу ИИ</h2>
-    <p>Seedream 4. Цена поставщика: {state?.supplierRub ? `${state.supplierRub} ₽ за изображение` : 'требует подтверждения по свежему каталогу'}.</p>
+    <h2>{video ? 'Видео через Пользу ИИ' : 'Изображения через Пользу ИИ'}</h2>
+    <p>{video ? 'Grok Imagine Video 1.5, 1 с, 480p.' : 'Seedream 4.'} Цена поставщика: {state?.supplierRub ? state.supplierRub + (video ? ' ₽ за ролик' : ' ₽ за изображение') : 'требует подтверждения по свежему каталогу'}.</p>
+    {video && state?.maximumKnownRub && <p>Верхняя цена по известным тарифам поставщика: {state.maximumKnownRub} ₽.</p>}
     {draft && <form onSubmit={save} className="polza-controls" aria-busy={busy}>
       <fieldset disabled={busy || disabled}>
         <legend>Доступ на сайте</legend>
@@ -60,12 +67,12 @@ export function AdminPolzaImagePolicy({disabled}: {disabled?: boolean}) {
         {tiers.map(([key,label])=><label key={key}><input type="checkbox" checked={draft.plans.includes(key)}
           onChange={e=>setDraft({...draft,plans:e.target.checked ? [...draft.plans,key] : draft.plans.filter(p=>p!==key)})}/> {label}</label>)}
       </fieldset>
-      {money.map(([key,label])=><label key={key}>{label}<input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?"
+      {money.map(([key,label])=><label key={key}>{video && key === 'retailRub' ? 'Цена видео, ₽' : label}<input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?"
         disabled={busy || disabled} required={draft.enabled} maxLength={15} value={draft[key]}
         onChange={e=>setDraft({...draft,[key]:e.target.value.replace(',','.')})}/></label>)}
-      <button type="submit" disabled={busy || disabled}>{draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
+      <button type="submit" disabled={busy || disabled}> {video ? 'Сохранить настройки видео' : draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
     </form>}
-    <button type="button" disabled={busy || disabled} onClick={()=>setReload(n=>n+1)}>Загрузить настройки снова</button>
+    <button type="button" disabled={busy || disabled} onClick={()=>setReload(n=>n+1)}>{video ? 'Загрузить настройки видео' : 'Загрузить настройки снова'}</button>
     {feedback && <p role="status">{feedback}</p>}
   </article>
 }

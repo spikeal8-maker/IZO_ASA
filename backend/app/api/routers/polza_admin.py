@@ -18,7 +18,7 @@ from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
 from ...services.polza_retail_admin import PolzaRetailAdminError
-from ...services import polza_image_policy_admin, polza_image_quote
+from ...services import polza_image_policy_admin, polza_image_quote, polza_video_sale
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
@@ -224,6 +224,46 @@ def create_polza_admin_router(
                 return result(image_state(conn, state))
             except polza_image_policy_admin.ImagePolicyError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
+
+    def video_state(conn: Any, item: tuple[str,dict]) -> dict:
+        revision, policy = item
+        public = {"revision":revision,"policy":policy,"model":polza_video_sale.MODEL,
+                  "supplierRub":None,"maximumKnownRub":None,"pricingObservedAt":None}
+        try:
+            proof = polza_video_sale.confirmed_quote(conn)
+            public.update(supplierRub=format(proof.clip_rub,"f"),maximumKnownRub=format(proof.highest_known_clip_rub,"f"),
+                          pricingObservedAt=polza_catalog.catalog_state(conn)["fetchedAt"])
+        except (ValueError,PolzaCatalogError):
+            pass
+        return public
+
+    @router.get("/video-policy")
+    async def get_video_policy(request: Request) -> JSONResponse:
+        deps.require_admin(request)
+        with closing(deps.db()) as conn, conn:
+            try:
+                return result(video_state(conn,polza_video_sale.read_policy(conn)))
+            except (ValueError,RecursionError):
+                raise HTTPException(503,"VIDEO_POLICY_INVALID") from None
+
+    @router.put("/video-policy")
+    async def put_video_policy(request: Request) -> JSONResponse:
+        actor = deps.require_admin(request)
+        payload = await read_json(request,4096)
+        if set(payload) != {"revision","policy"}:
+            raise HTTPException(422,"VIDEO_POLICY_INVALID")
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                updated = polza_video_sale.write_policy(
+                    conn,payload["revision"],payload["policy"],now_iso=datetime.now(timezone.utc).isoformat(),
+                    audit=lambda policy:audit(conn,actor,"video_policy_saved",request,policy),
+                )
+            except (ValueError,RecursionError) as exc:
+                known = {"VIDEO_POLICY_STALE","VIDEO_POLICY_UNCONFIRMED","VIDEO_POLICY_INVALID","VIDEO_PRICE_UNCONFIRMED"}
+                code = str(exc) if str(exc) in known else "VIDEO_POLICY_INVALID"
+                raise HTTPException(409 if code == "VIDEO_POLICY_STALE" else 422,code) from None
+            return result(video_state(conn,updated))
 
     @router.get("/retail")
     async def get_retail(request: Request) -> JSONResponse:

@@ -92,7 +92,8 @@ class Studio:
             raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
         return sale
 
-    def submit(self, user_id: str, req: Request, *, key: str, quote_id: str) -> dict:
+    def submit(self, user_id: str, req: Request, *, key: str, quote_id: str,
+               check_new: Callable[[], None] | None = None) -> dict:
         self._user(user_id)
         if (type(key) is not str or not _ID.fullmatch(key)
                 or type(quote_id) is not str or not _SHA.fullmatch(quote_id)):
@@ -101,6 +102,10 @@ class Studio:
         admission = dict(trusted_user_id=user_id,idempotency_key=key,normalized_request=snapshot)
 
         def create(conn):
+            # Eligibility guards new spending only. An authenticated owner can still learn the
+            # result of an already accepted exact attempt after a non-financial policy changes.
+            if check_new is not None:
+                check_new()
             sale = self._sale(conn,user_id)
             public = sale.public()
             if public["fingerprint"] != quote_id:

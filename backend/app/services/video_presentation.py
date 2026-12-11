@@ -1,10 +1,24 @@
 from __future__ import annotations
 
+import asyncio
+import httpx
+
+from . import polza_video_review as video_review
+
 from typing import Any, Callable
 
 import httpx
 
 from ..integrations.openrouter import OpenRouterVideoRequestError, openrouter_video_public_error
+
+
+async def optional_openrouter_catalog(fetch: Callable, *, seconds: float = 4) -> list:
+    """An unavailable optional provider must not hide owned media or local models."""
+    try:
+        async with asyncio.timeout(seconds):
+            return await fetch()
+    except (TimeoutError, httpx.HTTPError, ValueError):
+        return []
 
 
 def config_viewer_context(
@@ -133,13 +147,15 @@ def job_payload(
     row_get: Callable[[Any, str], Any],
     publication_ready: Callable[[Any], bool],
 ) -> dict[str, Any]:
+    review = video_review.required(row_get(row,"provider"),row["mode"],row["status"],settings)
     return {
         "id": row["id"],
         "mode": row["mode"],
         "status": row["status"],
+        **({"reviewRequired": True} if review else {}),
         "progress": int(row["progress"] or 0),
         "prompt": row["prompt_original"] or "",
-        "error": public_video_error_message(row["error_message"]),
+        "error": video_review.MESSAGE if review else public_video_error_message(row["error_message"]),
         "createdAt": row["created_at"],
         "completedAt": row["completed_at"],
         "model": settings.get("model") or settings.get("openrouterModel"),

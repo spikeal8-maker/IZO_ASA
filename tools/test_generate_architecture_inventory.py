@@ -56,12 +56,14 @@ def test_repository_inventory_is_valid_deterministic_and_semantically_complete()
     assert {item["process_role"] for item in first["routes"]["items"]} == {
         "all-dev-current-monolith"
     }
-    assert first["tasks"]["worker_count"] == 9
+    assert first["tasks"]["worker_count"] == 11
     assert first["tasks"]["ephemeral_count"] == 4
     assert {item["id"] for item in first["tasks"]["items"]} == {
         "generation-consumer",
         "generation-consumer-compatibility",
         "bot-polling",
+        "polza-video-consumer",
+        "polza-video-readiness",
         "feed-video-publication",
         "avatar-cache",
         "openrouter-catalog-refresh",
