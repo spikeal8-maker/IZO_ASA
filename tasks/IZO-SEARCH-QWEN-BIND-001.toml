@@ -1,0 +1,71 @@
+manifestVersion = 1
+id = "IZO-SEARCH-QWEN-BIND-001"
+baseSha = "3efc4a77b9628f2c61292dc089f9c843cf881b45"
+goal = "Connect explicit free web search to the school Qwen streaming route using the ASA Lab prepared-evidence pattern."
+userOutcome = "IZOChat can search the web with Qwen even when OpenRouter is off, and persists clickable sources."
+beforeScenario = "Explicit web search with the selected school llama.cpp Qwen is rejected before inference; isolated free SearXNG is not connected."
+afterScenario = "One selected Qwen stream may use one bounded query-only lookup; result and verified sources persist through normal history and replay."
+nonGoals = [
+  "Do not change other model behavior, implicit auto-search, separate image generation, paid routes, admin UI, DB migrations or production deployment in this code scope.",
+]
+declaredFiles = [
+  "backend/app/integrations/izo_free_search.py",
+  "backend/test_izo_free_search_client.py",
+  "ops/docker/dev/izo_search_relay.py",
+  "ops/docker/dev/compose.izo-search-relay.yml",
+  "backend/test_izo_search_relay.py",
+  "docs/izo-search-transport-runbook.md",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/test_phone_chat_free_search.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/admin-mutation-audit.md",
+  "tasks/IZO-SEARCH-QWEN-BIND-001.toml",
+]
+allowedPatterns = [
+  "backend/test_phone_chat_stream.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/**",
+  "tools/**",
+  "architecture/**",
+  "infra/**",
+  "ops/docker/dev/compose.yml",
+]
+protectedFilesTouched = [
+]
+domain = "search-qwen-binding"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 2050
+acceptance = [
+  "Only explicit search with Qwen route, zero paid calls. Claim before retrieval, completed replay never repeats search, no tool for private attachments/history, denied/empty/outage distinct.",
+  "One bounded latest query, sanitized source data untrusted, existing streaming and durable normal tool runs preserved, no old fallback to OpenRouter.",
+  "Current relay and client tests retained, exact source maps and admin evidence fingerprint tests pass. First real browser accepts sources and one persisted response on isolated stage before live activation.",
+]
+requiredEvidence = [
+  "New focused SSE and replay tests, prior availability/client/relay tests, native scope, exact generators, admin audit fingerprints verified.",
+]
+targetedTests = [
+  "backend/test_phone_chat_free_search.py",
+  "backend/test_izo_free_search_client.py",
+  "backend/test_izo_search_relay.py",
+  "backend/test_phone_chat_llama_cpp.py",
+  "tools/test_admin_mutation_audit.py",
+]
+fileGrowthExpectations = [
+  "Keep phone_chat thin; put normalization and prepared evidence helpers in new client module within enforced thresholds.",
+]
+forbiddenOperations = [
+  "No commit/push/deploy by worker, no external paid API, credentials, production data or changes to shared gates.",
+]
+rollbackBoundary = "Unwired without explicitly trusted IZO_SEARCH_UNIX_SOCKET and no migration; rollback only app/bridge code as separate optional service."
+
+[[scopeExpansions]]
+path = "backend/test_phone_chat_stream.py"
+reason = "Keep preclaim rejection regression for generate_image; web_search now supported"
+recordedAtUtc = "2026-12-11T13:48:24.189495Z"

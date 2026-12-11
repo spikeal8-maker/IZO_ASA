@@ -1,0 +1,42 @@
+# Optional private Unix socket overlay for the IZO-only SearXNG service.
+# Combine with compose.izo-search.yml; never join the IZO app network.
+services:
+  izo-search:
+    profiles: ["izo-search-relay"]
+    image: ${IZO_SEARCH_RELAY_IMAGE:?verified local IZO Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /izo_search_relay.py]
+    user: "10011:10001"
+    network_mode: "service:search"
+    depends_on:
+      search:
+        condition: service_healthy
+    stop_grace_period: 12s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_SEARCH_RELAY_FILE:?verified sidecar source required}
+        target: /izo_search_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_SEARCH_RELAY_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-search
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-search/relay.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"200"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
