@@ -1,0 +1,65 @@
+manifestVersion = 1
+id = "POLZA-VIDEO-BOUNDED-WIRE-001"
+baseSha = "8396446bf0f3f290ff0641a034050918e8e1b97a"
+goal = "Prove the exact bounded Grok one-second text-video quote and media receipt contract offline."
+userOutcome = "The future paid video flow starts only with an exact quote and saves a verified playable clip with no hidden fallback."
+beforeScenario = "Durable submission exists but no implemented video offer, status parser or output proof."
+afterScenario = "One isolated video profile and bounded mock transport prove explicit options, polling, receipt and MP4 checks without using the provider."
+nonGoals = [
+  "No integration into live routes, provider purchases, secret access, suggested hard vendor cap guarantee, public enablement or changes to image.",
+]
+declaredFiles = [
+  "backend/app/services/polza_video_offer.py",
+  "backend/app/integrations/polza_video_wire.py",
+  "backend/app/services/polza_video_artifact.py",
+  "backend/test_polza_video_offer.py",
+  "backend/test_polza_video_wire.py",
+  "backend/test_polza_video_artifact.py",
+  "docs/polza-video-runbook.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/admin-mutation-audit.md",
+  "tasks/POLZA-VIDEO-BOUNDED-WIRE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/services/polza_image_dispatch.py",
+  "frontend/**",
+  "ops/**",
+  "infra/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+]
+domain = "polza-video-wire"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 1100
+acceptance = [
+  "Only the documented one-second 480p Grok profile and explicit whitelisted price tier receive a fresh RUB quote.",
+  "Exactly one explicit bounded POST through mock transport; later status is exact-ID GET, no redirects and no retry on unknown acknowledgement.",
+  "An exact supplier status and native RUB receipt under approved quote and cap are required before one fixed-CDN artifact download; no credentials on CDN.",
+  "Bounded verified file structure and local atomic artifact save on a real one-second fixture, no claims of live provider readiness.",
+]
+requiredEvidence = [
+  "Exact catalogue-price fixtures, wrong-route and wrong-id rejection, malformed and oversized response fixture, zero Internet calls and actual MP4 acceptance.",
+]
+targetedTests = [
+  "backend/test_polza_video_offer.py",
+  "backend/test_polza_video_wire.py",
+  "backend/test_polza_video_artifact.py",
+  "backend/test_polza_video_admission.py",
+  "backend/test_polza_image_runtime.py",
+]
+fileGrowthExpectations = [
+  "Keep bounded code isolated, no expansion of backend/main.py.",
+]
+forbiddenOperations = [
+  "No external generation or live setting mutation.",
+]
+rollbackBoundary = "Unwired offer, mock transport and validator may be removed with no change to public media or persistent user state."
