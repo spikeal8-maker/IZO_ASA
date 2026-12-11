@@ -88,3 +88,14 @@ test('recovery cannot open a new purchase even with a current quote', async () =
   assert.equal((await v.submit(account,'sunlit ocean',undefined,true)).state,'accepted')
   assert.deepEqual(calls[0],calls[1])
 })
+
+test('all ASCII controls are rejected before creating a request', async () => {
+  const {deps,calls} = harness(good)
+  const v=videoPurchases(deps)
+  for(const n of [...Array.from({length:32},(_,i)=>i),127]) {
+    await assert.rejects(v.submit(account,'sun'+String.fromCharCode(n)+'lit',price),/Invalid video description/)
+  }
+  assert.equal(v.read(account),null)
+  assert.equal(calls.length,0)
+  assert.equal((await v.submit(account,'sunlit ocean',price)).state,'accepted')
+})

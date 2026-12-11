@@ -3,7 +3,13 @@ export const MODEL = 'polza:grok-imagine-video-1-5'
 const SHA = /^[a-f0-9]{64}$/
 const ATTEMPT = /^pzv-[a-f0-9-]{36}$/
 const JOB = /^[A-Za-z0-9_-]{1,120}$/
-const CONTROL = /[\x00-\x1f\x7f]/
+function containsControl(text: string) {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 32 || code === 127) return true
+  }
+  return false
+}
 type Quote = { model: string; fingerprint: string; priceRub: string; credits: number }
 type Purchase =
   | { id: string; requestHash: string; quote: string; state: 'pending' }
@@ -23,7 +29,7 @@ function key(account: string) {
 }
 function body(prompt: string) {
   const clean = prompt.trim()
-  if (!clean || prompt.length > 1200 || CONTROL.test(prompt)) throw new Error('Invalid video description')
+  if (!clean || prompt.length > 1200 || containsControl(prompt)) throw new Error('Invalid video description')
   return JSON.stringify({ model: MODEL, mode: 'text_to_video', duration: 1, resolution: '480p', aspectRatio: '16:9', generateAudio: false, prompt: clean })
 }
 function parse(raw: string | null): Purchase | null {
