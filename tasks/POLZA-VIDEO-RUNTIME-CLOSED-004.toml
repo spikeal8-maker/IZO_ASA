@@ -1,0 +1,97 @@
+manifestVersion = 1
+id = "POLZA-VIDEO-RUNTIME-CLOSED-004"
+baseSha = "0c9e47f22659f3257e03b9264ac526f80de47355"
+goal = "Wire one bounded Polza text-video route from private transport to recorded immutable gallery output."
+userOutcome = "The exact IZO purchase advances after closing the browser, keeps one paid debit/receipt, and exposes price and availability independently in admin."
+beforeScenario = "Gated product admission was reviewed and the live resolver was absent."
+afterScenario = "A trusted operator can stage the actual private relay and controlled app route. Both workspaces show pending review without resending."
+nonGoals = [
+  "No other video models, public smoke on an unrestricted key, real account data, provider fallbacks, migrations, production changes, or image/search transport changes.",
+]
+declaredFiles = [
+  "tools/test_generate_architecture_inventory.py",
+  "architecture/contract.json",
+  "backend/main.py",
+  "backend/app/integrations/polza_video_wire.py",
+  "backend/app/integrations/polza_video_uds.py",
+  "backend/app/services/polza_video_settlement.py",
+  "backend/app/services/polza_video_scheduler.py",
+  "backend/app/services/polza_video_runtime.py",
+  "backend/app/services/polza_video_review.py",
+  "backend/app/services/polza_video_sale.py",
+  "backend/app/services/polza_catalog.py",
+  "backend/app/services/phone_jobs.py",
+  "backend/app/services/video_presentation.py",
+  "backend/app/services/polza_video_studio.py",
+  "backend/app/api/routers/polza_video.py",
+  "backend/app/api/routers/polza_admin.py",
+  "ops/docker/dev/polza_video_relay.py",
+  "ops/docker/dev/compose.polza-video.yml",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/phone/features/video/api.ts",
+  "backend/test_polza_video_runtime.py",
+  "backend/test_polza_video_review.py",
+  "backend/test_polza_video_live_gate.py",
+  "backend/test_polza_video_admin.py",
+  "backend/test_polza_video_studio.py",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "backend/test_polza_video_scheduler.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/polza-video-runbook.md",
+  "tasks/POLZA-VIDEO-RUNTIME-CLOSED-004.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/agent_system/**",
+  "tools/generate_architecture_inventory.py",
+  "tools/verify.ps1",
+  "backend/app/services/polza_image_dispatch.py",
+  "ops/docker/dev/compose.polza-image.yml",
+  "ops/docker/dev/polza_image_relay.py",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "architecture/contract.json",
+]
+domain = "polza-video-runtime"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 23
+maxChangedLines = 1950
+acceptance = [
+  "One exact native provider job is dispatched at most once; one paid ledger, protected receipt, one playable owned gallery item.",
+  "Durable background ownership, exact status after reload, stale quote reconfirmation, no legacy fallback, and unknown acknowledgement holds without auto-refund.",
+  "Dedicated opt-in fixed-origin UDS relay with deterministic budget preparation, and no credentials, public ports or production traffic in this package.",
+  "Admin video pricing and tariff changes are isolated, audited, restorable and do not mutate image pricing.",
+]
+requiredEvidence = [
+  "Exact hosted and local deterministic validation, isolated app/SQLite and desktop/native phone fixture, distinct Linux UDS proof, zero real spending before acceptance.",
+]
+targetedTests = [
+  "backend/test_polza_video_runtime.py",
+  "backend/test_polza_video_review.py",
+  "backend/test_polza_video_live_gate.py",
+  "backend/test_polza_video_admin.py",
+  "backend/test_polza_video_studio.py",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "backend/test_polza_video_scheduler.py",
+]
+fileGrowthExpectations = [
+  "No growth in backend/main.py; video worker and gate remain separately testable.",
+]
+forbiddenOperations = [
+  "No paid calls, real provider credentials, external publication, or production/other repo changes from this package.",
+]
+rollbackBoundary = "Default runtime and separate sales gates remain off; policies do not replace working image/text/legacy video."

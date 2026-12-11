@@ -218,6 +218,7 @@ export default function AdminPolza() {
 
   return <section className="polza-admin" aria-busy={busy}>
     <AdminPolzaImagePolicy disabled={busy} />
+    <AdminPolzaImagePolicy disabled={busy} media="video" />
     <article className="card">
       <h2>Подключение Polza AI</h2>
       <p>Ключ хранится на сервере отдельно от OpenRouter и не отображается повторно.</p>

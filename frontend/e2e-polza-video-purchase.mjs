@@ -37,8 +37,8 @@ async function ready() {
   throw Error('Vite preview did not start')
 }
 
-async function setup(ctx, {off=false, guest=false, mixed=false, stale=false}={}) {
-  const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,off,stale}
+async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, review=false}={}) {
+  const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,phonePolls:0,off,stale,configBroken:false}
   await ctx.route('**/api/**', route=>{
     const req=route.request(), p=new URL(req.url()).pathname
     if(p==='/api/auth/bootstrap-v2') return route.fulfill({json:{installation_id:'qa',anonymous_id:'qa'}})
@@ -46,6 +46,7 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false}={})
     if(p==='/api/me-v2'||p==='/api/auth/session/refresh-v2') return guest
       ? route.fulfill({status:401,json:{detail:'guest'}}):route.fulfill({json:me})
     if(p==='/api/phone/v1/platform') return route.fulfill({json:platform})
+    if(p==='/api/video/config' && state.configBroken) return route.fulfill({status:500,json:{detail:'fixture'}})
     if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?[legacy]:[],image_to_video:[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
     if(p==='/api/video/polza/offer') return state.off||guest?route.fulfill({status:503,json:{detail:'unavailable'}}):route.fulfill({json:state.stale==='updated'?updated:quote})
     if(p==='/api/video/polza/generate') {
@@ -58,8 +59,8 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false}={})
       return route.fulfill({json:{id,status:'completed',progress:100}})
     }
     if(p==='/api/video/generate') {state.oldRouteCalls++;return route.fulfill({status:503,json:{detail:'old route not tested here'}})}
-    if(p==='/api/video/history') return route.fulfill({json:{items:state.accepted?[history]:[]}})
-    if(p==='/api/phone/v1/jobs/'+id) return route.fulfill({json:{job:donePhone}})
+    if(p==='/api/video/history') return route.fulfill({json:{items:review?[{...history,status:'queued',videoUrl:null,reviewRequired:true,error:'Не запускайте его повторно: списание ещё сверяется.'}]:state.accepted?[history]:[]}})
+    if(p==='/api/phone/v1/jobs/'+id) {state.phonePolls++;return route.fulfill({json:{job:donePhone}})}
     if(p===media) return route.fulfill({status:200,contentType:'video/mp4',body:mp4})
     return route.fulfill({json:{ok:true,items:[],models:[],profiles:[],tariffs:{}}})
   })
@@ -79,14 +80,14 @@ async function scenario(browser, phone) {
   const p=await ctx.newPage(),path=phone?'/phone/video':'/video'
   const prompt=p.locator(phone?'.phone-video-prompt textarea':'.video-studio textarea').first()
   const buy=p.locator(phone?'.phone-video-prompt button':'.video-studio button.video-generate')
-  await p.goto(base+path,{waitUntil:'networkidle'})
+  await p.goto(base+path,{waitUntil:'domcontentloaded'})
   await selectPolza(p,phone)
   await p.getByText(/3\.50/).waitFor()
   await prompt.fill('blue ocean');await buy.click()
   await p.getByText(/\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f \u043f\u043e\u043a\u0430 \u043d\u0435\u0442/).waitFor()
   assert.equal(state.requests.length,1)
   state.off=true
-  await p.reload({waitUntil:'networkidle'})
+  await p.reload({waitUntil:'domcontentloaded'})
   const recovery=p.getByRole('button',{name:'Проверить исходный запрос'})
   await recovery.waitFor()
   if(phone) await p.locator('.phone-video-model select').selectOption(legacy.id)
@@ -103,9 +104,14 @@ async function scenario(browser, phone) {
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.includes('video_fixture_polza')&&v.videoWidth===64))
   assert.equal(state.requests.length,2)
   assert.deepEqual(state.requests[0],state.requests[1]);assert.equal(state.debits.size,1);assert.equal(state.oldRouteCalls,0)
-  await p.reload({waitUntil:'networkidle'})
+  state.configBroken=true
+  await p.reload({waitUntil:'domcontentloaded'})
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.includes('video_fixture_polza')&&v.videoWidth===64))
+  await p.getByText('Список моделей временно недоступен. Сохранённые видео можно открыть.',{exact:true}).waitFor()
+  await prompt.fill('another scene')
+  assert.equal(await buy.isDisabled(),true)
   assert.equal(state.requests.length,2)
+  assert.equal(state.oldRouteCalls,0)
   await ctx.close()
 }
 
@@ -115,7 +121,7 @@ async function staleScenario(browser,phone) {
   const p=await ctx.newPage(),path=phone?'/phone/video':'/video'
   const prompt=p.locator(phone?'.phone-video-prompt textarea':'.video-studio textarea').first()
   const buy=p.locator(phone?'.phone-video-prompt button':'.video-studio button.video-generate')
-  await p.goto(base+path,{waitUntil:'networkidle'})
+  await p.goto(base+path,{waitUntil:'domcontentloaded'})
   await selectPolza(p,phone)
   await prompt.fill('blue ocean')
   await p.getByText(/3\.50/).waitFor()
@@ -131,6 +137,19 @@ async function staleScenario(browser,phone) {
   await ctx.close()
 }
 
+async function reviewScenario(browser,phone) {
+  const ctx=await browser.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1440,height:930}})
+  const state=await setup(ctx,{off:true,mixed:true,review:true})
+  const p=await ctx.newPage(),path=phone?'/phone/video':'/video'
+  await p.goto(base+path,{waitUntil:'domcontentloaded'})
+  await p.getByText('Запрос на проверке',{exact:true}).waitFor()
+  await p.getByText('Не запускайте его повторно: списание ещё сверяется.',{exact:true}).waitFor()
+  assert.equal(await p.getByText('Попробовать снова',{exact:true}).count(),0)
+  assert.equal(state.phonePolls,0)
+  assert.equal(state.requests.length,0);assert.equal(state.debits.size,0);assert.equal(state.oldRouteCalls,0)
+  await ctx.close()
+}
+
 try {
   await ready()
   const browser=await chromium.launch()
@@ -139,13 +158,15 @@ try {
     await scenario(browser,true)
     await staleScenario(browser,false)
     await staleScenario(browser,true)
+    await reviewScenario(browser,false)
+    await reviewScenario(browser,true)
     const off=await browser.newContext()
     const blocked=await setup(off,{off:true})
     const pg=await off.newPage()
-    await pg.goto(base+'/video',{waitUntil:'networkidle'})
+    await pg.goto(base+'/video',{waitUntil:'domcontentloaded'})
     assert.equal(await pg.getByText(/3\.50/).count(),0)
     assert.equal(blocked.requests.length,0)
     await off.close()
-    console.log('POLZA_VIDEO_DESKTOP_PHONE_OK one synthetic debit, mixed-catalog original request recovery, quote reconfirmation, real clip persists, off hidden')
+    console.log('POLZA_VIDEO_DESKTOP_PHONE_OK one synthetic debit, mixed-catalog original request recovery, quote reconfirmation, held review visible, real clip persists, off hidden')
   } finally {await browser.close()}
 } finally {child.kill()}

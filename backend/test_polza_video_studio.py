@@ -35,7 +35,7 @@ def app_video(tmp_path):
         INSERT INTO users VALUES ('u1',25),('u2',0);
         """)
     sale = Sale(ExactVideoQuote(Decimal("1.62"),Decimal("3.0375"),"a"*64),Decimal("2.50"),5)
-    availability = {"sale":sale,"reserve":True,"fake_daily":False}
+    availability = {"sale":sale,"reserve":True,"fake_daily":False,"social":True}
     def price(c,user):
         return availability["sale"] if user in ("u1","u2") else None
 
@@ -59,7 +59,11 @@ def app_video(tmp_path):
         return {"legacy_user_id":x}
 
     app=FastAPI()
-    app.include_router(create_polza_video_router(Studio(db,price,reserve,debit),auth,lambda _:None))
+    def verify(_trusted):
+        if not availability["social"]:
+            raise HTTPException(403,"TEST_SOCIAL_BLOCK")
+
+    app.include_router(create_polza_video_router(Studio(db,price,reserve,debit),auth,verify))
     return TestClient(app),db,availability,sale
 
 
@@ -121,3 +125,17 @@ def test_bad_public_shape_never_creates_jobs(app_video,adjustment):
     client,db,_,sale=app_video
     assert client.post(_PATH+"/generate",json=_BODY|adjustment,headers=_headers(sale)).status_code==422
     assert _counts(db)==(0,0,0)
+
+
+def test_social_guard_still_blocks_new_purchase_but_not_accepted_owner_recovery(app_video):
+    client,db,flags,sale=app_video
+    first=client.post(_PATH+"/generate",json=_BODY,headers=_headers(sale))
+    assert first.status_code==200
+    flags["social"]=False
+    repeated=client.post(_PATH+"/generate",json=_BODY,headers=_headers(sale))
+    assert repeated.status_code==200 and repeated.json()==first.json()
+    new=client.post(_PATH+"/generate",json=_BODY,headers=_headers(sale,key="pzv-"+str(UUID(int=2))))
+    assert new.status_code==403 and new.json()["detail"]=="TEST_SOCIAL_BLOCK"
+    cross=client.post(_PATH+"/generate",json=_BODY,headers=_headers(sale,"u2"))
+    assert cross.status_code==403
+    assert _counts(db)==(1,1,1)
