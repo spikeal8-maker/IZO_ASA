@@ -168,7 +168,8 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     client = TestClient(main.app)
     preview = {"X-IZO-Image-Quote-Only": "1"}
     monkeypatch.delenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", raising=False)
-    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+    disabled = client.post("/api/generate", json=payload, headers=preview)
+    assert disabled.status_code == 503 and disabled.json()["detail"] == "IMAGE_GENERATION_UNAVAILABLE"
     monkeypatch.setenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", "1")
     quote = client.post("/api/generate", json=payload, headers=preview)
     assert quote.status_code == 200, quote.text
@@ -179,6 +180,12 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     headers = {"Idempotency-Key": "tests-only", "X-IZO-Image-Quote": data["quote"]}
     stale = client.post("/api/generate", json=payload, headers=headers | {"X-IZO-Image-Quote": "stale"})
     assert stale.status_code == 409, stale.text
+    with main.db() as conn:
+        conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (json.dumps(snap | {"fetchedAt": "2020-01-01T00:00:00+00:00"}), CATALOG_SETTINGS_KEY))
+    hidden = client.post("/api/generate", json=payload, headers=preview)
+    assert hidden.status_code == 503 and hidden.json()["detail"] == disabled.json()["detail"]
+    with main.db() as conn:
+        conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (json.dumps(snap), CATALOG_SETTINGS_KEY))
     fake.enabled = False  # Existing socket alone does not permit a paid reservation.
     assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
     assert client.post("/api/generate", json=payload, headers=headers).status_code == 503

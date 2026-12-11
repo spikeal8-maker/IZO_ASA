@@ -7982,6 +7982,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     expire_paid_plan_if_needed(internal_user_id)
     require_generation_social_verification(trusted, req)
     openrouter_billing: dict[str, Any] | None = None
+    expected_polza_quote = request.headers.get("X-IZO-Image-Quote")
     with db() as conn:
         user_row = conn.execute("SELECT id, plan FROM users WHERE id = ?", (user_id,)).fetchone()
         if user_row is None:
@@ -8047,7 +8048,6 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
         openrouter_billing = await estimate_openrouter_billing(req, capability)
         token_cost = int(openrouter_billing["chargedTokens"])
     elif req.provider == "polza":
-        expected_polza_quote = request.headers.get("X-IZO-Image-Quote")
         if not expected_polza_quote:
             raise HTTPException(400, "POLZA_IMAGE_QUOTE_REQUIRED")
         await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
@@ -8080,21 +8080,15 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     }
     def create_job_and_accounting(conn: sqlite3.Connection) -> tuple[str, dict[str, Any]]:
         ensure_rate_limit(user_id)
-        billing = openrouter_billing
-        if req.provider == "polza":
-            fresh_quote = polza_quote(conn, req, user_id, expected_polza_quote)
-            if conn.execute("SELECT COUNT(*) FROM jobs WHERE provider='polza' AND status IN ('queued','running','uploading')").fetchone()[0] >= generation_recovery.POLZA_IMAGE_QUEUE_LIMIT:
-                raise HTTPException(429, "POLZA_IMAGE_QUEUE_FULL")
-            billing = fresh_quote.ledger_snapshot()
+        billing = polza_image_runtime.admission_billing(conn, req, user_id, expected_polza_quote,
+            quote=polza_quote, alternate=openrouter_billing, error=HTTPException)
         token_charge = reserve_or_charge_generation(
             conn, internal_user_id, job_id, now=datetime.now(timezone.utc).isoformat(), job=job,
             charge=lambda: charge_generation_tokens(conn, user_id, token_cost, job_id, req, billing),
             denied=lambda detail: HTTPException(403, detail=detail),
         )
-        if req.provider == "polza":
-            if int(token_charge["balance_part"]) != token_cost:
-                raise HTTPException(403, "POLZA_IMAGE_REQUIRES_PAID_BALANCE")
-            polza_quote(conn, req, user_id, expected_polza_quote)  # Tariff reconciliation may have changed the plan.
+        polza_image_runtime.check_paid_reservation(conn, req, user_id, expected_polza_quote,
+            charge=token_charge, credits=token_cost, quote=polza_quote, error=HTTPException)
         persist_job(job, req, conn=conn)
         return job_id, {k: v for k, v in job.items() if k != "request"} | {
             "queuePosition": target_queue.qsize() + 1,

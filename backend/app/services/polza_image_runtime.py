@@ -7,15 +7,19 @@ from contextlib import closing
 from dataclasses import dataclass
 from decimal import Decimal
 import json
+import logging
 import os
 import sqlite3
 import stat
 
 from ..integrations.polza import PolzaTransportError
 from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageStatus, SOCKET_ENV, SOCKET_PATH, validate_image_prompt
-from . import polza_image_dispatch as fence
+from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
+from .polza_catalog import PolzaCatalogError
 from .polza_image_quote import MODEL_ID, ImageQuote, quote_image
+
+LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -130,10 +134,14 @@ def app_quote(error, key, conn: sqlite3.Connection, req, user_id: str, expected_
     try:
         return admission_preflight(conn, req=req, user_id=user_id, expected_quote=expected_quote,
             api_key=key())
-    except PermissionError as exc:
-        raise error(409 if str(exc) == "POLZA_IMAGE_QUOTE_CHANGED" else 503, str(exc)) from None
-    except ValueError as exc:
-        raise error(422, str(exc)) from None
+    except (PermissionError, ValueError, PolzaCatalogError) as exc:
+        code = str(exc)
+        if code == "POLZA_IMAGE_QUOTE_CHANGED":
+            raise error(409, code) from None
+        if code in {"POLZA_MEDIA_PROMPT_INVALID", "POLZA_IMAGE_UNSUPPORTED_REQUEST"}:
+            raise error(422, "POLZA_IMAGE_INVALID_REQUEST") from None
+        LOG.info("Polza image availability check rejected: %s", code)
+        raise error(503, "IMAGE_GENERATION_UNAVAILABLE") from None
 
 
 async def app_submit_ready(key) -> bool:
@@ -147,7 +155,29 @@ async def app_submit_ready(key) -> bool:
 
 async def require_submit_ready(error, key) -> None:
     if not await app_submit_ready(key):
-        raise error(503, "POLZA_IMAGE_RELAY_OFFLINE")
+        raise error(503, "IMAGE_GENERATION_UNAVAILABLE")
+
+
+def admission_billing(conn, req, user_id, expected_quote, *, quote, alternate, error):
+    """Select the billing record and enforce the bound under the admission writer lock."""
+    if req.provider != "polza":
+        return alternate
+    current = quote(conn, req, user_id, expected_quote)
+    active = conn.execute(
+        "SELECT COUNT(*) FROM jobs WHERE provider='polza' AND status IN ('queued','running','uploading')",
+    ).fetchone()[0]
+    if active >= generation_recovery.POLZA_IMAGE_QUEUE_LIMIT:
+        raise error(429, "IMAGE_GENERATION_QUEUE_FULL")
+    return current.ledger_snapshot()
+
+
+def check_paid_reservation(conn, req, user_id, expected_quote, *, charge, credits, quote, error) -> None:
+    if req.provider != "polza":
+        return
+    if int(charge["balance_part"]) != credits:
+        raise error(403, "PAID_BALANCE_REQUIRED")
+    # Billing may have changed the effective plan while reconciling tariff state.
+    quote(conn, req, user_id, expected_quote)
 
 
 async def advance_from_app(connect, key, save_original, create_thumbnail, job_id, user_id, prompt):
