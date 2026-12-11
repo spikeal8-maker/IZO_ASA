@@ -296,7 +296,7 @@ def test_rejected_models_never_reach_inference(tmp_path, monkeypatch, stream_ser
         assert conn.execute("SELECT COUNT(*) FROM phone_chat_messages").fetchone()[0] == 0
 
 
-def test_forced_tool_choice_is_rejected_before_claim(tmp_path, monkeypatch, stream_server) -> None:
+def test_forced_image_tool_is_rejected_before_claim(tmp_path, monkeypatch, stream_server) -> None:
     state, base_url = stream_server
     _configure(monkeypatch, base_url, enabled=True)
     path = tmp_path / "stream-tool.sqlite3"
@@ -306,7 +306,7 @@ def test_forced_tool_choice_is_rejected_before_claim(tmp_path, monkeypatch, stre
         thread_id = _create_thread(client)
         response = client.post(
             "/api/phone/chat/stream",
-            json=_stream_payload(request_id="request-stream-tool", thread_id=thread_id, tool_choice="web_search"),
+            json=_stream_payload(request_id="request-stream-tool", thread_id=thread_id, tool_choice="generate_image"),
         )
 
     assert response.status_code == 400

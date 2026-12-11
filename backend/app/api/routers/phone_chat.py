@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ...config import load_provider_endpoint_policy
+from ...integrations import izo_free_search
 from ...integrations.llama_cpp import fetch_llama_cpp_models_status, stream_llama_cpp_chat_message
 from ...integrations.ollama import request_ollama_chat_message
 from ...integrations.openrouter import (
@@ -1331,8 +1332,13 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             _phone_chat_image_payloads(req.images)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        if req.toolChoice != "auto":
+        if req.toolChoice not in {"auto", "web_search"}:
             raise HTTPException(400, "Локальный маршрут llama.cpp не поддерживает принудительный инструмент.")
+        if req.toolChoice == "web_search":
+            try:
+                izo_free_search.normalize_query(req.messages[-1].content)
+            except ValueError as exc:
+                raise HTTPException(400, "Введите непустой короткий запрос для веб-поиска.") from exc
         lifecycle = deps.request_lifecycle
         if lifecycle is None:
             raise HTTPException(503, "Защита повторных запросов чата не настроена.")
@@ -1415,34 +1421,51 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         async def events():
             saved_reply = False
             try:
-                async with _phone_chat_semaphore:
-                    pieces: list[str] = []
-                    async for piece in stream_llama_cpp_chat_message(body=provider_body, timeout_seconds=timeout):
-                        pieces.append(piece)
-                        yield _sse_frame("delta", {"text": piece})
-                    reply = "".join(pieces).strip()
-                    if not reply:
-                        raise RuntimeError("Локальный чат не вернул ответ.")
-                    completion = lifecycle.complete(
-                        user_id=user_id,
-                        request_id=req.requestId,
-                        fingerprint=fingerprint,
-                        reply=reply,
-                        provider=LLAMA_CHAT_PROVIDER,
-                        public_model_id=public_model_id,
-                        usage={},
-                        cost_usd=0.0,
-                        token_cost=0.0,
-                        token_kind="free",
-                        reservation_quote=None,
-                        tool_runs=[],
-                        thread_id=req.threadId,
-                        user_content=req.messages[-1].content,
-                    )
-                    if str(completion.get("state") or "") != "succeeded" or not isinstance(completion.get("response"), dict):
-                        raise RuntimeError("PHONE_CHAT_COMPLETION_OUTCOME_INVALID")
-                    saved_reply = True
-                    yield _sse_frame("done", completion["response"])
+                tools = []
+                notice = ""
+                if req.toolChoice == "web_search":
+                    tool, evidence = await izo_free_search.prepare_chat_search(req.messages[-1].content)
+                    tools.append(tool)
+                    if evidence:
+                        messages_payload[0]["content"] += evidence
+                    else:
+                        notice = {
+                            "disabled": "Веб-поиск выключен.",
+                            "unavailable": "Веб-поиск временно недоступен. Попробуйте позже.",
+                            "empty": "Веб-поиск не нашёл результатов. Уточните запрос.",
+                        }[tool["status"]]
+                if notice:
+                    yield _sse_frame("delta", {"text": notice})
+                    reply = notice
+                else:
+                    async with _phone_chat_semaphore:
+                        pieces: list[str] = []
+                        async for piece in stream_llama_cpp_chat_message(body=provider_body, timeout_seconds=timeout):
+                            pieces.append(piece)
+                            yield _sse_frame("delta", {"text": piece})
+                        reply = "".join(pieces).strip()
+                if not reply:
+                    raise RuntimeError("Локальный чат не вернул ответ.")
+                completion = lifecycle.complete(
+                    user_id=user_id,
+                    request_id=req.requestId,
+                    fingerprint=fingerprint,
+                    reply=reply,
+                    provider=LLAMA_CHAT_PROVIDER,
+                    public_model_id=public_model_id,
+                    usage={},
+                    cost_usd=0.0,
+                    token_cost=0.0,
+                    token_kind="free",
+                    reservation_quote=None,
+                    tool_runs=tools,
+                    thread_id=req.threadId,
+                    user_content=req.messages[-1].content,
+                )
+                if str(completion.get("state") or "") != "succeeded" or not isinstance(completion.get("response"), dict):
+                    raise RuntimeError("PHONE_CHAT_COMPLETION_OUTCOME_INVALID")
+                saved_reply = True
+                yield _sse_frame("done", completion["response"])
             except (asyncio.CancelledError, GeneratorExit):
                 # Client abort: the answer was not fully delivered, so it must
                 # never become a completed record.
