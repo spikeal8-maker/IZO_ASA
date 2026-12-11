@@ -31,8 +31,8 @@ class Fake:
     async def submit(self, prompt):
         self.calls.append(("POST", prompt))
         if self.fail:
-            raise PolzaTransportError("timeout")
-        return PolzaImageStatus("aig_id", "pending", None, None)
+            raise PolzaTransportError("timeout", status_code=504)
+        return PolzaImageStatus("gen_9876543210123456789", "pending", None, None)
 
     async def status(self, sid):
         self.calls.append(("GET", sid))
@@ -77,7 +77,7 @@ def test_restarted_worker_uses_stored_supplier_id_then_writes_owned_image(job):
     assert first.calls == [("POST", "Green")]
     restarted = Fake()
     result = step(restarted)
-    assert restarted.calls == [("GET", "aig_id"), ("GET artifact", "aig_id")]
+    assert restarted.calls == [("GET", "gen_9876543210123456789"), ("GET artifact", "gen_9876543210123456789")]
     assert result.status == "ready" and result.cost_rub == Decimal("1.11")
     assert result.files.image_path.name == "job_1_polza.png"
     assert result.files.thumbnail_path.is_file()
@@ -96,6 +96,9 @@ def test_ambiguous_submit_is_never_replayed_or_refunded(job):
     assert step(restarted).status == "hold" and not restarted.calls
     with connect() as db:
         assert db.execute("SELECT COUNT(*) FROM generation_refunds").fetchone()[0] == 0
+        meta = db.execute("SELECT meta_json FROM token_ledger").fetchone()[0]
+        mark = json.loads(meta)["polzaImageDispatchV1"]
+        assert mark["submitEvidence"] == {"httpStatus": 504} and mark.get("supplier_id") is None
 
 
 @pytest.mark.parametrize("kwargs,outcome,artifact", [
@@ -111,7 +114,7 @@ def test_bad_receipt_or_artifact_is_not_ready(job, kwargs, outcome, artifact):
     assert step(fake).status == "awaiting_provider"
     result = step(fake)
     assert result.status == outcome and result.files is None
-    assert (("GET artifact", "aig_id") in fake.calls) == artifact
+    assert (("GET artifact", "gen_9876543210123456789") in fake.calls) == artifact
     assert fake.calls.count(("POST", "Green")) == 1
 
 
@@ -225,7 +228,7 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     assert pending[0]["tokenCost"] == accepted["tokenCost"]
     main.jobs.clear()
     asyncio.run(work(pending[0]))
-    assert fake.calls == [("POST", "Green"), ("GET", "aig_id"), ("GET artifact", "aig_id")]
+    assert fake.calls == [("POST", "Green"), ("GET", "gen_9876543210123456789"), ("GET artifact", "gen_9876543210123456789")]
     done = client.get(f"/api/jobs/{jid}").json()
     assert done["status"] == "completed" and Decimal(done["polzaCostRub"]) == Decimal("3.00")
     assert done["tokenCost"] == 9 and client.post("/api/generate", json=payload, headers=headers).json()["tokenCost"] == 9

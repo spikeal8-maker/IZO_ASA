@@ -185,3 +185,17 @@ def test_image_read_is_bounded_never_redirects_or_sends_bearer_to_cdn(monkeypatc
     assert calls[1] == ("download", "GET", "/f/image.png")
     assert AUTH.encode() not in data
     assert kind == ("image/png" if status == 200 else "application/json")
+
+
+def test_real_shape_array_and_numeric_generation_id_for_artifact():
+    sid = "gen_9876543210123456789"
+    assert relay.allowed_path("GET", relay.PATH + "/" + sid)
+    assert relay.artifact_id("GET", relay.ARTIFACT + sid) == sid
+    assert not relay.allowed_path("GET", relay.PATH + "/gen_" + "x" * 19)
+    raw = json.dumps({"object": "media.generation", "id": sid, "model": relay.MODEL, "status": "completed",
+                      "data": [{"url":"https://s3.polza.ai/f/synthetic.jpg"}], "usage":{"cost_rub":3}}).encode()
+    assert relay.image_target(raw, sid) == "/f/synthetic.jpg"
+    bad = json.loads(raw)
+    bad["data"].append(bad["data"][0])
+    with pytest.raises(ValueError,match="unverified image record"):
+        relay.image_target(json.dumps(bad).encode(), sid)

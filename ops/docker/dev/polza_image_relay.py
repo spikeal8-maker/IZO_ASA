@@ -23,7 +23,7 @@ IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 SOCKET = Path("/run/izo-polza-image/polza-image.sock")
 UID, GID = 10012, 10001
 MODEL = "bytedance/seedream-4"
-ID = re.compile(r"aig_[A-Za-z0-9_-]{1,96}\Z")
+ID = re.compile(r"(?:aig_[A-Za-z0-9_-]{1,96}|gen_[0-9]{8,32})\Z")
 KEY = re.compile(r"Bearer pza_[A-Za-z0-9_-]{8,508}\Z")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 MAX_BODY = 8192
@@ -129,9 +129,14 @@ def forward(method: str, path: str, auth: str, body: bytes | None) -> tuple[int,
 def image_target(payload: bytes, supplier_id: str) -> str:
     row = json.loads(payload, object_pairs_hook=_unique)
     if (not isinstance(row, dict) or row.get("object") != "media.generation" or row.get("id") != supplier_id
-            or row.get("model") != MODEL or row.get("status") != "completed" or not isinstance(row.get("data"), dict)):
+            or row.get("model") != MODEL or row.get("status") != "completed"):
         raise ValueError("unverified image record")
-    value = row["data"].get("url")
+    data = row.get("data")
+    if isinstance(data, list) and len(data) == 1:
+        data = data[0]
+    if not isinstance(data, dict):
+        raise ValueError("unverified image record")
+    value = data.get("url")
     if type(value) is not str or not value.isascii() or not 1 <= len(value) <= 2048 or any(c.isspace() for c in value) or CONTROL.search(value) or "\\" in value:
         raise ValueError("unverified image URL")
     url = urlsplit(value)

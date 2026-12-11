@@ -144,3 +144,52 @@ def test_private_ready_uses_get_without_creds_or_redirect(monkeypatch, reply, ex
     transport = m.PolzaImagePrivateTransport(api_key=optional_credential)
     assert asyncio.run(transport.ready()) is expected
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("body,want", [
+    ({"error": {"code": "RELAY_PROVIDER_PAYMENT_REQUIRED"}}, "RELAY_PROVIDER_PAYMENT_REQUIRED"),
+    ({"error": {"code": "not-an-approved-code", "message": "opaque content"}}, "http_rejected"),
+    ({"error": "this-is-not-a-code"}, "http_rejected"),
+])
+def test_private_submit_fault_preserves_only_whitelisted_evidence(monkeypatch, body, want):
+    from app.integrations import polza_media as m
+
+    events = []
+    def builder(**_):
+        def mock(req):
+            events.append(req.method)
+            return httpx.Response(402, json=body)
+        return httpx.MockTransport(mock)
+
+    monkeypatch.setattr(m.socket, "AF_UNIX", 1, raising=False)
+    monkeypatch.setenv(m.SOCKET_ENV, m.SOCKET_PATH)
+    monkeypatch.setattr(m.httpx, "AsyncHTTPTransport", builder)
+    fixture_credential = "pza_" + secrets.token_urlsafe(24)
+    transport = m.PolzaImagePrivateTransport(api_key=fixture_credential)
+    with pytest.raises(PolzaTransportError) as found:
+        asyncio.run(transport.submit("test image"))
+    assert m.submit_evidence(found.value) == {"httpStatus": 402, "stage": want}
+    assert fixture_credential not in str(found.value)
+    assert events == ["POST"]
+
+
+def test_observed_gen_id_and_single_image_array_are_supported_without_a_new_submit():
+    sid = "gen_9876543210123456789"
+    attempts = []
+    def fixture(req):
+        attempts.append((req.method, req.url.path))
+        if req.method == "POST":
+            return httpx.Response(201, json=record(id=sid))
+        assert req.url.path == "/api/v1/media/" + sid
+        return httpx.Response(200, json=record("completed", id=sid,
+            data=[{"url":"https://s3.polza.ai/f/synthetic.jpg"}], usage={"cost_rub":3}))
+    async def verify():
+        client = PolzaImageMockTransport(httpx.MockTransport(fixture))
+        ack = await client.submit("test image")
+        assert ack.id == sid and ack.status == "pending"
+        final = await client.status(ack.id)
+        assert final.id == sid and final.cost_rub == Decimal("3") and final.result_url.endswith(".jpg")
+    asyncio.run(verify())
+    assert attempts == [("POST", "/api/v1/media"), ("GET", "/api/v1/media/"+sid)]
+    with pytest.raises(ValueError,match="RESULT_URL_INVALID"):
+        parse_image_status(record("completed", id=sid, data=[{"url":"https://s3.polza.ai/f/a.jpg"},{"url":"https://s3.polza.ai/f/b.jpg"}]))

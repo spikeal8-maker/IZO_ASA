@@ -17,7 +17,7 @@ import uuid
 from .polza_image_quote import MODEL_ID
 
 MARKER = "polzaImageDispatchV1"
-_ID = re.compile(r"aig_[A-Za-z0-9_-]{1,96}\Z")
+_ID = re.compile(r"(?:aig_[A-Za-z0-9_-]{1,96}|gen_[0-9]{8,32})\Z")
 _HASH = re.compile(r"[0-9a-f]{64}\Z")
 _ID_TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 _LIMIT = 65536
@@ -149,8 +149,11 @@ def _transition(connect, *, job_id, user_id, ledger_id, token, update) -> bool:
         return True
 
 
-def mark_unknown(connect, *, job_id, user_id, ledger_id, token) -> bool:
-    return _transition(connect, job_id=job_id, user_id=user_id, ledger_id=ledger_id, token=token, update={"state": "unknown"})
+def mark_unknown(connect, *, job_id, user_id, ledger_id, token, evidence: dict[str, str | int] | None = None) -> bool:
+    update: dict[str, object] = {"state": "unknown"}
+    if evidence:
+        update["submitEvidence"] = evidence
+    return _transition(connect, job_id=job_id, user_id=user_id, ledger_id=ledger_id, token=token, update=update)
 
 
 def remember_supplier_id(connect, *, job_id, user_id, ledger_id, token, supplier_id) -> bool:

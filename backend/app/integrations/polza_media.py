@@ -1,4 +1,4 @@
-"""Bounded Polza image media contract. Mock transport only in this slice."""
+"""Bounded Polza image contract and private relay transport."""
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +22,7 @@ _KEY = re.compile(r"pza_[A-Za-z0-9_-]{8,508}\Z")
 MAX_RESPONSE_BYTES = 128 * 1024
 MAX_PROMPT_CHARS = 1200
 _MAX_SECONDS = 12.0
-_MEDIA_ID = re.compile(r"aig_[A-Za-z0-9_-]{1,96}\Z")
+_MEDIA_ID = re.compile(r"(?:aig_[A-Za-z0-9_-]{1,96}|gen_[0-9]{8,32})\Z")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _STATES = {"pending", "processing", "completed", "failed"}
 
@@ -67,6 +67,8 @@ def parse_image_status(payload: object, *, expected_id: str | None = None) -> Po
     if status != "completed":
         return PolzaImageStatus(media_id, status, None, cost)
     data = payload.get("data")
+    if isinstance(data, list) and len(data) == 1:
+        data = data[0]  # Verified Seedream production response uses a single output array.
     return PolzaImageStatus(media_id, status, _result_url(data.get("url") if isinstance(data, dict) else None), cost)
 
 
@@ -79,6 +81,49 @@ def _unique_pairs(pairs):
 
 def _reject_constant(_):
     raise ValueError("nonfinite JSON value")
+
+
+_RELAY_ERROR_CODES = frozenset({
+    "RELAY_HOST_INVALID", "RELAY_PATH_FORBIDDEN", "RELAY_FRAMING_INVALID", "RELAY_UNAUTHORIZED",
+    "RELAY_BODY_INVALID", "RELAY_UPSTREAM_TIMEOUT", "RELAY_UPSTREAM_UNKNOWN", "RELAY_INVALID_UPSTREAM",
+    "RELAY_PROVIDER_BAD_REQUEST", "RELAY_PROVIDER_UNAUTHORIZED", "RELAY_PROVIDER_PAYMENT_REQUIRED",
+    "RELAY_PROVIDER_FORBIDDEN", "RELAY_PROVIDER_NOT_FOUND", "RELAY_PROVIDER_RATE_LIMITED",
+})
+_SUBMIT_STAGES = _RELAY_ERROR_CODES | {"http_rejected", "response_unreadable", "ack_shape_invalid"}
+
+
+class _MediaWireError(PolzaTransportError):
+    def __init__(self, code: str, *, stage: str, status_code: int | None = None):
+        super().__init__(code, status_code=status_code)
+        self.stage = stage
+
+
+async def _failure_stage(response: httpx.Response, *, private: bool) -> str:
+    if not private or response.headers.get("content-encoding", "identity").lower() != "identity":
+        return "http_rejected"
+    data = bytearray()
+    try:
+        async for part in response.aiter_bytes(chunk_size=512):
+            if len(data) + len(part) >= 512:
+                return "http_rejected"
+            data.extend(part)
+        root = json.loads(data)
+        code = root.get("error", {}).get("code") if isinstance(root, dict) else None
+        return code if isinstance(code, str) and code in _RELAY_ERROR_CODES else "http_rejected"
+    except (httpx.HTTPError, ValueError, AttributeError, RecursionError):
+        return "http_rejected"
+
+
+def submit_evidence(error: Exception) -> dict[str, str | int]:
+    """Only numeric HTTP status and fixed stages; no raw vendor body or secrets."""
+    result: dict[str, str | int] = {}
+    code = getattr(error, "status_code", None)
+    if type(code) is int and 100 <= code <= 599:
+        result["httpStatus"] = code
+    stage = getattr(error, "stage", None)
+    if isinstance(stage, str) and stage in _SUBMIT_STAGES:
+        result["stage"] = stage
+    return result
 
 
 class PolzaImageMockTransport:
@@ -102,7 +147,8 @@ class PolzaImageMockTransport:
                 ) as client:
                     async with client.stream(method, self._origin + "/media" + suffix, json=body) as response:
                         if response.status_code not in ({200, 201} if unknown else {200}):
-                            raise PolzaTransportError(err, status_code=response.status_code)
+                            stage = await _failure_stage(response, private=self._origin == RELAY_ORIGIN)
+                            raise _MediaWireError(err, status_code=response.status_code, stage=stage)
                         if response.headers.get("content-encoding", "identity").lower() != "identity":
                             raise PolzaTransportError(err)
                         data = bytearray()
@@ -112,9 +158,9 @@ class PolzaImageMockTransport:
                             data.extend(part)
                         payload = json.loads(data, parse_float=Decimal, object_pairs_hook=_unique_pairs, parse_constant=_reject_constant)
         except (httpx.HTTPError, TimeoutError, ValueError, RecursionError) as exc:
-            raise PolzaTransportError(err) from exc
+            raise _MediaWireError(err, stage="response_unreadable") from exc
         if not isinstance(payload, dict):
-            raise PolzaTransportError(err)
+            raise _MediaWireError(err, stage="ack_shape_invalid")
         return payload
 
     async def submit(self, prompt: str) -> PolzaImageStatus:
@@ -123,7 +169,7 @@ class PolzaImageMockTransport:
         try:
             return parse_image_status(payload)
         except (PolzaTransportError, ValueError) as exc:
-            raise PolzaTransportError("POLZA_MEDIA_SUBMIT_OUTCOME_UNKNOWN") from exc
+            raise _MediaWireError("POLZA_MEDIA_SUBMIT_OUTCOME_UNKNOWN", stage="ack_shape_invalid") from exc
 
     async def status(self, media_id: str) -> PolzaImageStatus:
         payload = await self._request("GET", "/" + _checked_id(media_id))

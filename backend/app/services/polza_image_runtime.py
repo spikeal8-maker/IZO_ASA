@@ -13,7 +13,7 @@ import sqlite3
 import stat
 
 from ..integrations.polza import PolzaTransportError
-from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageStatus, SOCKET_ENV, SOCKET_PATH, validate_image_prompt
+from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageStatus, SOCKET_ENV, SOCKET_PATH, submit_evidence, validate_image_prompt
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
 from .polza_catalog import PolzaCatalogError
@@ -94,8 +94,8 @@ async def advance(
     if decision.action == "send":
         try:
             status = await transport.submit(prompt)
-        except (PolzaTransportError, ValueError):
-            fence.mark_unknown(connect, **key, token=decision.token)
+        except (PolzaTransportError, ValueError) as exc:
+            fence.mark_unknown(connect, **key, token=decision.token, evidence=submit_evidence(exc))
             return Outcome("hold")
         if not fence.remember_supplier_id(connect, **key, token=decision.token, supplier_id=status.id):
             return Outcome("hold")
