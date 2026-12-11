@@ -27,7 +27,7 @@ from ...integrations.openrouter import (
     format_openrouter_public_error,
     request_openrouter_chat_completion,
 )
-from ...services import chat_billing, chat_model_defaults, chat_request_lifecycle, chat_tool_policy, phone_chat_history, polza_text_route
+from ...services import chat_billing, chat_model_defaults, chat_request_lifecycle, chat_tool_policy, openrouter_availability, phone_chat_history, polza_text_route
 
 
 PROVIDER_ENDPOINTS = load_provider_endpoint_policy()
@@ -1037,33 +1037,29 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         tier_access = config.get("apiTierAccess") if isinstance(config.get("apiTierAccess"), dict) else {}
         allowed_api = set(enabled_api) if plan == "admin" else {str(value) for value in tier_access.get(plan, []) if str(value).strip()}
         costs = config.get("apiTokenCosts") if isinstance(config.get("apiTokenCosts"), dict) else {}
-        try:
-            catalog = await deps.openrouter_text_models()
-        except Exception:
-            catalog = []
-        by_id = {str(item.get("id")): item for item in catalog if isinstance(item, dict) and item.get("id")}
         exchange = deps.usd_rub_snapshot() if deps.usd_rub_snapshot is not None else {}
         economy = deps.openrouter_economy() if deps.openrouter_economy is not None else {}
         usd_rub = float(exchange.get("rate") or 0)
         token_rub = max(0.01, float(economy.get("tokenRub") or 5))
 
-        for model_id in config.get("enabledApiModels", []):
-            model_id = str(model_id)
-            if polza_text_route.polza_is_provider(model_id) or model_id not in published_api or model_id not in enabled_api:
+        eligible = {model_id for model_id in allowed_api & enabled_api
+                    if not polza_text_route.polza_is_provider(model_id)} if config.get("enabled") is not False else set()
+        priced = await openrouter_availability.usable_text_prices(deps.openrouter_text_models, deps.connect_db) if eligible else {}
+        for model_id in dict.fromkeys(str(value) for value in config.get("enabledApiModels", [])):
+            if model_id not in eligible or model_id not in priced:
                 continue
-            item = by_id.get(model_id, {})
-            price_confirmed = model_id in by_id
+            if config.get("usageBillingEnabled", True) and (usd_rub <= 0 or not math.isfinite(usd_rub)):
+                continue
+            item, input_price, output_price = priced[model_id]
             pricing = chat_billing.build_text_model_economics(
-                input_per_million_usd=float(item.get("inputPerMillionUsd") or 0),
-                output_per_million_usd=float(item.get("outputPerMillionUsd") or 0),
+                input_per_million_usd=input_price,
+                output_per_million_usd=output_price,
                 exchange_rate=usd_rub if usd_rub > 0 else None,
                 funding_reserve_percent=float(economy.get("usdFeePercent") or 0),
                 minimum_margin_percent=float(economy.get("minMarginPercent") or 0),
                 token_rub=token_rub,
                 observed_at=str(exchange.get("fetchedAt") or exchange.get("sourceDate") or "") or None,
             )
-            if not price_confirmed:
-                pricing = {**pricing, "priceStatus": "missing_catalog", "inputPerMillion": None, "outputPerMillion": None, "millionRussianChars": None, "sample1000Input500Output": None}
             input_quote = pricing.get("inputPerMillion") or {}
             output_quote = pricing.get("outputPerMillion") or {}
             input_per_million = float(input_quote.get("reservedTokens") or 0)
@@ -1077,11 +1073,11 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "description": "Оплата по фактическому объёму ответа",
                 "usageBased": bool(config.get("usageBillingEnabled", True)),
                 "priceGuidance": "Цена зависит от истории, изображений и длины ответа; максимум резервируется заранее, остаток возвращается.",
-                "available": model_id in allowed_api and price_confirmed,
-                "unavailableReason": "Нет проверенной цены модели" if not price_confirmed else "Недоступна на вашем тарифе" if model_id not in allowed_api else "",
+                "available": True,
+                "unavailableReason": "",
                 "contextLength": int(item.get("contextLength") or 0),
-                "inputPerMillionUsd": float(item.get("inputPerMillionUsd") or 0),
-                "outputPerMillionUsd": float(item.get("outputPerMillionUsd") or 0),
+                "inputPerMillionUsd": input_price,
+                "outputPerMillionUsd": output_price,
                 "inputPerMillionProductTokens": input_per_million,
                 "outputPerMillionProductTokens": output_per_million,
                 "retailPerMillionProductTokens": math.ceil(max(input_per_million, output_per_million) * 100) / 100,
@@ -1161,30 +1157,29 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             if not llama_status.get("ok") or selected_model not in listed:
                 raise HTTPException(400, "Эта локальная модель сейчас недоступна.")
         reservation_quote: dict[str, Any] | None = None
-        if selected_provider == "api" and config.get("usageBillingEnabled", True):
-            try:
-                catalog = await deps.openrouter_text_models()
-            except Exception as exc:
-                raise HTTPException(503, "Не удалось получить актуальную цену модели чата.") from exc
-            catalog_model = next((item for item in catalog if isinstance(item, dict) and str(item.get("id") or "") == selected_model), None)
-            exchange = deps.usd_rub_snapshot() if deps.usd_rub_snapshot is not None else {}
-            economy = deps.openrouter_economy() if deps.openrouter_economy is not None else {}
-            if catalog_model is None or not isinstance(exchange.get("rate"), (int, float)):
-                raise HTTPException(503, "Для этой модели пока нет проверенной цены или курса валют.")
-            try:
-                reservation_quote = chat_billing.build_chat_reservation_quote(
-                    messages=routed_req.messages,
-                    image_count=len(routed_req.images),
-                    input_per_million_usd=float(catalog_model.get("inputPerMillionUsd") or 0),
-                    output_per_million_usd=float(catalog_model.get("outputPerMillionUsd") or 0),
-                    exchange_rate=float(exchange["rate"]),
-                    funding_reserve_percent=float(economy.get("usdFeePercent") or 0),
-                    minimum_margin_percent=float(economy.get("minMarginPercent") or 0),
-                    token_rub=float(economy.get("tokenRub") or 5),
-                )
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(503, "Для этой модели пока нет проверенной цены.") from exc
-            selected_cost = float(reservation_quote["reservedTokens"])
+        if selected_provider == "api":
+            priced = await openrouter_availability.usable_text_prices(deps.openrouter_text_models, deps.connect_db)
+            if selected_model not in priced:
+                raise HTTPException(503, "Для этой модели пока нет проверенной цены или поставщик недоступен.")
+            _item, input_price, output_price = priced[selected_model]
+            if config.get("usageBillingEnabled", True):
+                exchange = deps.usd_rub_snapshot() if deps.usd_rub_snapshot is not None else {}
+                economy = deps.openrouter_economy() if deps.openrouter_economy is not None else {}
+                rate = openrouter_availability.strict_nonnegative_price(exchange.get("rate"))
+                if not rate:
+                    raise HTTPException(503, "Для этой модели пока нет проверенного курса валют.")
+                try:
+                    reservation_quote = chat_billing.build_chat_reservation_quote(
+                        messages=routed_req.messages, image_count=len(routed_req.images),
+                        input_per_million_usd=input_price, output_per_million_usd=output_price,
+                        exchange_rate=rate,
+                        funding_reserve_percent=float(economy.get("usdFeePercent") or 0),
+                        minimum_margin_percent=float(economy.get("minMarginPercent") or 0),
+                        token_rub=float(economy.get("tokenRub") or 5),
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise HTTPException(503, "Для этой модели пока нет проверенной цены.") from exc
+                selected_cost = float(reservation_quote["reservedTokens"])
         claim = lifecycle.begin(
             user_id=user_id,
             token_cost=selected_cost,

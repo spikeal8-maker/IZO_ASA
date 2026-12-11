@@ -117,8 +117,6 @@ def test_public_chat_catalog_marks_published_model_without_catalog_price_unavail
     with TestClient(app) as client:
         response = client.get("/api/phone/chat/models")
 
-    model = next(item for item in response.json()["models"] if item["id"] == model_id)
-    assert model["available"] is False
-    assert model["unavailableReason"] == "Нет проверенной цены модели"
-    assert model["economics"]["priceStatus"] == "missing_catalog"
-    assert model["economics"]["inputPerMillion"] is None
+    # Model without verified price is completely ABSENT from listing (not available:false)
+    model = next((item for item in response.json()["models"] if item["id"] == model_id), None)
+    assert model is None, f"Model without verified price should be absent, got: {model}"

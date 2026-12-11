@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-CHAT-CATALOG-AVAILABILITY-001"
+baseSha = "7d003b0148fe521c000c58ecb79e0971764691ea"
+goal = "Stop listing or dispatching unavailable OpenRouter chat entries."
+userOutcome = "IZOChat shows eligible models and never submits stale paid choices."
+beforeScenario = "Missing verified price creates a disabled list row; dispatch lacks this same check."
+afterScenario = "Catalog and dispatch use the same eligibility check before a debit."
+nonGoals = [
+  "No global switches, changes to other modalities, local defaults, Polza, accounts or provider configuration.",
+]
+declaredFiles = [
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/services/openrouter_availability.py",
+  "backend/test_phone_chat_catalog_availability.py",
+  "tasks/IZO-CHAT-CATALOG-AVAILABILITY-001.toml",
+]
+allowedPatterns = [
+  "backend/test_chat_model_default.py",
+  "backend/test_phone_chat_model_catalog.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  "docs/**",
+]
+protectedFilesTouched = [
+]
+domain = "text-generation"
+riskClass = "standard"
+changeClass = "fix"
+maxProductionFiles = 2
+maxChangedLines = 425
+acceptance = [
+  "Offline, wrong tariff, missing or invalid price removes public row and blocks paid attempt before any charge.",
+  "Existing eligible local and mocked paid routes continue; no new paid fallback.",
+]
+requiredEvidence = [
+  "Baseline red, focused green, native scope, exact CI.",
+]
+targetedTests = [
+  "backend/test_phone_chat_catalog_availability.py",
+  "backend/test_phone_chat_llama_cpp.py",
+  "backend/test_phone_chat_stream.py",
+]
+fileGrowthExpectations = [
+  "No net growth in phone_chat.py; use the existing availability service for narrow shared logic.",
+]
+forbiddenOperations = [
+  "No live provider, paid calls, credentials, production DB, deploy, publish models, commit or push by worker.",
+]
+rollbackBoundary = "Revert one chat-availability change, no schema or settings changes."
+
+[[scopeExpansions]]
+path = "backend/test_chat_model_default.py"
+reason = "Update existing test to require absent unpriced entries; preserve local defaults, include contract regression"
+recordedAtUtc = "2026-12-11T10:06:54.611296Z"
+
+[[scopeExpansions]]
+path = "backend/test_phone_chat_model_catalog.py"
+reason = "Update existing test to require absent unpriced entries; preserve local defaults, include contract regression"
+recordedAtUtc = "2026-12-11T10:06:55.771048Z"

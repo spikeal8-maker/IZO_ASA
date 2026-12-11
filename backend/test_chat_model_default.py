@@ -210,8 +210,9 @@ def test_catalog_default_fallback_is_local_never_paid(tmp_path, monkeypatch) -> 
     with _client(path, counters, chat) as client:
         body = client.get("/api/phone/chat/models").json()
     assert body["defaultModel"] == LLAMA_QWEN
-    paid = next(item for item in body["models"] if item["id"] == "provider/paid")
-    assert paid["available"] is False
+    # Paid model without verified price is completely absent (not available:false)
+    paid = next((item for item in body["models"] if item["id"] == "provider/paid"), None)
+    assert paid is None, f"Paid model without verified price should be absent, got: {paid}"
 
 
 # --- unnamed requests resolve the real default; prompt injected exactly once ---
