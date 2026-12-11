@@ -217,3 +217,29 @@ def test_admin_image_policy_no_secret_reads_and_guards(admin_app):
     assert off.status_code==200 and not client.get(PATH).json()["policy"]["enabled"]
     assert calls == []
     with pytest.raises(ValueError,match="DISABLED"): quote.quote_image(db(),plan="plus")
+
+
+def test_recommended_draft_checks_current_catalog_before_write(admin_app):
+    from backend.app.services.polza_catalog import save_refreshed
+
+    client, _, _, called, db = admin_app
+    api = client()
+    route = "/api/admin/polza/pricing"
+    row = {"upstreamId":"deepseek/example","currency":"RUB","group":"text","modelType":"chat",
+           "pricingVerified":True,"pricingConditional":False,"quotedUnits":None,
+           "inputPerMillionRub":"7.50","outputPerMillionRub":"22.50"}
+    pair = {"modelId":"deepseek/example","basisPoints":3877,"supplierIn":"750000000","supplierOut":"2250000000"}
+    draft = {**ROW,"priceIn":"12.2488976","priceOut":"36.7466928"}
+    with db() as c:
+        save_refreshed(c,[row],now="2026-12-11T00:00:00+00:00")
+        c.execute('INSERT INTO admin_settings VALUES ("active_retail_sentinel","unchanged","unchanged")')
+    accepted = api.put(route, json={"revision":0,"rows":[draft],"recommendations":[pair]})
+    assert accepted.status_code == 200 and accepted.json()["pricing"] == {"revision":1,"rows":[draft]}
+    with db() as c:
+        save_refreshed(c,[{**row,"inputPerMillionRub":"7.51"}],now="2026-12-11T00:05:00+00:00")
+    stale = api.put(route, json={"revision":1,"rows":[draft],"recommendations":[pair]})
+    assert stale.status_code == 409 and stale.json()["detail"] == "POLZA_RECOMMENDATION_STALE"
+    assert api.get("/api/admin/polza/settings").json()["pricing"] == accepted.json()["pricing"]
+    with db() as c:
+        assert c.execute("SELECT value_json FROM admin_settings WHERE key='active_retail_sentinel'").fetchone()==("unchanged",)
+    assert called == []

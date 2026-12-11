@@ -1,0 +1,68 @@
+manifestVersion = 1
+id = "IZO-POLZA-PRICE-APPLY-003"
+baseSha = "f98648b09ff5eaf1abc15fd6c6944e9f9d244492"
+goal = "Apply verified Polza text price recommendations to draft in one click and reject stale recommendation quotes."
+userOutcome = "Set the desired margin, fill both draft prices without transcription, and then choose whether to save the draft."
+beforeScenario = "Recommendations display exact prices but the operator still needs to type them into draft fields."
+afterScenario = "Verified same-unit input/output recommendations fill the row in memory, require explicit revision-checked save and are checked against the current supplier quote."
+nonGoals = [
+  "No publication, tariff/active policy updates, provider request, payments or video/image quote application. No automatic retail changes.",
+]
+declaredFiles = [
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/services/polza_draft_recommendations.py",
+  "backend/test_polza_draft_recommendations.py",
+  "backend/test_polza_admin.py",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaQuoteFingerprint.ts",
+  "frontend/polzaQuoteFingerprint.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/polza-text-runbook.md",
+  "tasks/IZO-POLZA-PRICE-APPLY-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 1000
+acceptance = [
+  "Only confirmed unconditional RUB per-million chat pair can be applied; partial/mixed/media prices remain estimate-only.",
+  "Applying is a local draft edit, no writes. Save requires explicit action and a pricing revision compare-and-set.",
+  "If either supplier price changes before save, the UI requires reapplication and the server rejects stale or spoofed submission inside the same transaction.",
+  "Exact Decimal ceiling maths; known free stays free and unknown is never zero.",
+  "Existing old clients and configuration/rollback can still read unchanged stored draft schema; active sale policy remains independent.",
+]
+requiredEvidence = [
+  "Targeted pure pricing and CAS tests; real fixture browser proving zero write on apply, one draft on save and stale supplier rejection; independent review.",
+]
+targetedTests = [
+  "backend/test_polza_draft_recommendations.py",
+  "backend/test_polza_admin.py",
+  "frontend/polzaQuoteFingerprint.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "One isolated server helper and one small frontend helper; no main or deployment edit.",
+]
+forbiddenOperations = [
+  "No real provider request, key use, active policy or payment; no production action or guard override from this package.",
+]
+rollbackBoundary = "Unchanged legacy price-row storage; removing apply helper restores manual draft path only."

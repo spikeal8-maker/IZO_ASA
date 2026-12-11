@@ -253,6 +253,7 @@
         "frontend/src/polzaAdminQuote.ts",
         "frontend/src/polzaCatalogBusiness.ts",
         "frontend/src/polzaCatalogStatus.ts",
+        "frontend/src/polzaQuoteFingerprint.ts",
         "frontend/src/polzaRetailPolicy.ts",
         "frontend/src/profileSupport.ts",
         "frontend/src/releaseIdentity.ts",
