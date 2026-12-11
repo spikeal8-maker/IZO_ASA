@@ -5,6 +5,7 @@ from contextlib import closing
 from datetime import datetime
 
 from app.services import admin_analytics as analytics
+from app.services import admin_analytics_timeline as timeline
 
 
 def test_timeline_day_boundaries_and_shared_utc_rolling_buckets():
@@ -34,3 +35,6 @@ def test_timeline_day_boundaries_and_shared_utc_rolling_buckets():
         assert sum(point["value"] for point in rolling) == 1
         assert all(point["date"].endswith("+00:00") for point in rolling)
     assert generation["local_images_1h"][-2] == {"date": event, "value": 1}
+    assert all(getattr(analytics, n) is getattr(timeline, n) for n in [
+        "dashboard_generation_timeline", "dashboard_presence_timeline", "dashboard_payment_timeline",
+        "MOSCOW", "IMAGE_JOB_MODES", "VIDEO_JOB_MODES"])
