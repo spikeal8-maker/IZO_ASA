@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from typing import Any, Callable
 from urllib.parse import urljoin
 
@@ -260,11 +261,16 @@ def parse_openrouter_text_models(payload: Any) -> list[dict[str, Any]]:
         if "text" not in inputs or "text" not in outputs:
             continue
         pricing = row.get("pricing") if isinstance(row.get("pricing"), dict) else {}
+        prompt, completion = pricing.get("prompt"), pricing.get("completion")
+        if type(prompt) not in (str, int, float) or type(completion) not in (str, int, float):
+            continue
         try:
-            input_per_million = float(pricing.get("prompt") or 0) * 1_000_000
-            output_per_million = float(pricing.get("completion") or 0) * 1_000_000
-        except (TypeError, ValueError):
-            input_per_million = output_per_million = 0
+            input_per_million = float(prompt) * 1_000_000
+            output_per_million = float(completion) * 1_000_000
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not (math.isfinite(input_per_million) and math.isfinite(output_per_million)):
+            continue
         if input_per_million < 0 or output_per_million < 0:
             continue
         model_id = str(row.get("id") or "").strip()
