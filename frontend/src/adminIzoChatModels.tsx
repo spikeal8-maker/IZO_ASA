@@ -1,12 +1,33 @@
 // Админ → Модели → «ИЗОчат / Текстовые модели»: одна модель по умолчанию, один
 // системный промпт и честная доступность эффективного каталога. Только принятые
 // эндпоинты (GET /api/admin/assistants, GET /api/phone/chat/models, POST
-// /api/admin/settings/assistant_chat_defaults); пишет только defaultModel и systemPrompt.
+// /api/admin/settings/assistant_chat_defaults); пишет только defaultModel, systemPrompt и webSearch.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ensureSessionRefreshedV2 } from './authV2'
+import AdminIzoSearchSettings, { type SearchDraft, type WebSearchPolicy } from './adminIzoSearchSettings'
 
 const API = (import.meta as ImportMeta & { env?: { VITE_API_BASE_URL?: string } }).env?.VITE_API_BASE_URL || '/api'
 const PROMPT_LIMIT = 4000
+
+function searchDraft(policy?: WebSearchPolicy) {
+  return {
+    enabled: policy?.enabled ?? true,
+    maxResults: policy?.maxResults ?? 5,
+    allowed: policy?.allowedDomains?.join('\n') ?? '',
+    blocked: policy?.blockedDomains?.join('\n') ?? '',
+  }
+}
+
+function searchPayload(draft: SearchDraft): WebSearchPolicy {
+  const domains = (value: string) => value.split(/[\s,;]+/).filter(Boolean)
+  return {
+    enabled: draft.enabled,
+    maxResults: draft.maxResults,
+    allowedDomains: domains(draft.allowed),
+    blockedDomains: domains(draft.blocked),
+  }
+}
+
 
 type CatalogModel = {
   id: string
@@ -26,10 +47,11 @@ type ChatConfig = {
   localModel?: string
   localLabel?: string
   localEnabled?: boolean
+  webSearch?: WebSearchPolicy
   [key: string]: unknown
 }
 
-type AssistantsData = { config?: { chat?: ChatConfig } }
+type AssistantsData = { config?: { chat?: ChatConfig }; webSearchRelay?: 'connected' | 'unavailable' }
 type CatalogData = { defaultModel?: string; models?: CatalogModel[] }
 
 async function aiczFetch(path: string, init: RequestInit = {}) {
@@ -65,6 +87,7 @@ export default function AdminIzoChatModels() {
   const [loadErr, setLoadErr] = useState('')
   const [draftModel, setDraftModel] = useState<string | null>(null)
   const [draftPrompt, setDraftPrompt] = useState<string | null>(null)
+  const [draftSearch, setDraftSearch] = useState(() => searchDraft())
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [msgTone, setMsgTone] = useState<'ok' | 'bad'>('ok')
@@ -82,6 +105,7 @@ export default function AdminIzoChatModels() {
       setCatalog(catalogData)
       setDraftModel(String(assistantsData.config?.chat?.defaultModel || ''))
       setDraftPrompt(String(assistantsData.config?.chat?.systemPrompt || ''))
+      setDraftSearch(searchDraft(assistantsData.config?.chat?.webSearch))
     } catch (error) {
       setLoadErr(error instanceof Error ? error.message : 'Не удалось загрузить данные ИЗОчат')
     }
@@ -112,7 +136,9 @@ export default function AdminIzoChatModels() {
   const effectiveIsPaid = models.find((model) => model.id === effectiveModel)?.tokenKind !== 'free'
   const modelMissingInCatalog = Boolean(draftModel) && !models.some((model) => model.id === draftModel)
   const localServerSilent = models.every((model) => model.provider !== 'local')
-  const dirty = draftModel !== savedModel || (draftPrompt ?? '') !== savedPrompt
+  const search = searchPayload(draftSearch)
+  const searchDirty = JSON.stringify(search) !== JSON.stringify(searchPayload(searchDraft(chat?.webSearch)))
+  const dirty = draftModel !== savedModel || (draftPrompt ?? '') !== savedPrompt || searchDirty
   const promptLength = (draftPrompt ?? '').length
 
   const save = async () => {
@@ -126,15 +152,16 @@ export default function AdminIzoChatModels() {
         body: JSON.stringify({ settings: {
           ...(draftModel !== savedModel ? { defaultModel: draftModel } : {}),
           ...((draftPrompt ?? '') !== savedPrompt ? { systemPrompt: (draftPrompt ?? '').slice(0, PROMPT_LIMIT) } : {}),
+          ...(searchDirty ? { webSearch: search } : {}),
         } }),
       })
       const result = await response.json().catch(() => null) as { ok?: boolean; detail?: string } | null
       if (!response.ok || !result?.ok) {
         setMsgTone('bad')
-        setMsg(result?.detail || `Ошибка сохранения: HTTP ${response.status}`)
+        setMsg(result?.detail === 'INVALID_WEB_SEARCH_POLICY' ? 'Проверьте домены: укажите имена без ссылок, портов и звёздочек.' : result?.detail || `Ошибка сохранения: HTTP ${response.status}`)
         return
       }
-      setMsg('Сохранено: модель по умолчанию и системный промпт ИЗОчат обновлены. Остальные настройки не изменялись.')
+      setMsg('Изменения сохранены. Остальные настройки не менялись.')
       setMsgTone('ok')
       await load()
     } finally {
@@ -204,6 +231,8 @@ export default function AdminIzoChatModels() {
       </div>}
     </section>
 
+    <AdminIzoSearchSettings value={draftSearch} onChange={setDraftSearch} relay={assistants.webSearchRelay} />
+
     <section className="aicz-card" aria-label="Системный промпт ИЗОчат">
       <h2>Системный промпт ИЗОчат</h2>
       <p className="aicz-hint">
@@ -230,7 +259,7 @@ export default function AdminIzoChatModels() {
       </div>
       {msg && <div className={`aicz-note ${msgTone}`} role="status">{msg}</div>}
       <p className="aicz-hint">
-        Сохранение пишет только defaultModel и systemPrompt в существующий конфиг assistant_models:
+        Сохранение пишет только defaultModel, systemPrompt и webSearch в существующий конфиг assistant_models:
         цены, тарифы, опубликованные модели и остальные разделы не изменяются. Значения по умолчанию
         применяются лишь при отсутствии явного выбора.
       </p>

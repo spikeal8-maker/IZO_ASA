@@ -84,15 +84,67 @@ def is_local_public_model(model_id: str, *, provider: str | None = None) -> bool
     value = str(model_id or "")
     return value == LOCAL_CHAT_ALIAS or value.startswith(LLAMA_CHAT_PREFIX)
 
+_SEARCH_KEYS = {"enabled", "maxResults", "allowedDomains", "blockedDomains"}
+_SEARCH_DOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
+_SEARCH_TLD = re.compile(r"(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})\Z")
+_SEARCH_LOCAL = {"localhost", "local", "localdomain", "internal", "home", "lan", "test", "invalid", "example", "onion"}
+
+
+def _search_domains(value: Any, *, strict: bool) -> list[str]:
+    if not isinstance(value, list) or len(value) > 16:
+        if strict:
+            raise ValueError("invalid domain list")
+        return []
+    result = []
+    for item in value:
+        host = item.strip().lower().removesuffix(".") if isinstance(item, str) else ""
+        labels = host.split(".")
+        valid = (
+            2 <= len(labels) and len(host) <= 253 and labels[-1] not in _SEARCH_LOCAL
+            and _SEARCH_TLD.fullmatch(labels[-1]) and all(_SEARCH_DOMAIN.fullmatch(label) for label in labels)
+        )
+        if not valid:
+            if strict:
+                raise ValueError("invalid public domain")
+            continue
+        if host not in result:
+            result.append(host)
+    return result
+
+
+def normalize_web_search(value: Any, *, strict: bool = False) -> dict[str, Any]:
+    """Normalize the admin preference; this never implies socket readiness."""
+    if strict and (not isinstance(value, dict) or set(value) != _SEARCH_KEYS):
+        raise ValueError("invalid web search shape")
+    settings = value if isinstance(value, dict) else {}
+    enabled = settings.get("enabled")
+    limit = settings.get("maxResults")
+    valid_limit = type(limit) is int and 1 <= limit <= 5
+    if strict and (not isinstance(enabled, bool) or not valid_limit):
+        raise ValueError("invalid web search preference")
+    return {
+        "enabled": enabled if isinstance(enabled, bool) else True,
+        "maxResults": limit if valid_limit else 5,
+        "allowedDomains": _search_domains(settings.get("allowedDomains"), strict=strict),
+        "blockedDomains": _search_domains(settings.get("blockedDomains"), strict=strict),
+    }
+
+
 def save_admin_chat_defaults(
     connect: Callable[[], sqlite3.Connection],
     patch: dict[str, Any],
     normalize: Callable[[Any], dict[str, Any]],
 ) -> dict[str, Any]:
     """Update only supplied fields against the latest document without provider I/O."""
-    allowed = {"defaultModel", "systemPrompt"}
-    if not patch or patch.keys() - allowed or any(not isinstance(value, str) for value in patch.values()):
+    allowed = {"defaultModel", "systemPrompt", "webSearch"}
+    if not patch or patch.keys() - allowed or any(not isinstance(value, str) for key, value in patch.items() if key != "webSearch"):
         raise HTTPException(422, "INVALID_CHAT_DEFAULTS_PATCH")
+    updates = dict(patch)
+    if "webSearch" in updates:
+        try:
+            updates["webSearch"] = normalize_web_search(updates["webSearch"], strict=True)
+        except ValueError as exc:
+            raise HTTPException(422, "INVALID_WEB_SEARCH_POLICY") from exc
     now = datetime.now(timezone.utc).isoformat()
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -116,6 +168,8 @@ def save_admin_chat_defaults(
             chat["defaultModel"] = selected
         if "systemPrompt" in patch:
             chat["systemPrompt"] = normalize_system_prompt(patch["systemPrompt"])
+        if "webSearch" in updates:
+            chat["webSearch"] = updates["webSearch"]
         stored["chat"] = chat
         conn.execute(
             """INSERT INTO admin_settings (key, value_json, updated_at) VALUES ('assistant_models', ?, ?)

@@ -116,3 +116,37 @@ def test_concurrent_replay_cannot_start_second_search(tmp_path, monkeypatch):
         assert replay.status_code == 200 and "event: done" in replay.text
         assert "event: delta" not in replay.text
     assert searches == ["latest term"]
+
+
+def test_disabled_admin_policy_skips_search_and_inference(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    _configure(monkeypatch, "http://127.0.0.1:9", enabled=True)
+    path = tmp_path / "web-search-disabled.sqlite3"
+    _database(path)
+    deps = _deps(path)
+    original_config = deps.assistant_models_config
+
+    def config():
+        config = original_config()
+        return {**config, "chat": {**config["chat"], "webSearch": {"enabled": False}}}
+
+    async def models():
+        return {"ok": True, "models": [{"id": MODEL_ID}]}
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("disabled search must not call relay or model")
+
+    monkeypatch.setattr(phone_chat.izo_free_search, "search_free", forbidden)
+    monkeypatch.setattr(phone_chat, "fetch_llama_cpp_models_status", models)
+    monkeypatch.setattr(phone_chat, "stream_llama_cpp_chat_message", forbidden)
+    with TestClient(_app(replace(deps, assistant_models_config=config))) as client:
+        thread = _create_thread(client)
+        payload = _stream_payload(request_id="explicit-disabled-1", thread_id=thread, content="latest term", tool_choice="web_search")
+        with client.stream("POST", "/api/phone/chat/stream", json=payload) as response:
+            assert response.status_code == 200 and response.headers["content-type"].startswith("text/event-stream")
+            events, rows = _read_stream(response)
+        assert [event for event, _ in events] == ["delta", "done"]
+        result = json.loads(rows[-1])
+        assert result["tools"] == [{"name": "web_search", "ok": False, "status": "disabled", "sources": []}]
+        assert result["chargedTokens"] == 0

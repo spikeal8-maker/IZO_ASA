@@ -1424,7 +1424,9 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 tools = []
                 notice = ""
                 if req.toolChoice == "web_search":
-                    tool, evidence = await izo_free_search.prepare_chat_search(req.messages[-1].content)
+                    tool, evidence = await izo_free_search.prepare_chat_search(
+                        req.messages[-1].content, chat_model_defaults.normalize_web_search(config.get("webSearch")),
+                    )
                     tools.append(tool)
                     if evidence:
                         messages_payload[0]["content"] += evidence

@@ -393,3 +393,33 @@ def test_save_admin_defaults_only_applies_supplied_fields_to_current_sqlite_snap
     assert err.value.status_code == 422
     with connect() as conn:
         assert json.loads(conn.execute("SELECT value_json FROM admin_settings").fetchone()[0]) == updated
+    policy = {"enabled": False, "maxResults": 3, "allowedDomains": ["RFC-EDITOR.ORG.", "rfc-editor.org"], "blockedDomains": ["news.example.com"]}
+    expected = {**policy, "allowedDomains": ["rfc-editor.org"]}
+    result = chat_model_defaults.save_admin_chat_defaults(connect, {"webSearch": policy}, normalize)
+    assert result["settings"] == {"webSearch": expected}
+    updated["chat"]["webSearch"] = expected
+    with connect() as conn:
+        assert json.loads(conn.execute("SELECT value_json FROM admin_settings").fetchone()[0]) == updated
+
+
+
+def test_web_search_defaults_and_stored_policy_are_bounded():
+    expected = {"enabled": True, "maxResults": 5, "allowedDomains": [], "blockedDomains": []}
+    assert normalize_chat_config({})["webSearch"] == expected
+    assert normalize_chat_config({"webSearch": {"enabled": "false", "maxResults": True, "allowedDomains": [None, "RFC-EDITOR.ORG."], "blockedDomains": "bad"}})["webSearch"] == {
+        **expected, "allowedDomains": ["rfc-editor.org"],
+    }
+
+
+@pytest.mark.parametrize("override", [
+    {"enabled": "false"}, {"maxResults": True}, {"maxResults": 6}, {"socket": "/tmp/sock"},
+    {"allowedDomains": ["https://example.org"]}, {"allowedDomains": ["*.example.org"]},
+    {"allowedDomains": ["10.0.0.1"]}, {"allowedDomains": ["gateway.local"]},
+    {"allowedDomains": ["example.org:8080"]}, {"blockedDomains": ["bad..example.org"]},
+    {"blockedDomains": ["example.org"] * 17},
+])
+def test_web_search_patch_must_reject_invalid_values_before_writing(override):
+    policy = {"enabled": False, "maxResults": 3, "allowedDomains": [], "blockedDomains": []}
+    with pytest.raises(HTTPException) as error:
+        chat_model_defaults.save_admin_chat_defaults(lambda: pytest.fail("opens database"), {"webSearch": {**policy, **override}}, lambda value: value)
+    assert error.value.status_code == 422
