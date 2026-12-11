@@ -25,6 +25,7 @@ PERSISTED_JOB_SETTINGS_KEYS = (
     "openrouterBilling",
     "tokenAdjustment",
 )
+POLZA_IMAGE_SETTINGS_KEYS = ("polzaStatus", "polzaPolls", "polzaCostRub")
 
 COMPACTABLE_JOB_STATUSES = frozenset({"completed"})
 
@@ -111,6 +112,8 @@ def job_response_from_row(
         if isinstance(settings.get("openrouterBilling"), dict)
         else None,
     }
+    if row["provider"] == "polza":
+        response.update(polzaStatus=settings.get("polzaStatus"), polzaCostRub=settings.get("polzaCostRub"))
     if row["error_message"]:
         response["error"] = public_error
     if image_row is not None:
@@ -167,7 +170,8 @@ def persist_job(
     now_iso: str,
 ) -> None:
     settings = request_data
-    for key in PERSISTED_JOB_SETTINGS_KEYS:
+    keys = PERSISTED_JOB_SETTINGS_KEYS + (POLZA_IMAGE_SETTINGS_KEYS if request_provider == "polza" else ())
+    for key in keys:
         if key in job:
             settings[key] = job.get(key)
     if str(job.get("status") or "").lower() in COMPACTABLE_JOB_STATUSES:
@@ -218,4 +222,46 @@ def persist_runtime_job(
     )
     settle_trial_generation(
         conn, str(job["id"]), job_status=str(job.get("status") or ""), now=now_iso,
+    )
+
+
+def persist_image(conn: JobConnection, record: dict[str, Any], job_id: str) -> None:
+    settings = {
+        "seed": record.get("seed"),
+        "modelProfile": record.get("modelProfile"),
+        "loras": record.get("loras", []),
+        "preset": record.get("preset"),
+        "generationTimeMs": record.get("generationTimeMs"),
+        "tokenCost": record.get("tokenCost"),
+        "comfyuiPromptId": record.get("comfyuiPromptId"),
+        "comfyuiHistory": record.get("comfyuiHistory"),
+        "openrouterModel": record.get("openrouterModel"),
+        "openrouterResponseId": record.get("openrouterResponseId"),
+        "openrouterUsage": record.get("openrouterUsage"),
+        "openrouterCostUsd": record.get("openrouterCostUsd"),
+        "openrouterBilling": record.get("openrouterBilling"),
+        "openrouterRequest": record.get("openrouterRequest"),
+    }
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO images (id, user_id, job_id, url, thumbnail_url, width, height, mode, provider,
+                                       prompt_original, prompt_translated, settings_json, is_favorite, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            record["id"],
+            record.get("userId", "demo_user"),
+            job_id,
+            record["url"],
+            record["thumbnailUrl"],
+            record["width"],
+            record["height"],
+            record["mode"],
+            record["provider"],
+            record["promptOriginal"],
+            record.get("promptTranslated", ""),
+            json.dumps(settings, ensure_ascii=False),
+            1 if record.get("isFavorite") else 0,
+            record["createdAt"],
+        ),
     )

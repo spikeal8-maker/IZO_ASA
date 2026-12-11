@@ -167,10 +167,12 @@ def charge_generation_tokens(conn: sqlite3.Connection, user_id: str, token_cost:
     daily_part = 0
     balance_part = 0
 
+    if user_id == "demo_user" and req.provider == "polza":
+        raise error(403, "POLZA_IMAGE_REQUIRES_PAID_BALANCE")
     if user_id != "demo_user":
         tariff = tariff_config(conn)[str(user_row["plan"] or "mini").lower()]
         daily_limit = int(tariff["daily_tokens"])
-        if req.provider != "openrouter":
+        if req.provider not in {"openrouter", "polza"}:
             daily_part = min(token_cost, max(0, daily_limit - daily_used_before))
         balance_part = max(0, token_cost - daily_part)
         if old_balance < balance_part:

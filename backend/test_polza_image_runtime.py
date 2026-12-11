@@ -1,0 +1,207 @@
+import asyncio
+from decimal import Decimal
+import io
+import json
+
+from PIL import Image
+import pytest
+
+from app.integrations.polza import PolzaTransportError
+from app.integrations.polza_media import PolzaImageStatus
+from app.services.polza_image_runtime import advance
+from test_polza_image_dispatch import admitted
+
+
+def png():
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 24), "green").save(buf, "PNG")
+    return buf.getvalue()
+
+
+class Fake:
+    def __init__(self, *, cost=Decimal("1.11"), fail=False, bad=False, wrong=False):
+        self.calls = []
+        self.cost, self.fail, self.bad, self.wrong = cost, fail, bad, wrong
+
+    async def submit(self, prompt):
+        self.calls.append(("POST", prompt))
+        if self.fail:
+            raise PolzaTransportError("timeout")
+        return PolzaImageStatus("aig_id", "pending", None, None)
+
+    async def status(self, sid):
+        self.calls.append(("GET", sid))
+        return PolzaImageStatus("aig_wrong" if self.wrong else sid, "completed", None, self.cost)
+
+    async def download(self, sid):
+        self.calls.append(("GET artifact", sid))
+        return b"<svg/>" if self.bad else png()
+
+
+@pytest.fixture
+def job(admitted, tmp_path):
+    connect, _ = admitted
+    with connect() as db:
+        db.execute("UPDATE jobs SET id='job_1' WHERE id='j1'")
+        db.execute("UPDATE generation_admissions SET job_id='job_1' WHERE job_id='j1'")
+        db.execute("UPDATE token_ledger SET meta_json=json_set(meta_json,'$.jobId','job_1') WHERE id='l1'")
+
+    def save(image, stem):
+        path = tmp_path / (stem + ".png")
+        image.save(path)
+        return path
+
+    def thumbnail(path):
+        thumb = path.with_suffix(".thumb.png")
+        with Image.open(path) as image:
+            image.thumbnail((8, 8))
+            image.save(thumb)
+        return thumb
+
+    def step(transport, owner="u1"):
+        return asyncio.run(advance(connect, job_id="job_1", user_id=owner, prompt="Green",
+                                   transport=transport, save_original=save, create_thumbnail=thumbnail))
+
+    return step, connect
+
+
+def test_restarted_worker_uses_stored_supplier_id_then_writes_owned_image(job):
+    step, connect = job
+    first = Fake()
+    assert step(first).status == "awaiting_provider"
+    assert first.calls == [("POST", "Green")]
+    restarted = Fake()
+    result = step(restarted)
+    assert restarted.calls == [("GET", "aig_id"), ("GET artifact", "aig_id")]
+    assert result.status == "ready" and result.cost_rub == Decimal("1.11")
+    assert result.files.image_path.name == "job_1_polza.png"
+    assert result.files.thumbnail_path.is_file()
+    assert (result.files.width, result.files.height) == (32, 24)
+    with connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 1
+        meta = db.execute("SELECT meta_json FROM token_ledger").fetchone()[0]
+        assert json.loads(meta)["polzaImageDispatchV1"]["actual_rub"] == "1.11"
+
+
+def test_ambiguous_submit_is_never_replayed_or_refunded(job):
+    step, connect = job
+    first = Fake(fail=True)
+    assert step(first).status == "hold"
+    restarted = Fake()
+    assert step(restarted).status == "hold" and not restarted.calls
+    with connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM generation_refunds").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("kwargs,outcome,artifact", [
+    ({"cost": None}, "receipt_review", False),
+    ({"cost": Decimal("1.26")}, "receipt_review", False),
+    ({"bad": True}, "awaiting_artifact", True),
+    ({"wrong": True}, "hold", False),
+])
+def test_bad_receipt_or_artifact_is_not_ready(job, kwargs, outcome, artifact):
+    step, _ = job
+    fake = Fake(**kwargs)
+    assert step(fake).status == "awaiting_provider"
+    result = step(fake)
+    assert result.status == outcome and result.files is None
+    assert (("GET artifact", "aig_id") in fake.calls) == artifact
+    assert fake.calls.count(("POST", "Green")) == 1
+
+
+def test_wrong_owner_never_gets_a_provider_attempt(job):
+    step, _ = job
+    fake = Fake()
+    with pytest.raises(ValueError, match="RESERVATION_MISMATCH"):
+        step(fake, "u2")
+    assert not fake.calls
+
+
+def test_application_quote_admission_restart_and_gallery(monkeypatch):
+    from datetime import datetime, timezone
+    import stat
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    import main
+    from app.services import polza_image_runtime as media
+    from test_polza_image_quote import BASE_MODEL, BASE_POLICY, CATALOG_SETTINGS_KEY, MODEL_ID, SETTINGS_KEY
+
+    main.init_db()
+    snap = {"revision": 4, "lastError": None, "fetchedAt": datetime.now(timezone.utc).isoformat(), "rows": [BASE_MODEL]}
+    with main.db() as conn:
+        conn.execute("INSERT INTO users (id,plan,language,role,token_balance,created_at,last_login_at) VALUES ('owner','plus','ru','user',100,datetime('now'),datetime('now'))")
+        conn.execute("INSERT INTO admin_settings (key,value_json,updated_at) VALUES (?,?,datetime('now'))", (SETTINGS_KEY,json.dumps(BASE_POLICY)))
+        conn.execute("INSERT INTO admin_settings (key,value_json,updated_at) VALUES (?,?,datetime('now'))", (CATALOG_SETTINGS_KEY,json.dumps(snap)))
+
+    trusted = {"legacy_user_id": "owner", "internal_user_id": "owner", "platform": "web"}
+    monkeypatch.setattr(main, "resolve_trusted_user", lambda _request: trusted)
+    monkeypatch.setattr(main, "require_generation_social_verification", lambda *args: None)
+    monkeypatch.setattr(main, "expire_paid_plan_if_needed", lambda *_: None)
+    monkeypatch.setattr(main, "ensure_rate_limit", lambda *_: None)
+    monkeypatch.setattr(main, "record_event_log", lambda *a, **k: None)
+    monkeypatch.setattr(main, "get_tariff_config",
+                        lambda *_: {name: {"allowed_resolutions": [main.resolution_id_for_size(1024, 1024)], "daily_tokens": 400,
+                                          "gallery_slots": 20} for name in main.PLAN_ORDER})
+    monkeypatch.setattr(main, "queue", asyncio.Queue())
+    monkeypatch.setattr(main, "polza_image_queue", asyncio.Queue())
+    monkeypatch.setattr(main, "jobs", {})
+    monkeypatch.setattr(main, "images", {})
+    monkeypatch.setattr(main, "_worker_gallery_quota", lambda *_: {"gallery_full": False})
+    monkeypatch.setattr(main, "optimize_gallery_storage_for_user", lambda *a, **k: None)
+    monkeypatch.setattr(main, "_reconcile_tariff_state", lambda *a, **k: None, raising=False)
+
+    fake = Fake(cost=Decimal("3.00"))
+    real_stat = media.os.stat
+    def fixture_stat(path, *args, **kwargs):
+        return SimpleNamespace(st_mode=stat.S_IFSOCK) if str(path) == media.SOCKET_PATH else real_stat(path, *args, **kwargs)
+    monkeypatch.setenv(media.SOCKET_ENV, media.SOCKET_PATH)
+    monkeypatch.setattr(media.os, "stat", fixture_stat)
+    monkeypatch.setattr(media, "PolzaImagePrivateTransport", lambda **_: fake)
+    monkeypatch.setattr(media, "requeue", lambda *args: None)
+    payload = {"provider": "polza", "mode": "text_to_image", "prompt": "Green", "modelProfile": MODEL_ID}
+    client = TestClient(main.app)
+    preview = {"X-IZO-Image-Quote-Only": "1"}
+    monkeypatch.delenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", raising=False)
+    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+    monkeypatch.setenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", "1")
+    quote = client.post("/api/generate", json=payload, headers=preview)
+    assert quote.status_code == 200, quote.text
+    data = quote.json()
+    assert data["priceRub"] == "4.01" and data["tokens"] == 9
+    assert not fake.calls
+    assert client.post("/api/generate", json=payload).status_code == 400
+    headers = {"Idempotency-Key": "tests-only", "X-IZO-Image-Quote": data["quote"]}
+    stale = client.post("/api/generate", json=payload, headers=headers | {"X-IZO-Image-Quote": "stale"})
+    assert stale.status_code == 409, stale.text
+    first = client.post("/api/generate", json=payload, headers=headers)
+    assert first.status_code == 200, first.text
+    accepted = first.json()
+    assert accepted["tokenCost"] == 9 and accepted["dailyTokenPart"] == 0 and accepted["tokenBalance"] == 91
+    jid = accepted["id"]
+    assert client.post("/api/generate", json=payload, headers=headers).json()["id"] == jid
+    assert main.polza_image_queue.qsize() == 1 and main.queue.empty()
+    assert client.post(f"/api/jobs/{jid}/cancel").status_code == 409
+
+    async def work(job):
+        from app.services.generation_worker import process_generation_job
+        await process_generation_job(jid, job, main.GenerateRequest(**job["request"]),
+                                     main._generation_worker_runtime(), started_at=main.time.perf_counter())
+    asyncio.run(work(main.jobs[jid]))
+    assert fake.calls == [("POST", "Green")]
+    assert main.reconcile_stale_generation_state()["refunds_created"] == 0
+    with main.db() as conn:
+        pending = main.generation_recovery.resumable_polza_images(conn)
+    assert len(pending) == 1 and pending[0]["id"] == jid and pending[0]["polzaPolls"] == 1
+    main.jobs.clear()
+    asyncio.run(work(pending[0]))
+    assert fake.calls == [("POST", "Green"), ("GET", "aig_id"), ("GET artifact", "aig_id")]
+    done = client.get(f"/api/jobs/{jid}").json()
+    assert done["status"] == "completed" and Decimal(done["polzaCostRub"]) == Decimal("3.00")
+    assert (done["width"], done["height"]) == (32, 24)
+    assert done["resultImageId"] and client.get(done["resultUrl"]).status_code == 200
+    with main.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM images WHERE job_id=? AND user_id='owner'", (jid,)).fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE user_id='owner' AND delta=-9").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM generation_refunds WHERE job_id=?", (jid,)).fetchone()[0] == 0
+    trusted["legacy_user_id"] = "stranger"
+    assert client.get(f"/api/jobs/{jid}").status_code == 404
