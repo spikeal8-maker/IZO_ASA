@@ -600,7 +600,7 @@ async function run() {
     assert(mobile.resultBeforeComposer, 'Mobile result must appear before Composer')
     assert(mobile.stage && mobile.stage.width <= 390, 'Mobile stage exceeds viewport width')
     assert(mobile.stage && mobile.stage.height <= mobile.stage.width, 'Mobile landscape video stage is too tall')
-    assert(mobile.mobileModeVisible && !mobile.desktopModeVisible, 'Mobile creation-mode dropdown did not replace desktop tabs')
+    assert(mobile.mobileModeVisible && mobile.desktopModeVisible, 'Mobile must show both mode controls')
     assert(!mobile.mobileModeText.includes('Способ создания'), 'Redundant mobile creation-mode label is still visible')
     assert(mobile.mobileSourceBeforeStage, 'Mobile source upload must appear before the preview')
     assert(mobile.generatePosition === 'fixed', 'Mobile create button is not pinned to the lower edge')

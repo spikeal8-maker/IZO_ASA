@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "TEST-FE-VIDEO-MOBILE-CONTROLS-002"
+baseSha = "c86373ae50557e7d35cd98cb4fc4d8daa372039c"
+goal = "Assert both video mode controls are visible on mobile, per owner decision."
+userOutcome = "Keep both mobile controls without a false browser regression."
+beforeScenario = "The existing fixture incorrectly requires mobile tabs to be hidden."
+afterScenario = "The fixture requires both controls; existing interaction and layout checks are retained."
+nonGoals = [
+  "No CSS, UI, application, production or other test expectation changes.",
+]
+declaredFiles = [
+  "frontend/e2e-video-studio-layout.mjs",
+  "tasks/TEST-FE-VIDEO-MOBILE-CONTROLS-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/src/**",
+  "docs/NOW.md",
+  "architecture/contract.json",
+  "frontend/package-lock.json",
+]
+protectedFilesTouched = [
+]
+domain = "video-gallery-feed"
+riskClass = "low"
+changeClass = "test"
+maxProductionFiles = 0
+maxChangedLines = 120
+acceptance = [
+  "Only the single existing mobile visibility assertion changes to require both controls. No test skipping, no weakened unrelated assertions, no product changes.",
+]
+requiredEvidence = [
+  "Run existing localhost mocked video layout, record any independently failing assertion without changing it, native scope, exact CI.",
+]
+targetedTests = [
+  "frontend/e2e-video-studio-layout.mjs",
+]
+fileGrowthExpectations = [
+  "No increase in legacy fixture lines or bytes.",
+]
+forbiddenOperations = [
+  "No live provider, paid calls, credentials, production DB, deploy or rules changes.",
+]
+rollbackBoundary = "Revert one test expectation; no production change."
