@@ -1,3 +1,4 @@
+import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
@@ -216,6 +217,7 @@ export default function AdminPolza() {
   }
 
   return <section className="polza-admin" aria-busy={busy}>
+    <AdminPolzaImagePolicy disabled={busy} />
     <article className="card">
       <h2>Подключение Polza AI</h2>
       <p>Ключ хранится на сервере отдельно от OpenRouter и не отображается повторно.</p>

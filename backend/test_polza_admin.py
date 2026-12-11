@@ -180,3 +180,40 @@ def test_required_relay_checks_key_and_balance_at_fixed_paths(monkeypatch):
     result = asyncio.run(check_polza_key(FAKE, transport=httpx.MockTransport(record)))
     assert result["verified"] and result["balanceRub"]["available"] == "3"
     assert requests == ["http://localhost/api/v1/key", "http://localhost/api/v2/balance"]
+
+
+def test_admin_image_policy_no_secret_reads_and_guards(admin_app):
+    factory, _, audit, calls, db = admin_app
+    client = factory()
+    PATH = '/api/admin/polza/image-policy'
+    from backend.app.services import polza_image_quote as quote
+    from backend.app.services.polza_catalog import CATALOG_SETTINGS_KEY
+    from datetime import datetime, timezone
+    import json
+    assert client.get(PATH,headers={"Authorization":"test-user"}).status_code==403
+    assert client.put(PATH,headers={"Authorization":"test-user"},json={}).status_code==403
+    state=client.get(PATH)
+    assert state.status_code==200 and state.headers["Cache-Control"]=="no-store"
+    state=state.json()
+    assert state["supplierRub"] is None and not state["policy"]["enabled"]
+    rev=state["revision"]
+    law=dict(enabled=True,plans=["plus"],retailRub="4.01",creditRub=".5",supplierCapRub="3")
+    assert client.put(PATH,json={"revision":rev,"policy":law}).status_code==422
+    law["creditRub"]="0.5"
+    assert client.put(PATH,json={"revision":rev,"policy":law}).status_code==422
+    assert not audit and client.get(PATH).json()["revision"]==rev
+    now=datetime.now(timezone.utc).isoformat()
+    raw=dict(id=quote.MODEL_ID,upstreamId="bytedance/seedream-4",provider="polza",modelType="image",
+             currency="RUB",pricingConditional=False,quotedUnits=[dict(unit="per_request",amount="3.00")])
+    snap=dict(revision=2,fetchedAt=now,lastError=None,rows=[raw])
+    with db() as c:
+        c.execute("INSERT INTO admin_settings VALUES (?,?,?)",(CATALOG_SETTINGS_KEY,json.dumps(snap),now))
+    assert client.get(PATH).json()["supplierRub"]=="3.00"
+    enabled=client.put(PATH,json={"revision":rev,"policy":law})
+    assert enabled.status_code==200 and enabled.json()["policy"]["enabled"] and len(audit)==1
+    assert client.put(PATH,json={"revision":rev,"policy":law}).status_code==409
+    assert quote.quote_image(db(),plan="plus").tokens==9
+    off=client.put(PATH,json={"revision":enabled.json()["revision"],"policy":law|{"enabled":False}})
+    assert off.status_code==200 and not client.get(PATH).json()["policy"]["enabled"]
+    assert calls == []
+    with pytest.raises(ValueError,match="DISABLED"): quote.quote_image(db(),plan="plus")

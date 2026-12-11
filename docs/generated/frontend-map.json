@@ -219,6 +219,7 @@
       "entry": "frontend/src/AdminApp.tsx",
       "components": [
         "frontend/src/AdminApp.tsx",
+        "frontend/src/AdminPolzaImagePolicy.tsx",
         "frontend/src/adminAnalytics.tsx",
         "frontend/src/adminApi.ts",
         "frontend/src/adminBots.tsx",
