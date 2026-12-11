@@ -132,21 +132,23 @@ async def tick(connect, owner, job, *, media, directory: Path, evict):
     marked_id = (record.mark or {}).get("supplier_id")
     if record.mark is not None and marked_id is None:
         return "unknown_hold"
+    grant = None
+    if marked_id is None:
+        if record.status != "queued" or not await media.ready():
+            return "awaiting_readiness"
+        # Let a pre-dispatch DB error expire the scheduler lease. A later
+        # reader still checks the committed marker before sending anything.
+        permit = claim_submit(connect,record.owned)
+        if permit.action == "hold":
+            return "unknown_hold"
+        marked_id, grant = permit.supplier_id, permit.grant
     try:
         if marked_id is not None:
             status = await media.poll(marked_id)
         else:
-            if record.status != "queued" or not await media.ready():
-                return "awaiting_readiness"
-            permit = claim_submit(connect,record.owned)
-            if permit.action == "hold":
+            status = await media.submit(record.prompt)
+            if not remember_supplier_id(connect,record.owned,grant=grant,supplier_id=status.id):
                 return "unknown_hold"
-            if permit.action == "poll":
-                status = await media.poll(permit.supplier_id)
-            else:
-                status = await media.submit(record.prompt)
-                if not remember_supplier_id(connect,record.owned,grant=permit.grant,supplier_id=status.id):
-                    return "unknown_hold"
     except (MediaContractError, sqlite3.Error):
         return "awaiting_provider" if marked_id else "unknown_hold"
     if status.state in {"pending","processing"}:

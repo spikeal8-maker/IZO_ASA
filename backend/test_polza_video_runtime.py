@@ -3,6 +3,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
 import json
+import sqlite3
 from subprocess import run as ffmpeg_run
 from uuid import UUID
 
@@ -13,7 +14,7 @@ import pytest
 import main
 from app.services.polza_video_offer import ExactVideoQuote
 from app.services.polza_video_studio import Request, Sale, Studio
-from app.services.polza_video_settlement import RECEIPT
+from app.services.polza_video_settlement import RECEIPT, tick
 from app.integrations import polza_video_uds
 
 
@@ -61,6 +62,23 @@ def test_actual_main_lifespan_advances_without_browser_and_never_uses_legacy(mon
         return httpx.AsyncClient(transport=httpx.MockTransport(handler),trust_env=False,
                                  headers={"Authorization":"Bearer "+self._key} if key else {})
     monkeypatch.setattr(polza_video_uds.PrivateVideoMedia,"_client",client)
+
+    def fail_fast_db():
+        conn=main.db()
+        conn.execute("PRAGMA busy_timeout=1")
+        return conn
+
+    class ReadyOnly:
+        async def ready(self):
+            return True
+
+    # Hold a real writer lock before the send intent: the scheduler must
+    # receive the DB error, and the same job must still be dispatchable.
+    with closing(main.db()) as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError,match="locked"):
+            run(tick(fail_fast_db,"worker-owner",job,media=ReadyOnly(),directory=main.MEDIA,evict=lambda *_:None))
+        lock.rollback()
 
     async def verify():
         # This is the app's original startup and shutdown transport; no generation poll from a browser.

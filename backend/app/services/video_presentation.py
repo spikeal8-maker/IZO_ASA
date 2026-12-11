@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-import httpx
 
 from . import polza_video_review as video_review
 
 from typing import Any, Callable
 
-import httpx
 
 from ..integrations.openrouter import OpenRouterVideoRequestError, openrouter_video_public_error
 
