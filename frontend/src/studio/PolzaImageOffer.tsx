@@ -73,7 +73,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         Seedream 4 · Польза ИИ
       </button>
       {open && <>
-        {quote && <p>Одно изображение: {rub.format(Number(quote.priceRub))} · {quote.tokens} ток. с основного баланса.</p>}
+        {quote && <p>Одно изображение · 1K, 1:1: {rub.format(Number(quote.priceRub))} · {quote.tokens} ток. с основного баланса.</p>}
         {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
         <button className="pro-button" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
           {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать через Пользу ИИ'}
