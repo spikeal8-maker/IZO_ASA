@@ -393,13 +393,13 @@ export default function VideoStudio({ authStatus = 'loading', onTokenBalanceChan
     const timeout = window.setTimeout(() => setError(''), 12000)
     return () => window.clearTimeout(timeout)
   }, [error])
-  useEffect(() => { if (!activeJob || submitting) return; const timer = window.setInterval(() => void loadHistory(), 3000); return () => window.clearInterval(timer) }, [activeJob, loadHistory, submitting])
   const hasPreparingPublication = history.some((item) => item.publicationStatus === 'preparing')
+  const historyPollInterval = hasPreparingPublication ? 2500 : activeJob && !submitting ? 3000 : null
   useEffect(() => {
-    if (!hasPreparingPublication) return
-    const timer = window.setInterval(() => void loadHistory(), 2500)
+    if (!historyPollInterval) return
+    const timer = window.setInterval(() => void loadHistory(), historyPollInterval)
     return () => window.clearInterval(timer)
-  }, [hasPreparingPublication, loadHistory])
+  }, [historyPollInterval, loadHistory])
   useEffect(() => {
     if (!activeJob) return
     const timer = window.setInterval(() => setClockNow(Date.now()), 1000)
