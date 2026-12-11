@@ -99,7 +99,7 @@ async function scenario(browser, mode) {
       await offer.click()
     }
     await prompt.fill('Green square')
-    await page.getByRole('button', { name: 'Создать через Пользу ШИ' }).click()
+    await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
   } else if (uncertain) {
     await page.getByText(/Не получено подтверждение/).waitFor()
     await page.reload({ waitUntil: 'networkidle' })
