@@ -14,7 +14,7 @@ relay = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(relay)
 
 AUTH = "Bearer pza_fixture123456"
-BODY = json.dumps({"model": "bytedance/seedream-4", "input": {"prompt": "blue square"}, "async": True}).encode()
+BODY = json.dumps({"model": "bytedance/seedream-4", "input": {"prompt": "blue square", "aspect_ratio": "1:1", "image_resolution": "1K"}, "async": True}).encode()
 
 
 def simulate(monkeypatch, method, path, *, auth=AUTH, body=BODY, enabled=True, extra=()):
@@ -40,6 +40,14 @@ def simulate(monkeypatch, method, path, *, auth=AUTH, body=BODY, enabled=True, e
     handler.reply = lambda status, data: replies.append((status,data))
     handler.dispatch()
     return calls, replies
+
+
+def test_readiness_distinguishes_disabled_submit_from_liveness(monkeypatch):
+    for enabled in (False, True):
+        calls, reply = simulate(monkeypatch, "GET", "/healthz", auth=None, enabled=enabled)
+        assert not calls and reply[0][0] == 200
+        calls, reply = simulate(monkeypatch, "GET", "/readyz", auth=None, enabled=enabled)
+        assert not calls and reply[0][0] == (204 if enabled else 503)
 
 
 def test_only_canonical_body_post_and_exact_status_get_forward_once(monkeypatch):
@@ -74,6 +82,8 @@ def test_scope_and_framing_fail_before_dispatch(monkeypatch,options,code):
     {"async":False}, {"async":1}, {"model":"google/veo3"}, {"input":{"prompt":"\u0000"}},
     {"input":{"prompt":"x","images":[{"type":"url","data":"https://other.invalid"}]}},
     {"input":{"prompt":"x","n":10}}, {"input":{"prompt":" "}}, {"provider":{}},
+    {"input":{"prompt":"x","aspect_ratio":"1:1","image_resolution":"2K"}},
+    {"input":{"prompt":"x","aspect_ratio":"9:16","image_resolution":"1K"}},
 ])
 def test_body_rejects_all_extra_modes_parameters(monkeypatch,change):
     body=json.loads(BODY)|change

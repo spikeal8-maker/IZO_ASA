@@ -12,16 +12,21 @@ from app.services.polza_image_runtime import advance
 from test_polza_image_dispatch import admitted
 
 
-def png():
+def png(size=(32, 32)):
     buf = io.BytesIO()
-    Image.new("RGB", (32, 24), "green").save(buf, "PNG")
+    Image.new("RGB", size, "green").save(buf, "PNG")
     return buf.getvalue()
 
 
 class Fake:
-    def __init__(self, *, cost=Decimal("1.11"), fail=False, bad=False, wrong=False):
+    def __init__(self, *, cost=Decimal("1.11"), fail=False, bad=False, wrong=False, nonsquare=False):
         self.calls = []
         self.cost, self.fail, self.bad, self.wrong = cost, fail, bad, wrong
+        self.enabled = True
+        self.nonsquare = nonsquare
+
+    async def ready(self):
+        return self.enabled
 
     async def submit(self, prompt):
         self.calls.append(("POST", prompt))
@@ -35,7 +40,7 @@ class Fake:
 
     async def download(self, sid):
         self.calls.append(("GET artifact", sid))
-        return b"<svg/>" if self.bad else png()
+        return b"<svg/>" if self.bad else png((32, 24) if self.nonsquare else (32, 32))
 
 
 @pytest.fixture
@@ -76,7 +81,7 @@ def test_restarted_worker_uses_stored_supplier_id_then_writes_owned_image(job):
     assert result.status == "ready" and result.cost_rub == Decimal("1.11")
     assert result.files.image_path.name == "job_1_polza.png"
     assert result.files.thumbnail_path.is_file()
-    assert (result.files.width, result.files.height) == (32, 24)
+    assert (result.files.width, result.files.height) == (32, 32)
     with connect() as db:
         assert db.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 1
         meta = db.execute("SELECT meta_json FROM token_ledger").fetchone()[0]
@@ -97,6 +102,7 @@ def test_ambiguous_submit_is_never_replayed_or_refunded(job):
     ({"cost": None}, "receipt_review", False),
     ({"cost": Decimal("1.26")}, "receipt_review", False),
     ({"bad": True}, "awaiting_artifact", True),
+    ({"nonsquare": True}, "awaiting_artifact", True),
     ({"wrong": True}, "hold", False),
 ])
 def test_bad_receipt_or_artifact_is_not_ready(job, kwargs, outcome, artifact):
@@ -173,6 +179,13 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     headers = {"Idempotency-Key": "tests-only", "X-IZO-Image-Quote": data["quote"]}
     stale = client.post("/api/generate", json=payload, headers=headers | {"X-IZO-Image-Quote": "stale"})
     assert stale.status_code == 409, stale.text
+    fake.enabled = False  # Existing socket alone does not permit a paid reservation.
+    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+    assert client.post("/api/generate", json=payload, headers=headers).status_code == 503
+    with main.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE user_id='owner'").fetchone()[0] == 0
+    assert main.polza_image_queue.empty() and not fake.calls
+    fake.enabled = True
     first = client.post("/api/generate", json=payload, headers=headers)
     assert first.status_code == 200, first.text
     accepted = first.json()
@@ -192,12 +205,14 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     with main.db() as conn:
         pending = main.generation_recovery.resumable_polza_images(conn)
     assert len(pending) == 1 and pending[0]["id"] == jid and pending[0]["polzaPolls"] == 1
+    assert pending[0]["tokenCost"] == accepted["tokenCost"]
     main.jobs.clear()
     asyncio.run(work(pending[0]))
     assert fake.calls == [("POST", "Green"), ("GET", "aig_id"), ("GET artifact", "aig_id")]
     done = client.get(f"/api/jobs/{jid}").json()
     assert done["status"] == "completed" and Decimal(done["polzaCostRub"]) == Decimal("3.00")
-    assert (done["width"], done["height"]) == (32, 24)
+    assert done["tokenCost"] == 9 and client.post("/api/generate", json=payload, headers=headers).json()["tokenCost"] == 9
+    assert (done["width"], done["height"]) == (32, 32)
     assert done["resultImageId"] and client.get(done["resultUrl"]).status_code == 200
     with main.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM images WHERE job_id=? AND user_id='owner'", (jid,)).fetchone()[0] == 1

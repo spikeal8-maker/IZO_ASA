@@ -76,7 +76,7 @@ def resumable_polza_images(conn: RecoveryConnection) -> list[dict[str, Any]]:
         result.append(dict(
             id=row["id"], userId=row["user_id"], mode=row["mode"], provider=row["provider"],
             status=row["status"], progress=row["progress"], createdAt=row["created_at"],
-            startedAt=row["started_at"], request=settings, polzaPolls=settings.get("polzaPolls"),
+            startedAt=row["started_at"], request=settings, tokenCost=settings.get("tokenCost"), polzaPolls=settings.get("polzaPolls"),
             polzaCostRub=settings.get("polzaCostRub"), polzaStatus=settings.get("polzaStatus"),
         ))
     return result

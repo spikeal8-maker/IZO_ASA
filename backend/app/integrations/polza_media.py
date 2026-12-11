@@ -119,7 +119,7 @@ class PolzaImageMockTransport:
 
     async def submit(self, prompt: str) -> PolzaImageStatus:
         validate_image_prompt(prompt)
-        payload = await self._request("POST", "", {"model": IMAGE_MODEL, "input": {"prompt": prompt.strip()}, "async": True})
+        payload = await self._request("POST", "", {"model": IMAGE_MODEL, "input": {"prompt": prompt.strip(), "aspect_ratio": "1:1", "image_resolution": "1K"}, "async": True})
         try:
             return parse_image_status(payload)
         except (PolzaTransportError, ValueError) as exc:
@@ -146,6 +146,19 @@ class PolzaImagePrivateTransport(PolzaImageMockTransport):
         self._transport = httpx.AsyncHTTPTransport(uds=SOCKET_PATH, retries=0, trust_env=False)
         self._origin = RELAY_ORIGIN
         self._headers = {"Authorization": f"Bearer {api_key}"}
+
+    async def ready(self) -> bool:
+        """Check local submit readiness before accepting a new paid request."""
+        try:
+            async with asyncio.timeout(1.5):
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=SOCKET_PATH, retries=0, trust_env=False),
+                    trust_env=False, follow_redirects=False,
+                ) as client:
+                    async with client.stream("GET", RELAY_ORIGIN.removesuffix("/api/v1") + "/readyz") as response:
+                        return response.status_code == 204
+        except (httpx.HTTPError, TimeoutError, OSError):
+            return False
 
     async def download(self, supplier_id: str) -> bytes:
         """Fetch only a status-validated artifact via the dedicated sidecar."""

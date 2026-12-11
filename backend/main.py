@@ -7946,6 +7946,7 @@ async def transcribe_audio(
         "actualCostUsd": actual_cost_usd,
     }
 
+
 @app.post("/api/generate")
 async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     req = normalize_generation_request(req)
@@ -7953,9 +7954,11 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     user_id = trusted["legacy_user_id"]
     internal_user_id = trusted["internal_user_id"]
     session_id = trusted.get("session_id")
-    polza_quote = partial(polza_image_runtime.app_quote, HTTPException, lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or "")
+    polza_key = lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or ""
+    polza_quote = partial(polza_image_runtime.app_quote, HTTPException, polza_key)
     if req.provider == "polza" and request.headers.get("X-IZO-Image-Quote-Only") == "1":
         require_generation_social_verification(trusted, req)
+        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
         with closing(db()) as conn:
             return polza_image_runtime.public_quote(polza_quote(conn, req, user_id))
     idempotency_key = request.headers.get("Idempotency-Key")
@@ -8047,6 +8050,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
         expected_polza_quote = request.headers.get("X-IZO-Image-Quote")
         if not expected_polza_quote:
             raise HTTPException(400, "POLZA_IMAGE_QUOTE_REQUIRED")
+        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
         with closing(db()) as conn:
             token_cost = polza_quote(conn, req, user_id, expected_polza_quote).tokens
     else:

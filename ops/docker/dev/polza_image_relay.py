@@ -63,7 +63,8 @@ def validate_body(raw: bytes) -> None:
     if not isinstance(root, dict) or set(root) != {"model", "input", "async"} or root["async"] is not True:
         raise ValueError("bad shape")
     inp = root["input"]
-    if root["model"] != MODEL or not isinstance(inp, dict) or set(inp) != {"prompt"}:
+    if (root["model"] != MODEL or not isinstance(inp, dict) or set(inp) != {"prompt", "aspect_ratio", "image_resolution"}
+            or inp["aspect_ratio"] != "1:1" or inp["image_resolution"] != "1K"):
         raise ValueError("bad model or input")
     prompt = inp["prompt"]
     if type(prompt) is not str or not prompt.strip() or len(prompt) > 1200 or CONTROL.search(prompt):
@@ -213,6 +214,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, error("RELAY_HOST_INVALID"))
         if self.command == "GET" and self.path == "/healthz":
             return self.reply(200, b'{"ok":true}')
+        if self.command == "GET" and self.path == "/readyz":
+            return self.reply(204, b"") if self.enabled else self.reply(503, error("RELAY_SUBMIT_DISABLED"))
         if not self.enabled or not allowed_path(self.command, self.path):
             return self.reply(403, error("RELAY_PATH_FORBIDDEN"))
         if any(self.headers.get_all(h) for h in ("Transfer-Encoding", "Cookie", "Proxy-Authorization")):

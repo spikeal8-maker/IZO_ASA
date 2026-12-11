@@ -30,7 +30,7 @@ def save_verified_image(data: bytes, job_id: str, *, save_original: Callable, cr
     try:
         with Image.open(io.BytesIO(data)) as check:
             w, h = check.size
-            if (check.format not in _FORMATS or not 1 <= w * h <= MAX_PIXELS or max(w, h) > 6144
+            if (check.format not in _FORMATS or w != h or not 1 <= w * h <= MAX_PIXELS or max(w, h) > 6144
                     or getattr(check, "n_frames", 1) != 1):
                 raise ValueError("POLZA_IMAGE_OUTPUT_INVALID")
             check.verify()

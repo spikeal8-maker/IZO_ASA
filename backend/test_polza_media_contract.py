@@ -23,7 +23,7 @@ def test_one_submit_then_status_with_rub_and_owned_cdn():
         assert "authorization" not in request.headers
         if request.method == "POST":
             assert request.url.path == "/api/v1/media"
-            assert json.loads(request.content) == {"model": IMAGE_MODEL, "input": {"prompt": "blue square"}, "async": True}
+            assert json.loads(request.content) == {"model": IMAGE_MODEL, "input": {"prompt": "blue square", "aspect_ratio": "1:1", "image_resolution": "1K"}, "async": True}
             return httpx.Response(201, json=record())
         assert request.url.path == "/api/v1/media/aig_fixture1"
         return httpx.Response(200, json=record("completed", data={"url": "https://s3.polza.ai/f/123/aig_fixture1.jpg"}, usage={"cost_rub": 1.25, "cost": 1.25}))
@@ -116,3 +116,31 @@ def test_private_client_requires_the_exact_socket_and_never_uses_tcp(monkeypatch
         m.PolzaImagePrivateTransport(api_key="stray")
     result = asyncio.run(m.PolzaImagePrivateTransport(api_key=synthetic_credential).submit("one sample"))
     assert result.id == "aig_fixture1" and len(calls) == 1
+
+
+@pytest.mark.parametrize("reply,expected", [(204, True), (503, False), (302, False), (None, False)])
+def test_private_ready_uses_get_without_creds_or_redirect(monkeypatch, reply, expected):
+    from app.integrations import polza_media as m
+
+    calls = []
+
+    def builder(*, uds, retries, trust_env):
+        assert uds == m.SOCKET_PATH and retries == 0 and trust_env is False
+
+        def mock(request):
+            calls.append(request)
+            assert request.method == "GET" and request.url.path == "/readyz"
+            assert "authorization" not in request.headers
+            if reply is None:
+                raise httpx.ConnectError("stale socket")
+            return httpx.Response(reply, headers={"Location": "https://not-called.invalid"} if reply == 302 else {})
+
+        return httpx.MockTransport(mock)
+
+    monkeypatch.setattr(m.socket, "AF_UNIX", 1, raising=False)
+    monkeypatch.setenv(m.SOCKET_ENV, m.SOCKET_PATH)
+    monkeypatch.setattr(m.httpx, "AsyncHTTPTransport", builder)
+    optional_credential = "pza_" + secrets.token_urlsafe(24)
+    transport = m.PolzaImagePrivateTransport(api_key=optional_credential)
+    assert asyncio.run(transport.ready()) is expected
+    assert len(calls) == 1

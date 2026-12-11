@@ -136,9 +136,29 @@ def app_quote(error, key, conn: sqlite3.Connection, req, user_id: str, expected_
         raise error(422, str(exc)) from None
 
 
+async def app_submit_ready(key) -> bool:
+    if os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1":
+        return False
+    try:
+        return await PolzaImagePrivateTransport(api_key=key()).ready()
+    except PolzaTransportError:
+        return False
+
+
+async def require_submit_ready(error, key) -> None:
+    if not await app_submit_ready(key):
+        raise error(503, "POLZA_IMAGE_RELAY_OFFLINE")
+
+
 async def advance_from_app(connect, key, save_original, create_thumbnail, job_id, user_id, prompt):
+    try:
+        transport = PolzaImagePrivateTransport(api_key=key())
+        if not await transport.ready():
+            return Outcome("awaiting_provider")
+    except PolzaTransportError:
+        return Outcome("awaiting_provider")
     return await advance(connect, job_id=job_id, user_id=user_id, prompt=prompt,
-                         transport=PolzaImagePrivateTransport(api_key=key()),
+                         transport=transport,
                          save_original=save_original, create_thumbnail=create_thumbnail)
 
 
