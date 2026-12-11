@@ -50,6 +50,7 @@ import { applyClientSeo } from './seo'
 import ResilientRegion from './RuntimeBoundary'
 import HistoryVideoPreview from './HistoryVideoPreview'
 import OfficialSocialLinks from './studio/OfficialSocialLinks'
+import PolzaImageOffer from './studio/PolzaImageOffer'
 import { useProfileAuthNavigation } from './useProfileAuthNavigation'
 import {
   normalizeFeedPayload,
@@ -148,7 +149,6 @@ const IMAGE_MODE_TABS: Array<{ id: StudioMode; label: string; note: string }> = 
   { id: 'edit', label: 'Сборка', note: 'Объединить изображения' },
   { id: 'paint', label: 'Редактор', note: 'Маска и расширение' },
 ]
-
 export default function NewStudio(): ReactElement {
   // Route: /paint — отдельная страница режима «Редактор»; остальные режимы генератора
   // пока живут на /new. Это URL-изоляция, физический split компонента ниже в TODO.
@@ -862,7 +862,7 @@ export default function NewStudio(): ReactElement {
           }
           void refreshAuthStateV2()
         } else if (next.status === 'failed') {
-          setNotice(apiErrorText(next.error, 'Сервер временно недоступен. Попробуйте ещё раз позже.'))
+          setNotice(next.error === 'POLZA_IMAGE_RECONCILIATION_REQUIRED' ? 'Проверяем статус оплаты. Не запускайте новую генерацию для этого запроса.' : apiErrorText(next.error, 'Сервер временно недоступен. Попробуйте ещё раз позже.'))
           if (jobMode === 'paint') {
             setResultError(true)
           } else {
@@ -2763,7 +2763,7 @@ export default function NewStudio(): ReactElement {
           </div>
           {formatAutoNotice && <div className="format-auto-note">{formatAutoNotice}</div>}
         </section>
-
+        {studioMode === 'text' && authStatus === 'authed' && me?.internal_user_id && <PolzaImageOffer key={me.internal_user_id} account={me.internal_user_id} prompt={prompts.text} disabled={isSubmitting || jobActive} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }} onAccepted={(created) => { setJobMode('text'); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />}
         <section className="form-section quality-section">
           <div className="section-title studio-model-title">
             <div className="studio-model-heading">

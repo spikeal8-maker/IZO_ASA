@@ -1,0 +1,60 @@
+manifestVersion = 1
+id = "POLZA-IMAGE-STUDIO-001"
+baseSha = "110350c7c1e20c493a9b6d12d1c5eb35faa9cd6c"
+goal = "Show one verified Polza image offer and one explicit paid action in image Studio without changing ComfyUI."
+userOutcome = "Choose Seedream 4 in text-to-image Studio, see payment, then get a saved image."
+beforeScenario = "Image Studio has no Polza choice or authorized quote."
+afterScenario = "Only a server-eligible Seedream offer appears; quote-confirmed one intentional submission, existing job result and gallery."
+nonGoals = [
+  "No admin/catalog mass changes, no video, no charge or deployment, no legacy/other studio redesign.",
+]
+declaredFiles = [
+  "frontend/src/newUi.tsx",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/polzaImageOffer.ts",
+  "frontend/e2e-polza-image-offer.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/POLZA-IMAGE-STUDIO-001.toml",
+]
+allowedPatterns = [
+  "frontend/src/studio/polzaImageOfferApi.ts",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "infra/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "polza-image-studio"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 650
+acceptance = [
+  "Only eligible server-verified quote appears in signed-in text Studio, not for guests or unavailable provider.",
+  "Show explicit confirmed RUB and credits, use one stable retry key for the same attempt, never switch providers automatically.",
+  "Use existing owned job polling and gallery; keep local selection/submit unchanged.",
+]
+requiredEvidence = [
+  "Focused browser route fixtures and build, no real provider requests.",
+]
+targetedTests = [
+  "frontend/e2e-polza-image-offer.mjs",
+]
+fileGrowthExpectations = [
+  "newUi.tsx no growth; isolated feature component and API helper.",
+]
+forbiddenOperations = [
+  "No backend or infrastructure mutation, no production deployment or real paid generation.",
+]
+rollbackBoundary = "Feature hides when authenticated probe returns disabled or unavailable."
+
+[[scopeExpansions]]
+path = "frontend/src/studio/polzaImageOfferApi.ts"
+reason = "Distinct filename for existing API helper; Windows resolution collides by case with PolzaImageOffer.tsx. No scope or behavior beyond existing helper."
+recordedAtUtc = "2026-12-11T15:43:21.744131Z"
