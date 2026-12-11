@@ -1433,7 +1433,8 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                             "disabled": "Веб-поиск выключен.",
                             "unavailable": "Веб-поиск временно недоступен. Попробуйте позже.",
                             "empty": "Веб-поиск не нашёл результатов. Уточните запрос.",
-                        }[tool["status"]]
+                            "filtered": "Поиск нашёл результаты, но без подходящих ссылок. Уточните запрос.",
+                        }.get(tool["status"], "Веб-поиск временно недоступен. Попробуйте позже.")
                 if notice:
                     yield _sse_frame("delta", {"text": notice})
                     reply = notice

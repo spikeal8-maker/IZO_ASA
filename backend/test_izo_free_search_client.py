@@ -389,3 +389,8 @@ def test_no_public_destination_constant_exists():
                       "polza", "https://searx"):
         assert forbidden not in source
     assert "http://" in source and "izo-search-relay.invalid" in source
+
+def test_results_without_usable_links_report_filtered(sock_env):
+    transport = RecordingTransport(payload={"results": [{"url": "/relative", "title": "not a source"}]})
+    outcome = run(search_free("moon", transport=transport))
+    assert outcome.status == "filtered" and outcome.results == ()

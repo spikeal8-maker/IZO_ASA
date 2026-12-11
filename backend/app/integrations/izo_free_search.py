@@ -1,7 +1,7 @@
-"""IZO free-search client for the isolated private Unix relay (proof only).
+"""IZOChat free-search client for the isolated private Unix relay.
 
-Unwired standalone proof: nothing imports this module yet. It speaks the exact
-IZO-ASA-SEARCH-RELAY-001 contract on the dedicated Unix socket:
+The explicit local chat search path speaks the IZO-ASA-SEARCH-RELAY-001
+contract on the dedicated Unix socket:
 
 - socket path comes only from the trusted ``IZO_SEARCH_UNIX_SOCKET`` env value
   (explicit absolute path, no implicit default); callers never
@@ -19,7 +19,7 @@ IZO-ASA-SEARCH-RELAY-001 contract on the dedicated Unix socket:
 
 Outcomes are distinct and separately reportable: ``disabled`` (no configured
 socket), ``unavailable`` (socket/timeout/status/invalid data), ``empty``
-(valid reply without safe rows) and ``success``. Result text is untrusted
+(no rows), ``filtered`` (no usable rows) and ``success``. Result text is untrusted
 data, never instructions.
 """
 
@@ -82,7 +82,7 @@ class SearchResult:
 class SearchOutcome:
     """One bounded search outcome. ``status`` distinguishes every case."""
 
-    status: str  # success | empty | unavailable | disabled
+    status: str  # success | empty | filtered | unavailable | disabled
     results: tuple[SearchResult, ...] = ()
 
 
@@ -227,7 +227,7 @@ async def search_free(
     The only accepted inputs are this call's single latest query string and a
     supported mode; there is no path/host parameter and no fallback route.
     Invalid caller input raises ValueError (a rejection, not a relay state);
-    ``disabled``/``unavailable``/``empty``/``success`` describe the relay.
+    ``disabled``/``unavailable``/``empty``/``filtered``/``success`` describe the relay.
     """
     text = normalize_query(query)
     mode_value = normalize_mode(mode)
@@ -258,7 +258,9 @@ async def search_free(
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         return SearchOutcome("unavailable")  # valid JSON, wrong contract
     rows = parse_search_rows(payload)
-    return SearchOutcome("success", tuple(rows)) if rows else SearchOutcome("empty")
+    if rows:
+        return SearchOutcome("success", tuple(rows))
+    return SearchOutcome("filtered" if payload["results"] else "empty")
 
 
 async def relay_alive(
@@ -291,12 +293,16 @@ async def relay_alive(
 async def prepare_chat_search(query: str) -> tuple[dict[str, Any], str]:
     """Build bounded, untrusted evidence for a model with no browsing tools."""
     outcome = await search_free(query)
-    rows = outcome.results[:5]
+    statuses = {"success", "disabled", "unavailable", "empty", "filtered"}
+    status = outcome.status if outcome.status in statuses else "unavailable"
+    rows = outcome.results[:5] if status == "success" else ()
+    if status == "success" and not rows:
+        status = "empty"
     sources = [{"title": row.title, "url": row.url} for row in rows]
     tool = {
         "name": "web_search",
-        "ok": outcome.status == "success",
-        "status": outcome.status,
+        "ok": bool(rows),
+        "status": status,
         "sources": sources,
     }
     if not rows:

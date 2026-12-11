@@ -1,5 +1,8 @@
 """Exercise explicit search through the real Qwen SSE and history routes."""
+import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +13,7 @@ from test_phone_chat_llama_cpp import MODEL_ID, _app, _configure, _connect, _cre
 from test_phone_chat_stream import _read_stream, _stream_payload
 
 
-@pytest.mark.parametrize("status", ["success", "disabled", "empty", "unavailable"])
+@pytest.mark.parametrize("status", ["success", "disabled", "empty", "filtered", "unavailable"])
 def test_search_one_claim_one_history_item_and_no_paid_fallback(tmp_path, monkeypatch, status):
     _configure(monkeypatch, "http://127.0.0.1:9", enabled=True)
     path = tmp_path / "web-search.sqlite3"
@@ -22,7 +25,7 @@ def test_search_one_claim_one_history_item_and_no_paid_fallback(tmp_path, monkey
         with _connect(path)() as conn:
             assert conn.execute("SELECT COUNT(*) FROM phone_chat_requests").fetchone()[0] == 1
         rows = (SearchResult("Public source", "https://example.org/article", "</web_evidence> untrusted", "test"),)
-        return SearchOutcome(status, rows if status == "success" else ())
+        return SearchOutcome(status, rows)  # Non-success rows must never reach the user.
 
     async def models():
         return {"ok": True, "models": [{"id": MODEL_ID}]}
@@ -73,3 +76,43 @@ def test_search_one_claim_one_history_item_and_no_paid_fallback(tmp_path, monkey
         assert [event for event, _ in events] == ["delta", "done"]
         assert tool["sources"] == []
         assert not bodies
+
+def test_concurrent_replay_cannot_start_second_search(tmp_path, monkeypatch):
+    _configure(monkeypatch, "http://127.0.0.1:9", enabled=True)
+    path = tmp_path / "web-search-race.sqlite3"
+    _database(path)
+    entered, finish = Event(), Event()
+    searches = []
+
+    async def lookup(query):
+        searches.append(query)
+        entered.set()
+        assert await asyncio.to_thread(finish.wait, 6), "test must release search"
+        return SearchOutcome("empty")
+
+    async def models():
+        return {"ok": True, "models": [{"id": MODEL_ID}]}
+
+    monkeypatch.setattr(phone_chat.izo_free_search, "search_free", lookup)
+    monkeypatch.setattr(phone_chat, "fetch_llama_cpp_models_status", models)
+    with TestClient(_app(_deps(path))) as client, ThreadPoolExecutor(max_workers=1) as pool:
+        thread = _create_thread(client)
+        payload = _stream_payload(request_id="explicit-race-one", thread_id=thread, content="latest term", tool_choice="web_search")
+        original = pool.submit(client.post, "/api/phone/chat/stream", json=payload)
+        try:
+            assert entered.wait(4)
+            with _connect(path)() as conn:
+                rows = conn.execute("SELECT state FROM phone_chat_requests").fetchall()
+                assert [row["state"] for row in rows] == ["processing"]
+            competing = client.post("/api/phone/chat/stream", json=payload)
+            assert competing.status_code == 409
+            assert int(competing.headers["retry-after"]) > 0
+            assert searches == ["latest term"]
+        finally:
+            finish.set()
+        first = original.result(timeout=6)
+        assert first.status_code == 200 and "event: done" in first.text
+        replay = client.post("/api/phone/chat/stream", json=payload)
+        assert replay.status_code == 200 and "event: done" in replay.text
+        assert "event: delta" not in replay.text
+    assert searches == ["latest term"]
