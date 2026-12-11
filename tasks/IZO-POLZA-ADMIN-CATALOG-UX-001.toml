@@ -1,0 +1,72 @@
+manifestVersion = 1
+id = "IZO-POLZA-ADMIN-CATALOG-UX-001"
+baseSha = "3ca7c3c51537cd2902651eb7654b8d8f8549d13c"
+goal = "Make the Polza admin catalog usable like the existing OpenRouter price and availability tables."
+userOutcome = "Find models without typing IDs, browse capability tabs, see supplier price and target-margin economics with real units, and edit supported model visibility and plan/price policy from the row."
+beforeScenario = "A crowded per-token draft grid and separate manual model-ID form obscure normalized catalogue metadata and real model access."
+afterScenario = "One bounded searchable model matrix with clear categories, current status, confirmed prices, draft projections and existing scoped publication controls."
+nonGoals = [
+  "No runtime routes, migrations, public activation, provider calls from tests or new global autosync worker in this slice.",
+]
+declaredFiles = [
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaAdminQuote.ts",
+  "frontend/polzaCatalogBusiness.test.ts",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/polzaAdminQuote.test.ts",
+  "frontend/e2e-polza-readonly-catalog-001.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-ADMIN-CATALOG-UX-001.toml",
+]
+allowedPatterns = [
+  "frontend/src/polzaCatalogStatus.ts",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 7
+maxChangedLines = 1550
+acceptance = [
+  "Catalog rows use normalized metadata and stable IDs; tabs and search reveal supported, unknown and unsupported states with no duplicate stale settings or user typing.",
+  "Exact scaled arithmetic computes suggested retail from margin, rounds up without ever quoting unknown or conditional units, and separately labels actual saved retail, projected unit contribution and tariff visibility.",
+  "Text and exact known image/video products reuse existing scoped revisioned writes; no broad enable or fabricated credit conversions; unavailable controls are visibly unavailable.",
+  "Existing key management, read-only catalogue refresh, and existing image/video policy are retained, no network/credentials/payment in tests.",
+]
+requiredEvidence = [
+  "Focused math tests, existing fixture tests and desktop/mobile Chromium for matrix, revision conflict, no implicit writes, no unsupported publishing.",
+]
+targetedTests = [
+  "frontend/polzaAdminQuote.test.ts",
+  "frontend/polzaCatalogBusiness.test.ts",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "Extract catalog matrix and pricing helper instead of adding complexity to adminPolza; use existing CSS and generated frontend map tools.",
+]
+forbiddenOperations = [
+  "No production writes, keys, provider calls, paid tests, direct main edits, new website/service, commits, pushes or merge by worker.",
+]
+rollbackBoundary = "Front-end only; existing storage, access and provider paths unchanged."
+
+[[scopeExpansions]]
+path = "frontend/src/polzaCatalogStatus.ts"
+reason = "Extract compact catalog status and error labels to keep the admin page smaller and reuse its typed state"
+recordedAtUtc = "2026-12-11T21:19:33.171683Z"

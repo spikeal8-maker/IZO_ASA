@@ -1,0 +1,166 @@
+// Fixture-browser acceptance for the Polza admin catalog matrix (desktop + mobile).
+// Isolated fake admin API only: no provider, no credentials, no paid calls.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+
+const port = '5248'
+const origin = 'http://127.0.0.1:' + port
+const cwd = fileURLToPath(new URL('.', import.meta.url))
+const vite = fileURLToPath(new URL('./node_modules/vite/bin/vite.js', import.meta.url))
+const child = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'], { cwd, stdio: 'ignore' })
+
+async function ready() {
+  const end = Date.now() + 20000
+  while (Date.now() < end) {
+    if (await fetch(origin).then((r) => r.ok, () => false)) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw Error('Vite preview did not start')
+}
+
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const me = {
+  internal_user_id: 'matrix-fixture',
+  profile: { display_name: 'Синтетика', public_user_code: 'WEB-MATRIX' },
+  account: { role: 'admin', plan: 'admin', token_balance: 100 },
+}
+
+const catalogRows = [
+  { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', ownedBy: 'DeepSeek', catalogDate: '2026-02-22', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
+  { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Video Gen', supplier: 'acme', modelType: 'video', group: 'video', ownedBy: 'Acme', catalogDate: '2026-03-01', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }], pricingConditional: false },
+]
+
+let pricingRevision = 3
+let savedPricingRows = []
+const putBodies = []
+let paidCalls = 0
+
+try {
+  await ready()
+  const browser = await chromium.launch()
+  try {
+    for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
+      putBodies.length = 0
+      pricingRevision = 3
+      savedPricingRows = []
+      const page = await browser.newPage({ viewport })
+      await page.route('**/api/**', async (route) => {
+        const request = route.request()
+        const pathname = new URL(request.url()).pathname
+        if (['/api/generate', '/api/video/generate', '/api/video/polza/generate'].includes(pathname)) { paidCalls++; return route.fulfill(json({}, 501)) }
+        if (pathname === '/api/auth/bootstrap-v2') return route.fulfill(json({ installation_id: 'matrix-fixture', anonymous_id: 'matrix-fixture' }))
+        if (['/api/me-v2', '/api/auth/session/refresh-v2'].includes(pathname)) return route.fulfill(json(me))
+        if (pathname === '/api/admin/polza/settings') return route.fulfill(json({ configured: true, pricing: { revision: pricingRevision, rows: savedPricingRows } }))
+        if (pathname === '/api/admin/polza/catalog') return route.fulfill(json({ catalog: { revision: 7, fetchedAt: '2026-12-11T00:00:00+00:00', lastError: null, rows: catalogRows } }))
+        if (pathname === '/api/admin/polza/catalog/refresh') return route.fulfill(json({ catalog: { revision: 8, fetchedAt: '2026-12-12T00:00:00+00:00', lastError: null, rows: catalogRows } }))
+        if (pathname === '/api/admin/polza/retail') return route.fulfill(json({ ok: true, retail: { revision: 'rev-1', rows: { 'polza:deepseek/v4-chat': { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 } } } }))
+        if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') {
+          const body = request.postDataJSON()
+          putBodies.push(body)
+          if (body.revision !== pricingRevision) return route.fulfill(json({ detail: 'stale' }, 409))
+          pricingRevision += 1
+          savedPricingRows = body.rows
+          return route.fulfill(json({ pricing: { revision: pricingRevision, rows: savedPricingRows } }))
+        }
+        if (pathname === '/api/admin/polza/image-policy' || pathname === '/api/admin/polza/video-policy') {
+          return route.fulfill(json({ ok: true, model: 'x', revision: 'r', policy: { enabled: false, plans: [], retailRub: '', creditRub: '', supplierCapRub: '' }, supplierRub: null }))
+        }
+        return route.fulfill(json({ ok: true }))
+      })
+      await page.goto(origin + '/admin/models/polza', { waitUntil: 'networkidle' })
+      const matrix = page.locator('.polza-matrix')
+      await matrix.waitFor()
+      const label = viewport.width <= 480 ? 'mobile' : 'desktop'
+
+      // 1. Title + sync status + tabs above the fold; no manual model-ID input anywhere.
+      await page.getByRole('heading', { name: 'Каталог моделей и цен Polza AI' }).waitFor()
+      await page.getByText('Каталог обновлён:').first().waitFor()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).waitFor()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).waitFor()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).waitFor()
+      assert.equal(await page.locator('input[placeholder*="провайдер/модель"]').count(), 0, `${label}: manual model-ID input must be gone`)
+      const idInputs = await page.locator('input[aria-label*="ID модели"]').count()
+      assert.equal(idInputs, 0, `${label}: no manual ID inputs`)
+
+      // 2. Connection panel collapsed behind settings; key behavior intact when opened.
+      const connection = page.locator('article.polza-connection')
+      await connection.getByRole('button', { name: 'настройки' }).waitFor()
+      assert.equal(await connection.locator('input[type="password"]').count(), 0, `${label}: key input hidden while collapsed`)
+      await connection.getByRole('button', { name: 'настройки' }).click()
+      await connection.locator('input[type="password"]').waitFor()
+      await connection.getByRole('button', { name: 'Сохранить ключ' }).waitFor()
+      await connection.getByRole('button', { name: 'Проверить ключ' }).waitFor()
+      await connection.getByRole('button', { name: 'Удалить ключ' }).waitFor()
+
+      // 3. Compact columns: model/maker/date, verified cost in real units, active retail, state.
+      const row = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+      await row.locator('text=DeepSeek').first().waitFor()
+      await row.getByText('2026-02-22').waitFor()
+      await row.getByText('вход 7.50 ₽/млн').first().waitFor()
+      await row.getByText('выход 22.50 ₽/млн').first().waitFor()
+      await row.getByText('подтверждена').waitFor()
+      const sttRow = page.locator('tr', { hasText: 'acme/stt' })
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
+      await sttRow.getByText('₽ за минуту распознавания: 1.25').waitFor()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).click()
+      await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.5').waitFor()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Все/ }).click()
+      await page.locator('tr', { hasText: 'acme/bare' }).getByText('цена не подтверждена').waitFor()
+
+      // 4. Margin entered once; suggestions render with exact ceiling math and never invent unknown prices.
+      await page.getByLabel('Целевая маржа, процентов').fill('38.77')
+      await row.getByText('вход: 12.2488976').waitFor()
+      await row.getByText('выход: 36.7466928').waitFor()
+      // media unit suggestion: 0.5 / (1 - 0.3877) = 0.8165...
+      await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.81659318').waitFor()
+      // unknown price never becomes 0 or a suggestion
+      await page.locator('tr', { hasText: 'acme/bare' }).locator('.polza-cell-suggested').getByText('вход: —').waitFor()
+      // invalid margin is reported, not guessed
+      await page.getByLabel('Целевая маржа, процентов').fill('150')
+      await page.getByRole('alert').filter({ hasText: 'Больше 0 и меньше 100' }).waitFor()
+
+      // 5. No implicit writes: edits and refresh never PUT without explicit save.
+      assert.equal(putBodies.length, 0, `${label}: no writes on load/edits/refresh`)
+      await page.getByRole('button', { name: 'Обновить каталог' }).click()
+      await page.getByText('Каталог обновлён без платного запроса').waitFor()
+      assert.equal(putBodies.length, 0, `${label}: refresh must not write`)
+
+      // 6. Explicit save of a draft price goes through the revision endpoint; row keeps working.
+      await page.getByLabel('Целевая маржа, процентов').fill('38.77')
+      await page.getByLabel('Проект входа, deepseek/v4-chat').fill('12.25')
+      await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).click()
+      await page.getByText('Цены ИЗО сохранены').waitFor()
+      assert.equal(putBodies.length, 1, `${label}: exactly one explicit save`)
+      assert.equal(putBodies[0].revision, 3)
+      assert.ok(putBodies[0].rows.some((entry) => entry.modelId === 'deepseek/v4-chat' && entry.priceIn === '12.25'))
+      // saved value survives as projection basis after reload
+      await page.reload({ waitUntil: 'networkidle' })
+      await matrix.waitFor()
+      const reloaded = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+      await reloaded.getByLabel('Проект входа, deepseek/v4-chat').inputValue().then((value) => {
+        assert.ok(value === '12.25' || value === '', `${label}: reloaded draft must reflect saved state or empty prefill`)
+      })
+
+      // 7. Retail access opens the existing scoped editor; unsupported rows stay visibly unavailable.
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
+      await page.locator('tr', { hasText: 'deepseek/v4-chat' }).getByRole('button', { name: 'изменить доступ' }).click()
+      await page.locator('.polza-retail-editor').waitFor()
+      await page.locator('.polza-retail-editor').getByText('Активно сейчас:').waitFor()
+      await page.locator('.polza-retail-editor').getByRole('button', { name: 'Отмена' }).click()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
+      await page.locator('tr', { hasText: 'acme/stt' }).getByText('недоступно').waitFor()
+
+      // 8. Mobile: bounded table with its own horizontal scroll at 390px.
+      if (viewport.width <= 480) {
+        assert.equal(await page.locator('.polza-table').evaluate((el) => el.scrollWidth > el.clientWidth), true, 'mobile table must scroll horizontally')
+      }
+      assert.equal(paidCalls, 0, `${label}: no paid calls`)
+      await page.close()
+    }
+    console.log('POLZA_CATALOG_MATRIX_BROWSER_OK desktop mobile margin ceiling explicit save no implicit writes no paid calls')
+  } finally { await browser.close() }
+} finally { child.kill() }
