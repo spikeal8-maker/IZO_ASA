@@ -486,6 +486,7 @@ try:
     from .app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from .app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
     from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from .app.api.routers.polza_video import create_polza_video_router as _cpvr; from .app.services.polza_video_studio import Studio as _PVS; from .app.services import polza_video_runtime as _pvr
+    from .app.services import polza_catalog_autorefresh as _pca
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.services.platform_status import (
         mini_app_public_url,
@@ -524,6 +525,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
     from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from app.api.routers.polza_video import create_polza_video_router as _cpvr; from app.services.polza_video_studio import Studio as _PVS; from app.services import polza_video_runtime as _pvr
+    from app.services import polza_catalog_autorefresh as _pca
 
 try:
     from .app.services.bot_admin import (
@@ -7591,12 +7593,9 @@ async def startup() -> None:
             POLZA_IMAGE_CONSUMER.start(partial(worker, polza_image_queue))
     if not preserve_history and _pvr.configured():
         _pvr.POLZA_VIDEO_CONSUMER.start(partial(_pvr.run, db, OPENROUTER_SECRET_STORE.get, MEDIA, _pvr.eviction(_evict_videos_for_new_result), allow_job=lambda conn, job_id: not _history_replay_policy(conn).is_historical('jobs', job_id)))
+    _pca.start_if_configured(partial(open_sqlite, DB_PATH, timeout_seconds=0.25, busy_timeout_ms=250), preserve_history=preserve_history)
     if not preserve_history:
-        start_bot_workers(
-            BOT_RUNTIME,
-            telegram_poll=telegram_poll_once_from_api,
-            max_poll=max_poll_once_from_api,
-        )
+        start_bot_workers(BOT_RUNTIME, telegram_poll=telegram_poll_once_from_api, max_poll=max_poll_once_from_api)
 
 async def shutdown() -> None:
     global worker_started
@@ -7605,7 +7604,7 @@ async def shutdown() -> None:
             assistant_runtime.OLLAMA_RESIDENCY.stop, energy_telemetry.POWER_TELEMETRY_WORKER.stop,
             ACCOUNT_RETENTION_WORKER.stop, ADMIN_NOTIFICATION_DELIVERY_WORKER.stop,
             SOCIAL_DELIVERY_WORKER.stop, stop_feed_video_publication_worker,
-            POLZA_IMAGE_CONSUMER.stop, _pvr.POLZA_VIDEO_CONSUMER.stop, lambda: stop_bot_workers(BOT_RUNTIME),
+            POLZA_IMAGE_CONSUMER.stop, _pvr.POLZA_VIDEO_CONSUMER.stop, _pca.OWNER.stop, lambda: stop_bot_workers(BOT_RUNTIME),
         )
     finally:
         worker_started = False
