@@ -18,6 +18,7 @@ from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
 from ...services.polza_retail_admin import PolzaRetailAdminError
+from ...services import polza_image_policy_admin, polza_image_quote
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
@@ -192,6 +193,37 @@ def create_polza_admin_router(
         except PolzaCatalogError:
             raise HTTPException(503, "POLZA_CATALOG_SETTINGS_UNAVAILABLE") from None
         return result({"catalog": state})
+
+    def image_state(conn: Any, state: dict) -> dict:
+        try:
+            cost, revision, observed = polza_image_quote.supplier_image_quote(conn)
+            return state | {"supplierRub": format(cost, "f"), "catalogRevision": revision, "pricingObservedAt": observed}
+        except (ValueError, PolzaCatalogError):
+            return state | {"supplierRub": None, "catalogRevision": None, "pricingObservedAt": None}
+
+    @router.get("/image-policy")
+    async def get_image_policy(request: Request) -> JSONResponse:
+        deps.require_admin(request)
+        with closing(deps.db()) as conn:
+            try:
+                return result(image_state(conn, polza_image_policy_admin.read_policy(conn)))
+            except polza_image_policy_admin.ImagePolicyError as exc:
+                raise HTTPException(exc.status_code, exc.code) from None
+
+    @router.put("/image-policy")
+    async def put_image_policy(request: Request) -> JSONResponse:
+        actor = deps.require_admin(request)
+        payload = await read_json(request, 4096)
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                state = polza_image_policy_admin.save_policy(
+                    conn, payload, now_iso=datetime.now(timezone.utc).isoformat(),
+                    audit=lambda policy: audit(conn, actor, "image_policy_saved", request, policy),
+                )
+                return result(image_state(conn, state))
+            except polza_image_policy_admin.ImagePolicyError as exc:
+                raise HTTPException(exc.status_code, exc.code) from None
 
     @router.get("/retail")
     async def get_retail(request: Request) -> JSONResponse:

@@ -1,0 +1,69 @@
+manifestVersion = 1
+id = "POLZA-IMAGE-ADMIN-FINAL-002"
+baseSha = "6ad146083f58d21fb46f7ae77c726ba24fb3a81b"
+goal = "Make publication and pricing of the verified Seedream image option configurable by administrators."
+userOutcome = "Choose plans, RUB pricing and supplier cap or disable the offer without storing keys in Git."
+beforeScenario = "Seedream Studio has a verified integration, but access and price cannot be configured in the admin UI."
+afterScenario = "Admin Models Polza AI includes a revisioned price and access form using the runtime quote guard."
+nonGoals = [
+  "No public activation by this package, provider calls, video, migrations, core router growth or external dependency.",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/services/polza_image_policy_admin.py",
+  "backend/app/services/polza_image_quote.py",
+  "backend/test_polza_image_policy_admin.py",
+  "backend/test_polza_admin.py",
+  "backend/SYMBOL_MAP.md",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/admin-mutation-audit.md",
+  "docs/polza-image-runbook.md",
+  "tasks/POLZA-IMAGE-ADMIN-FINAL-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "infra/**",
+  "ops/**",
+  "tools/**",
+  "backend/main.py",
+  "frontend/src/newUi.tsx",
+]
+protectedFilesTouched = [
+]
+domain = "polza-image-admin"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 5
+maxChangedLines = 1400
+acceptance = [
+  "Default off with no invented public tariffs; only admins can read and write settings.",
+  "Activation requires verified fresh positive supplier RUB quote and supported plans; same quote policy as Studio.",
+  "Stale revisions, invalid amounts, excessive supplier price and audit failure do not mutate saved settings.",
+  "Browser shows existing supplier quote, edits and persists operator price and tariffs, and can disable without calling generation.",
+]
+requiredEvidence = [
+  "Admin auth, CAS, rollback, exact RUB, expiry boundary, runtime checks, frontend build and browser prove no generation.",
+]
+targetedTests = [
+  "backend/test_polza_image_policy_admin.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_runtime.py",
+  "tools/test_admin_mutation_audit.py",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "One isolated admin card; no growth in backend/main.py and no new provider route.",
+]
+forbiddenOperations = [
+  "No production or supplier write; no real media requests.",
+]
+rollbackBoundary = "Revert UI code and preserve actual shared settings, credentials, history and jobs."

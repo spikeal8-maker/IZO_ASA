@@ -67,6 +67,17 @@ def quote_image(conn: Connection, *, plan: str, now: datetime | None = None) -> 
     if plan not in plans:
         raise ValueError("POLZA_IMAGE_PLAN_UNAVAILABLE")
     retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))
+    supplier, revision, observed = supplier_image_quote(conn, now=now)
+    if supplier > retail or supplier > cap:
+        raise ValueError("POLZA_IMAGE_ABOVE_CONFIGURED_PRICE")
+    tokens = int((retail / credit).to_integral_value(rounding=ROUND_CEILING))
+    if not 1 <= tokens <= 10000:
+        raise ValueError("POLZA_IMAGE_RETAIL_CAP")
+    return ImageQuote(supplier, retail, tokens, revision, observed)
+
+
+def supplier_image_quote(conn: Connection, *, now: datetime | None = None) -> tuple[Decimal, int, str]:
+    """Get a fresh supplier price without enabling or reserving a job."""
     snap = catalog_state(conn)
     try:
         observed = datetime.fromisoformat(snap["fetchedAt"])
@@ -88,9 +99,4 @@ def quote_image(conn: Connection, *, plan: str, now: datetime | None = None) -> 
             or units[0].get("unit") != "per_request"):
         raise ValueError("POLZA_IMAGE_UNVERIFIED_PRICE")
     supplier = _amount(units[0].get("amount"))
-    if supplier > retail or supplier > cap:
-        raise ValueError("POLZA_IMAGE_ABOVE_CONFIGURED_PRICE")
-    tokens = int((retail / credit).to_integral_value(rounding=ROUND_CEILING))
-    if not 1 <= tokens <= 10000:
-        raise ValueError("POLZA_IMAGE_RETAIL_CAP")
-    return ImageQuote(supplier, retail, tokens, snap["revision"], snap["fetchedAt"])
+    return supplier, snap["revision"], snap["fetchedAt"]

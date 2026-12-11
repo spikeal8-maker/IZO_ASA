@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 268
+- Routes: 270
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -272,15 +272,17 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 104 | public/optional/review |
-| PUT | `/key` | `save` | 111 | public/optional/review |
-| DELETE | `/key` | `remove` | 127 | public/optional/review |
-| POST | `/key/check` | `check` | 138 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 146 | public/optional/review |
-| GET | `/catalog` | `catalog` | 163 | public/optional/review |
-| POST | `/catalog/refresh` | `catalog_refresh` | 172 | public/optional/review |
-| GET | `/retail` | `get_retail` | 197 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 207 | public/optional/review |
+| GET | `/settings` | `settings` | 105 | public/optional/review |
+| PUT | `/key` | `save` | 112 | public/optional/review |
+| DELETE | `/key` | `remove` | 128 | public/optional/review |
+| POST | `/key/check` | `check` | 139 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 147 | public/optional/review |
+| GET | `/catalog` | `catalog` | 164 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 173 | public/optional/review |
+| GET | `/image-policy` | `get_image_policy` | 205 | public/optional/review |
+| PUT | `/image-policy` | `put_image_policy` | 214 | public/optional/review |
+| GET | `/retail` | `get_retail` | 229 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 239 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |
 | POST | `/challenge` | `transcribe_polza_challenge` | 133 | public/optional/review |
 | POST | `` | `transcribe_polza` | 149 | public/optional/review |

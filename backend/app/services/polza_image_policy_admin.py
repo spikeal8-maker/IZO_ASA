@@ -1,0 +1,88 @@
+"""Admin-only image prices with optimistic concurrency and shared runtime validation."""
+from __future__ import annotations
+
+from collections.abc import Callable
+from decimal import Decimal
+from hashlib import sha256
+import json
+from sqlite3 import Connection
+
+from . import polza_image_quote as quotes
+
+_FIELDS = ("retailRub", "creditRub", "supplierCapRub")
+_PLANS = ("mini", "plus", "pro", "business")
+DEFAULT = {"enabled": False, "plans": [], **dict.fromkeys(_FIELDS, "")}
+
+
+class ImagePolicyError(ValueError):
+    def __init__(self, code: str, *, status_code: int = 422):
+        self.code, self.status_code = code, status_code
+        super().__init__(code)
+
+
+def _policy(raw: object) -> dict:
+    if not isinstance(raw, dict) or set(raw) != set(DEFAULT) or type(raw["enabled"]) is not bool:
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID")
+    plans = raw["plans"]
+    if not isinstance(plans, list) or len(plans) > len(_PLANS) or any(type(p) is not str or p not in _PLANS for p in plans):
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID")
+    if len(set(plans)) != len(plans) or (raw["enabled"] and not plans):
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID")
+    result = {"enabled": raw["enabled"], "plans": [p for p in _PLANS if p in plans]}
+    for field in _FIELDS:
+        value = raw[field]
+        if value == "" and not raw["enabled"]:
+            result[field] = ""
+            continue
+        try:
+            result[field] = format(quotes._amount(value).normalize(), "f")
+        except ValueError:
+            raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID") from None
+    if all(result[f] for f in ("retailRub", "supplierCapRub")) and Decimal(result["supplierCapRub"]) > Decimal(result["retailRub"]):
+        raise ImagePolicyError("POLZA_IMAGE_CAP_ABOVE_RETAIL")
+    return result
+
+
+def read_policy(conn: Connection) -> dict:
+    row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (quotes.SETTINGS_KEY,)).fetchone()
+    raw = row[0] if row else ""
+    if type(raw) is not str or len(raw) > 4000:
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID", status_code=503)
+    try:
+        data = _policy(json.loads(raw)) if row else {"enabled": False, "plans": [], **dict.fromkeys(_FIELDS, "")}
+    except (ValueError, RecursionError):
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID", status_code=503) from None
+    return {"revision": sha256(raw.encode("utf-8")).hexdigest(), "policy": data, "model": quotes.MODEL_ID}
+
+
+def save_policy(conn: Connection, payload: object, *, now_iso: str, audit: Callable[[dict], None]) -> dict:
+    """Must share a transaction with the caller's admin audit writer."""
+    if not conn.in_transaction:
+        raise RuntimeError("The image-policy writer transaction is required.")
+    if not isinstance(payload, dict) or set(payload) != {"revision", "policy"}:
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID")
+    previous = read_policy(conn)
+    if payload["revision"] != previous["revision"]:
+        raise ImagePolicyError("POLZA_IMAGE_CONFIG_STALE", status_code=409)
+    policy = _policy(payload["policy"])
+    conn.execute("SAVEPOINT image_policy_admin")
+    try:
+        frozen = json.dumps(policy, ensure_ascii=True, separators=(",", ":"), sort_keys=True)
+        conn.execute(
+            "INSERT INTO admin_settings(key,value_json,updated_at) VALUES (?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+            (quotes.SETTINGS_KEY, frozen, now_iso),
+        )
+        if policy["enabled"]:
+            try:
+                quotes.quote_image(conn, plan=policy["plans"][0])
+            except ValueError as exc:
+                raise ImagePolicyError(str(exc)) from None
+        audit(policy)
+        current = read_policy(conn)
+        conn.execute("RELEASE image_policy_admin")
+        return current
+    except BaseException:
+        conn.execute("ROLLBACK TO image_policy_admin")
+        conn.execute("RELEASE image_policy_admin")
+        raise
