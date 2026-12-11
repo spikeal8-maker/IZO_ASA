@@ -35,7 +35,11 @@
 .polza-cell-model { min-width: 9rem; }
 .polza-cell-active small { display: block; opacity: .8; }
 .polza-cell-drafts input { max-width: 5.4rem; }
-.polza-table th { overflow-wrap: anywhere; }
+.polza-table th { min-width: 5rem; overflow-wrap: normal; word-break: normal; }
+.polza-table th:nth-child(2) { min-width: 7rem; }
+.polza-table th:nth-child(3) { min-width: 6rem; }
+.polza-cell-projection > div, .polza-cell-suggested > div { white-space: normal; }
+.polza-cell-projection .polza-margin-estimate { white-space: normal; }
 .polza-cell-model small { overflow-wrap: anywhere; word-break: normal; }
 .polza-admin button:not(.active) { font: inherit; }
 .polza-admin :is(.polza-connection, .polza-controls, .polza-table) button:not(.active) {

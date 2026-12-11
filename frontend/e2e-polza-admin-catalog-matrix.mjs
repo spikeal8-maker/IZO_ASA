@@ -103,6 +103,13 @@ try {
       await row.getByText('вход 7.50 ₽/млн').first().waitFor()
       await row.getByText('выход 22.50 ₽/млн').first().waitFor()
       await row.getByText('подтверждена').waitFor()
+      const header = page.getByRole('columnheader', { name: 'Активный доступ', exact: true })
+      const headerShape = await header.evaluate((cell) => ({
+        width: cell.getBoundingClientRect().width,
+        height: cell.getBoundingClientRect().height,
+      }))
+      assert.ok(headerShape.width >= 84 && headerShape.height <= 72,
+        'the access header must be readable, never one letter per line')
       assert.deepEqual(await row.locator('td').evaluateAll((cells) =>
         cells.map((cell) => getComputedStyle(cell).display)), Array(8).fill('table-cell'),
         'all data columns must retain table-cell layout under their headers')
