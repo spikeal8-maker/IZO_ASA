@@ -1,0 +1,53 @@
+manifestVersion = 1
+id = "IZO-PHONE-FREE-SEARCH-001"
+baseSha = "2c773d72cc7675932be798cf0e7bbd71cfe58585"
+goal = "Expose the existing local Qwen free web search and persisted citations in the dedicated native phone chat."
+userOutcome = "Tap Find on the internet in phone chat, receive a local answer, and reopen its source links from history without paid fallbacks."
+beforeScenario = "Native phone UI can send ordinary messages but provides no explicit free-search trigger and ignores saved sources."
+afterScenario = "Explicit search is available on listed llama.cpp models and sends toolChoice web_search to the already-audited local streaming route."
+nonGoals = [
+  "No change to the backend, search providers, pricing, phone image/video toggles, transcript, or normal chat routing.",
+]
+declaredFiles = [
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/phoneChat.css",
+  "frontend/e2e-phone-free-search.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-PHONE-FREE-SEARCH-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "tools/**",
+  ".github/**",
+  "architecture/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "phone-chat"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 340
+acceptance = [
+  "Explicit free search only on available llama.cpp selections; a failed search must not fall through to a paid or generic route.",
+  "An HTTP(S) citation remains visible after reload; malformed and credential-bearing links are omitted.",
+  "Ordinary chat and existing mobile controls stay unchanged, and search is cleared when context changes.",
+]
+requiredEvidence = [
+  "Exact compiler/lint and two mobile viewport browser smoke cases; existing backend free search replay tests and independent exact review.",
+]
+targetedTests = [
+  "frontend/e2e-phone-free-search.mjs",
+  "backend/test_phone_chat_free_search.py",
+]
+fileGrowthExpectations = [
+  "One scoped button, citation list, and small styles in the existing phone chat UI.",
+]
+forbiddenOperations = [
+  "No paid calls, credentials, tenant settings or production-side publication from a test fixture.",
+]
+rollbackBoundary = "Remove only the UI affordance and viewer; existing search backend, history and saved billing state remain unchanged."
