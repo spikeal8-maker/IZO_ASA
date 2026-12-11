@@ -108,7 +108,7 @@ export function PolzaCatalogMatrix({
       {flat.length === 0 && <p>Ничего не найдено по запросу «{search.trim()}».</p>}
       {flat.length > 0 && <div className="polza-table"><table>
         <thead><tr>
-          <th>Модель</th><th>Владелец</th><th>Дата</th><th>Себестоимость провайдера</th>
+          <th>Модель · поставщик · дата</th><th>Себестоимость провайдера</th>
           <th>Активный доступ</th><th>Проект: вход/выход ₽/млн</th><th>Проекция вклада</th><th>Рекомендация</th>
           <th>Состояние</th><th>ИЗОчат</th>
         </tr></thead>
@@ -116,7 +116,7 @@ export function PolzaCatalogMatrix({
           const entryVisible = visible.filter((row) => entryRows.includes(row))
           if (!entryVisible.length) return null
           return <tbody key={entry}>
-            <tr className="polza-group-row"><th colSpan={10} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
+            <tr className="polza-group-row"><th colSpan={8} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
             {entryVisible.map((row) => <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={marginBps}
               drafts={drafts} onDraft={onDraft} retail={retail} retailError={retailError} onOpenRetail={onOpenRetail} />)}
           </tbody>
@@ -152,13 +152,12 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
     <td className="polza-cell-model">
       <strong>{row.name && row.name !== row.upstreamId ? row.name : row.upstreamId}</strong>
       {row.name && row.name !== row.upstreamId && <small>{row.upstreamId}</small>}
+      <small>{makerLabel(row)} · {catalogDateLabel(row)}</small>
     </td>
-    <td>{makerLabel(row)}</td>
-    <td>{catalogDateLabel(row)}</td>
     <td>{providerCostCell(row)}</td>
-    <td>{entry ? <span title={retailActivePricesLabel(entry)}>{retailActiveLabel(entry)}</span>
+    <td>{entry ? <div className="polza-cell-active"><span>{retailActiveLabel(entry)}</span><small>{retailActivePricesLabel(entry)}</small></div>
       : <span className="polza-margin-unavailable" title={retailError || 'Контроль публикации недоступен'}>—</span>}</td>
-    <td className="polza-cell-drafts">
+    <td className="polza-cell-drafts">{eligible ? <div>
       {(['priceIn', 'priceOut'] as const).map((field) => <label key={field}>
         <span>{field === 'priceIn' ? 'вход' : 'выход'}</span>
         <input aria-label={`${field === 'priceIn' ? 'Проект входа' : 'Проект выхода'}, ${row.upstreamId}`}
@@ -166,8 +165,8 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
           value={draft[field] ?? ''}
           onChange={(e) => onDraft(row.upstreamId, field, e.target.value.trim().replace(',', '.'))} />
       </label>)}
-    </td>
-    <td className="polza-cell-projection">
+    </div> : <span className="polza-margin-unavailable">—</span>}</td>
+    <td className="polza-cell-projection"><div>
       {(['in', 'out'] as const).map((direction) => {
         const cost = simpleProviderCost(row, direction)
         const value = direction === 'in' ? draft.priceIn : draft.priceOut
@@ -177,8 +176,8 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
           {direction === 'in' ? 'вход' : 'выход'}: {projectionLabel(projection)}
         </span>
       })}
-    </td>
-    <td className="polza-cell-suggested">
+    </div></td>
+    <td className="polza-cell-suggested"><div>
       {(['in', 'out'] as const).map((direction) => {
         const cost = simpleProviderCost(row, direction)
         const suggested = cost !== null ? suggestedRubLabel(cost, marginBps) : null
@@ -189,7 +188,7 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
           {unitLabel(quoted.unit)}: {estimate?.suggested ?? '—'}
         </span>
       ))}
-    </td>
+    </div></td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}
       title={state.ok ? 'Цена подтверждена каталогом' : 'Цена не подтверждена или условная'}>{state.text}</span></td>
     <td>

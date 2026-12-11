@@ -99,10 +99,13 @@ try {
       // 3. Compact columns: model/maker/date, verified cost in real units, active retail, state.
       const row = page.locator('tr', { hasText: 'deepseek/v4-chat' })
       await row.locator('text=DeepSeek').first().waitFor()
-      await row.getByText('2026-02-22').waitFor()
+      await row.getByText(/2026-02-22/).waitFor()
       await row.getByText('вход 7.50 ₽/млн').first().waitFor()
       await row.getByText('выход 22.50 ₽/млн').first().waitFor()
       await row.getByText('подтверждена').waitFor()
+      assert.deepEqual(await row.locator('td').evaluateAll((cells) =>
+        cells.map((cell) => getComputedStyle(cell).display)), Array(8).fill('table-cell'),
+        'all data columns must retain table-cell layout under their headers')
       const sttRow = page.locator('tr', { hasText: 'acme/stt' })
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
       await sttRow.getByText('₽ за минуту распознавания: 1.25').waitFor()
@@ -119,9 +122,11 @@ try {
       await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.81659318').waitFor()
       // unknown price never becomes 0 or a suggestion
       await page.locator('tr', { hasText: 'acme/bare' }).locator('.polza-cell-suggested').getByText('вход: —').waitFor()
-      // invalid margin is reported, not guessed
+      // Zero is a valid break-even projection; 100+ is not.
+      await page.getByLabel('Целевая маржа, процентов').fill('0')
+      await row.locator('.polza-cell-suggested').getByText(/^вход: 7\.5(?:0)?$/).waitFor()
       await page.getByLabel('Целевая маржа, процентов').fill('150')
-      await page.getByRole('alert').filter({ hasText: 'Больше 0 и меньше 100' }).waitFor()
+      await page.getByRole('alert').filter({ hasText: 'не включая 100' }).waitFor()
 
       // 5. No implicit writes: edits and refresh never PUT without explicit save.
       assert.equal(putBodies.length, 0, `${label}: no writes on load/edits/refresh`)
@@ -141,9 +146,13 @@ try {
       await page.reload({ waitUntil: 'networkidle' })
       await matrix.waitFor()
       const reloaded = page.locator('tr', { hasText: 'deepseek/v4-chat' })
-      await reloaded.getByLabel('Проект входа, deepseek/v4-chat').inputValue().then((value) => {
-        assert.ok(value === '12.25' || value === '', `${label}: reloaded draft must reflect saved state or empty prefill`)
+      const savedInput = reloaded.getByLabel('Проект входа, deepseek/v4-chat')
+      await page.waitForFunction(() => {
+        const input = document.querySelector('input[aria-label="Проект входа, deepseek/v4-chat"]')
+        return input?.value === '12.25'
       })
+      assert.equal(await savedInput.inputValue(), '12.25')
+      assert.equal(await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).count(), 0)
 
       // 7. Retail access opens the existing scoped editor; unsupported rows stay visibly unavailable.
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
