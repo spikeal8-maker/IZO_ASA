@@ -1,0 +1,48 @@
+{
+  "services": {
+    "search": {
+      "profiles": [
+        "izo-search"
+      ],
+      "image": "${IZO_SEARCH_IMAGE:?verified local IZO search image required}",
+      "pull_policy": "never",
+      "user": "977:977",
+      "networks": [
+        "izo-search-egress"
+      ],
+      "read_only": true,
+      "tmpfs": [
+        "/tmp:size=64m,mode=1777"
+      ],
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "cpus": 1,
+      "mem_limit": "512m",
+      "mem_reservation": "128m",
+      "pids_limit": 128,
+      "restart": "unless-stopped",
+      "environment": {
+        "ASA_SEARCH_SECRET": "${ASA_SEARCH_SECRET:?dedicated 64-hex signing secret required from private env}"
+      },
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "/usr/local/searxng/.venv/bin/python",
+          "-c",
+          "import urllib.request; raise SystemExit(0 if urllib.request.urlopen(\"http://127.0.0.1:8080/healthz\", timeout=3).status == 200 else 1)"
+        ],
+        "interval": "15s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "20s"
+      }
+    }
+  },
+  "networks": {
+    "izo-search-egress": {}
+  }
+}
