@@ -145,3 +145,6 @@ python -m tools.file_hygiene --base <BASE_40HEX> --head <HEAD_40HEX>
 - [Донорский коммит ASA Lab](https://github.com/spikeal8-maker/asa-lab/tree/0d79d0eca005443ee4e5e627d9b6606ba97564ca)
 - [Upstream SearXNG (pinned commit)](https://github.com/searxng/searxng/tree/54ca1d9cfb08674f66261d7f351b063558dfcc62)
 - [Официальная установка SearXNG](https://docs.searxng.org/admin/installation-docker.html) · [Search API](https://docs.searxng.org/dev/search_api.html)
+Docker base image declares two implicit volumes at `/etc/searxng` and
+`/var/cache/searxng`. The Compose profile replaces both with private bounded
+tmpfs mounts (UID 977) so no anonymous persistent volumes are created.

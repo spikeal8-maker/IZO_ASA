@@ -113,7 +113,11 @@ def test_compose_is_private_opt_in_and_has_no_public_surface():
 def test_compose_enforces_hardening_and_resource_caps():
     assert SERVICE["user"] == "977:977"
     assert SERVICE["read_only"] is True
-    assert SERVICE["tmpfs"] == ["/tmp:size=64m,mode=1777"]
+    assert SERVICE["tmpfs"] == [
+        "/tmp:size=64m,mode=1777",
+        "/etc/searxng:size=1m,mode=0700,uid=977,gid=977",
+        "/var/cache/searxng:size=32m,mode=0700,uid=977,gid=977",
+    ]
     assert SERVICE["cap_drop"] == ["ALL"]
     assert SERVICE["security_opt"] == ["no-new-privileges:true"]
     assert SERVICE["cpus"] == 1.0 and SERVICE["mem_limit"] == "512m"

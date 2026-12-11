@@ -12,7 +12,9 @@
       ],
       "read_only": true,
       "tmpfs": [
-        "/tmp:size=64m,mode=1777"
+        "/tmp:size=64m,mode=1777",
+        "/etc/searxng:size=1m,mode=0700,uid=977,gid=977",
+        "/var/cache/searxng:size=32m,mode=0700,uid=977,gid=977"
       ],
       "cap_drop": [
         "ALL"
