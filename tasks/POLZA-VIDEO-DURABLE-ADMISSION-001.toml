@@ -1,0 +1,61 @@
+manifestVersion = 1
+id = "POLZA-VIDEO-DURABLE-ADMISSION-001"
+baseSha = "4a36f4c5949b82b3a366497204fc245e68ab88a1"
+goal = "Prove durable admission and one-dispatch accounting for a future Polza text-video profile without a live provider."
+userOutcome = "A submitted video cannot be duplicated or charged twice after an interrupted request, browser reload or worker restart."
+beforeScenario = "Existing video cooldown is not a safe paid supplier drain and cannot be reused for Polza."
+afterScenario = "A small dedicated signed-owner dispatch fence works on persisted job and accounting evidence, tested against SQLite fixtures; no active video routing."
+nonGoals = [
+  "No vendor contact, live generation, provider choice, public activation, app router growth, schema migration or change to existing media flows.",
+]
+declaredFiles = [
+  "backend/app/services/polza_video_admission.py",
+  "backend/test_polza_video_admission.py",
+  "docs/polza-video-runbook.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/admin-mutation-audit.md",
+  "tasks/POLZA-VIDEO-DURABLE-ADMISSION-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/services/polza_image_dispatch.py",
+  "frontend/**",
+  "ops/**",
+  "infra/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+]
+domain = "polza-video-admission"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 650
+acceptance = [
+  "One owner/idempotency key and same request recover the stored IZO job without a new debit.",
+  "Persist the first send marker before supplier contact; a lost acknowledgement stays held across restarts without refund or a new dispatch.",
+  "A supplier job id persisted by the unique lease is poll-only and survives process restart.",
+  "Separate video ownership, approved model/profile, exact admitted fingerprint, paid ledger and native RUB; image and OpenRouter jobs are not admitted.",
+  "No real supplier charge, publicly mounted route, or reconfiguration.",
+]
+requiredEvidence = [
+  "Tests with real SQLite transactions, another connection/restart, user scope, unchanged image and existing video checks.",
+]
+targetedTests = [
+  "backend/test_polza_video_admission.py",
+  "backend/test_polza_image_dispatch.py",
+  "backend/test_services_generation_admission.py",
+  "backend/test_video_generation_api.py",
+]
+fileGrowthExpectations = [
+  "Keep isolated to a bounded service and fixtures.",
+]
+forbiddenOperations = [
+  "No live supplier call or writes to active service.",
+]
+rollbackBoundary = "Remove the unpublished service and tests; no live settings or schema changes."
