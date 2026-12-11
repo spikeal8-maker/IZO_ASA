@@ -15,6 +15,8 @@ import {
 } from './polzaAdminQuote.ts'
 import { isRetailEligible, retailActiveLabel, retailActivePricesLabel, type RetailState } from './polzaRetailPolicy.ts'
 
+import { computeRecommendation, type Recommendation } from './polzaQuoteFingerprint.ts'
+
 export type DraftPrices = Record<string, { priceIn?: string | null; priceOut?: string | null }>
 export type RetailOpener = (row: CatalogBusinessRow) => void
 
@@ -27,6 +29,10 @@ interface MatrixProps {
   onDraft: (upstreamId: string, field: 'priceIn' | 'priceOut', value: string) => void
   onSaveDrafts: () => void
   canSaveDrafts: boolean
+  canRecommend: boolean
+  staleIds: Set<string>
+  onDiscardStale: () => void
+  onApply: (quote: Recommendation) => void
   retail: RetailState | null
   retailError: string
   onOpenRetail: RetailOpener
@@ -69,7 +75,7 @@ function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
 
 export function PolzaCatalogMatrix({
   rows, busy, marginInput, onMarginChange, drafts, onDraft, onSaveDrafts, canSaveDrafts,
-  retail, retailError, onOpenRetail,
+  retail, retailError, onOpenRetail, canRecommend, staleIds, onApply, onDiscardStale,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
   const [group, setGroup] = useState<CatalogGroup | 'all'>('all')
@@ -93,6 +99,10 @@ export function PolzaCatalogMatrix({
       <span className="polza-matrix-formula">Рекомендованная цена = себестоимость / (1 − маржа/100), округление вверх до 8 знаков. Оценки не привязывают продажу.</span>
       {canSaveDrafts && <button type="button" disabled={busy} onClick={onSaveDrafts}>Сохранить цены ИЗО</button>}
     </div>
+    {staleIds.size > 0 && <div role="alert">
+      <p>Каталог изменился. Пересчитайте цены или сбросьте устаревшие расчёты.</p>
+      <button type="button" disabled={busy} onClick={onDiscardStale}>Сбросить устаревшие расчёты</button>
+    </div>}
     {rows.length > 0 && <>
       <nav className="polza-tabs" aria-label="Категории моделей">
         <button type="button" aria-pressed={group === 'all'} className={group === 'all' ? 'active' : ''}
@@ -118,7 +128,7 @@ export function PolzaCatalogMatrix({
           return <tbody key={entry}>
             <tr className="polza-group-row"><th colSpan={8} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
             {entryVisible.map((row) => <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={marginBps}
-              drafts={drafts} onDraft={onDraft} retail={retail} retailError={retailError} onOpenRetail={onOpenRetail} />)}
+              drafts={drafts} onDraft={onDraft} canRecommend={canRecommend} stale={staleIds.has(row.upstreamId)} onApply={onApply} retail={retail} retailError={retailError} onOpenRetail={onOpenRetail} />)}
           </tbody>
         })}
       </table></div>}
@@ -131,8 +141,11 @@ export function PolzaCatalogMatrix({
   </section>
 }
 
-function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError, onOpenRetail }: {
+function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError, onOpenRetail, canRecommend, stale, onApply }: {
   row: CatalogBusinessRow
+  canRecommend: boolean
+  stale: boolean
+  onApply: (quote: Recommendation) => void
   busy: boolean
   marginBps: bigint | null
   drafts: DraftPrices
@@ -144,6 +157,7 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
   const draft = drafts[row.upstreamId] ?? {}
   const state = stateLabel(row)
   const eligible = isRetailEligible(row)
+  const recommendation = canRecommend && eligible && marginBps !== null ? computeRecommendation(row, marginBps) : null
   const entry = retail?.rows[`polza:${row.upstreamId}`]
   const mediaUnits = (row.quotedUnits ?? []).map((quoted) => ({
     quoted, estimate: mediaEstimate(row, quoted.unit, marginBps),
@@ -161,7 +175,7 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
       {(['priceIn', 'priceOut'] as const).map((field) => <label key={field}>
         <span>{field === 'priceIn' ? 'вход' : 'выход'}</span>
         <input aria-label={`${field === 'priceIn' ? 'Проект входа' : 'Проект выхода'}, ${row.upstreamId}`}
-          inputMode="decimal" maxLength={19} disabled={busy}
+          inputMode="decimal" maxLength={19} disabled={busy || stale}
           value={draft[field] ?? ''}
           onChange={(e) => onDraft(row.upstreamId, field, e.target.value.trim().replace(',', '.'))} />
       </label>)}
@@ -183,6 +197,9 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
         const suggested = cost !== null ? suggestedRubLabel(cost, marginBps) : null
         return <span key={direction}>{direction === 'in' ? 'вход' : 'выход'}: {suggested ?? '—'}</span>
       })}
+      {recommendation && <button type="button" disabled={busy} onClick={() => onApply(recommendation)}>
+        {stale ? 'Пересчитать проект' : 'Применить к проекту'}
+      </button>}
       {mediaUnits.map(({ quoted, estimate }) => (
         <span key={quoted.unit} title={`Каталожная оценка в единице «${unitLabel(quoted.unit)}», не привязка продажи`}>
           {unitLabel(quoted.unit)}: {estimate?.suggested ?? '—'}

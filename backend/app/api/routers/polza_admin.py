@@ -17,6 +17,7 @@ from ...integrations.polza_balance import check_polza_key
 from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
+from ...services import polza_draft_recommendations
 from ...services.polza_retail_admin import PolzaRetailAdminError
 from ...services import polza_image_policy_admin, polza_image_quote, polza_video_sale
 
@@ -146,12 +147,27 @@ def create_polza_admin_router(
     @router.put("/pricing")
     async def save_pricing(request: Request) -> JSONResponse:
         actor = deps.require_admin(request)
-        rev, rows = validate_pricing(await read_json(request, 65_536))
+        body = await read_json(request, 65_536)
+        try:
+            recommendations = polza_draft_recommendations.parse_recommendations(body.pop("recommendations", []))
+        except polza_draft_recommendations.RecommendationError as exc:
+            raise HTTPException(422, str(exc)) from None
+        rev, rows = validate_pricing(body)
         value = {"revision": rev + 1, "rows": rows}
         with closing(deps.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             if _pricing(conn)["revision"] != rev:
                 raise HTTPException(409, "POLZA_PRICING_STALE")
+            if recommendations:
+                try:
+                    polza_draft_recommendations.require_current_recommendations(
+                        polza_catalog.catalog_state(conn), rows, recommendations,
+                    )
+                except PolzaCatalogError:
+                    raise HTTPException(409, "POLZA_RECOMMENDATION_STALE") from None
+                except polza_draft_recommendations.RecommendationError as exc:
+                    status = 409 if str(exc) == "POLZA_RECOMMENDATION_STALE" else 422
+                    raise HTTPException(status, str(exc)) from None
             conn.execute(
                 "INSERT INTO admin_settings (key, value_json, updated_at) VALUES (?, ?, ?) "
                 "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
