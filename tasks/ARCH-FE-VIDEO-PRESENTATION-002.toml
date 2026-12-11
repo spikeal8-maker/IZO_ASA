@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "ARCH-FE-VIDEO-PRESENTATION-002"
+baseSha = "e38ef45a020f47567e6557e7a19051cfc12a044f"
+goal = "Separate pure video display formatters from the desktop studio."
+userOutcome = "Reduce code readers need to load for presentation changes without modifying the video interface."
+beforeScenario = "VideoStudio owns local status labels, duration grammar, elapsed labels, aspect CSS and aspect option preview size."
+afterScenario = "Five pure presentation functions live in one small video module; import and rendered behavior stay identical."
+nonGoals = [
+  "No CSS/JSX behavior, pricing, token amounts, authentication, browser storage, media scheduling, backend or production changes.",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/studio/videoPresentation.ts",
+  "frontend/videoPresentation.test.ts",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/ARCH-FE-VIDEO-PRESENTATION-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/src/videoStudio.css",
+  "docs/NOW.md",
+  "architecture/contract.json",
+  "frontend/package-lock.json",
+]
+protectedFilesTouched = [
+]
+domain = "video-gallery-feed"
+riskClass = "standard"
+changeClass = "refactor"
+maxProductionFiles = 2
+maxChangedLines = 240
+acceptance = [
+  "Moved functions are mechanically identical. Inputs and outputs are pinned for status names, invalid elapsed dates, Russian plurality and aspect defaults/clamp.",
+  "Local mocked video desktop/mobile baseline and post-change match. If baseline red, isolate before claiming parity. No source edit until local baseline is collected.",
+]
+requiredEvidence = [
+  "Exact source diff, pure formatter tests, local dev build, existing mocked video layout and handoff, native scope, exact CI.",
+]
+targetedTests = [
+  "frontend/videoPresentation.test.ts",
+  "frontend/videoSourceHandoff.test.ts",
+  "frontend/phoneVideo.test.ts",
+]
+fileGrowthExpectations = [
+  "VideoStudio.tsx shrinks; new module under 80 lines.",
+]
+forbiddenOperations = [
+  "No output calls to live providers, no production or server changes, no rewrite of process rules.",
+]
+rollbackBoundary = "Revert one refactor; no data or customer-facing changes."
