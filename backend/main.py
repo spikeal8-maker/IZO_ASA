@@ -485,7 +485,7 @@ try:
     from .app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from .app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from .app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv
+    from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from .app.api.routers.polza_video import create_polza_video_router as _cpvr; from .app.services.polza_video_studio import Studio as _PVS
 except ImportError:  # Direct `python backend/main.py` execution.
     from app.services.platform_status import (
         mini_app_public_url,
@@ -523,7 +523,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
     from app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
-    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv
+    from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from app.api.routers.polza_video import create_polza_video_router as _cpvr; from app.services.polza_video_studio import Studio as _PVS
 
 try:
     from .app.services.bot_admin import (
@@ -16169,11 +16169,11 @@ async def _generate_local_ltx_video(
 async def generate_video(req: VideoGenerateRequest, request: Request) -> dict[str, Any]:
     trusted = require_trusted_user(request)
     require_generation_social_verification(trusted)
+    if req.model.startswith("polza:"): raise HTTPException(422, "POLZA_VIDEO_USE_DEDICATED_ROUTE")
     user_id = trusted["legacy_user_id"]
     with db() as conn:
         user = conn.execute("SELECT plan, role FROM users WHERE id = ?", (user_id,)).fetchone()
-    plan = str(_row_get(user, "plan") or "free").lower()
-    is_admin = str(_row_get(user, "role") or "") == "admin"
+    plan = str(_row_get(user, "plan") or "free").lower(); is_admin = str(_row_get(user, "role") or "") == "admin"
     runtime_settings = _saved_setting("config_ui_runtime"); local = ltx_video.resolve_catalog_model(req.model, req.mode, enabled=LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False, profile_model_id=str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3"))
     if local is not None:
         _local_model, profile = local
@@ -16250,11 +16250,11 @@ async def generate_video(req: VideoGenerateRequest, request: Request) -> dict[st
 @app.post("/api/video/estimate")
 async def estimate_video(req: VideoGenerateRequest, request: Request) -> dict[str, Any]:
     trusted = require_trusted_user(request)
+    if req.model.startswith("polza:"): raise HTTPException(422, "POLZA_VIDEO_USE_DEDICATED_ROUTE")
     user_id = trusted["legacy_user_id"]
     with db() as conn:
         user = conn.execute("SELECT plan, role FROM users WHERE id = ?", (user_id,)).fetchone()
-    plan = str(_row_get(user, "plan") or "free").lower()
-    is_admin = str(_row_get(user, "role") or "") == "admin"
+    plan = str(_row_get(user, "plan") or "free").lower(); is_admin = str(_row_get(user, "role") or "") == "admin"
     runtime_settings = _saved_setting("config_ui_runtime"); local = ltx_video.resolve_catalog_model(req.model, req.mode, enabled=LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False, profile_model_id=str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3"))
     if local is not None:
         model, profile = local
@@ -16816,7 +16816,7 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
     record_event=record_event_log,
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
-app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job)))
+app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, lambda *_: None, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification))
 app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(
     require_trusted_admin=lambda request: require_trusted_admin(request),

@@ -5,13 +5,13 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ## Summary
 
-- Routes: 270
+- Routes: 272
 - Registered workers: 9
 - Registered ephemeral tasks: 4
 - SQLite tables: 70
 - SQLite indexes: 99
 - Foreign-key declarations: 3
-- Frontend/static API literals: 48
+- Frontend/static API literals: 50
 - Route process role: `all-dev-current-monolith`
 
 ## Route authorization
@@ -20,7 +20,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 |---|---:|
 | REVIEW: admin route without detected gate | 14 |
 | admin | 92 |
-| public/optional/review | 103 |
+| public/optional/review | 105 |
 | session | 1 |
 | user | 58 |
 | webhook: MAX secret conditional | 1 |
@@ -150,6 +150,8 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/video/generate` | frontend/src/phone/features/video/api.ts |
 | `/api/video/history` | frontend/src/phone/features/video/api.ts |
 | `/api/video/media/{dynamic}` | frontend/src/phone/features/video/PhoneVideoWorkspace.tsx |
+| `/api/video/polza/generate` | frontend/src/studio/polzaVideoPurchase.ts |
+| `/api/video/polza/offer` | frontend/src/studio/polzaVideoPurchase.ts |
 
 ## Large-file budgets
 
