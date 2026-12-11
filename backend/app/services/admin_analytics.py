@@ -79,34 +79,15 @@ def dashboard_generation_timeline(
 ) -> dict[str, list[dict[str, Any]]]:
     """Build dashboard image/video series from one bounded jobs query."""
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    daily_keys = [
-        (current.date() - timedelta(days=offset)).isoformat()
-        for offset in range(days - 1, -1, -1)
-    ]
+    daily_keys, rolling_specs, buckets = _time_buckets(current, days=days, daily_tz=timezone.utc)
     categories = ("local_images", "paid_images", "videos")
     daily = {category: {key: 0 for key in daily_keys} for category in categories}
-    rolling_specs = {
-        "1h": (60, 5),
-        "6h": (360, 30),
-        "12h": (720, 60),
-        "24h": (1440, 60),
-    }
     rolling: dict[str, dict[str, dict[str, int]]] = {category: {} for category in categories}
     rolling_starts: dict[str, datetime] = {}
-    for suffix, (minutes, bucket_minutes) in rolling_specs.items():
-        end_bucket = current.replace(
-            minute=(current.minute // bucket_minutes) * bucket_minutes,
-            second=0,
-            microsecond=0,
-        )
-        bucket_count = max(1, (minutes + bucket_minutes - 1) // bucket_minutes)
-        buckets = [
-            end_bucket - timedelta(minutes=bucket_minutes * offset)
-            for offset in range(bucket_count - 1, -1, -1)
-        ]
-        rolling_starts[suffix] = buckets[0]
+    for suffix, values in buckets.items():
+        rolling_starts[suffix] = values[0]
         for category in categories:
-            rolling[category][suffix] = {bucket.isoformat(): 0 for bucket in buckets}
+            rolling[category][suffix] = {bucket.isoformat(): 0 for bucket in values}
 
     query_start = min(
         datetime.combine(current.date() - timedelta(days=days - 1), datetime.min.time(), timezone.utc),
@@ -150,8 +131,9 @@ def _time_buckets(
     current: datetime,
     *,
     days: int,
+    daily_tz: timezone = MOSCOW,
 ) -> tuple[list[str], dict[str, tuple[int, int]], dict[str, list[datetime]]]:
-    local_current = current.astimezone(MOSCOW)
+    local_current = current.astimezone(daily_tz)
     daily_keys = [
         (local_current.date() - timedelta(days=offset)).isoformat()
         for offset in range(days - 1, -1, -1)

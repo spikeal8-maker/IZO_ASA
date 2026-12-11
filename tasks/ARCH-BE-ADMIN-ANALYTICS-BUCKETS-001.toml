@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "ARCH-BE-ADMIN-ANALYTICS-BUCKETS-001"
+baseSha = "651e8e7ffd20e34943e65def24f70066a7512c47"
+goal = "Deduplicate generation and CRM timeline bucket construction without changing behavior."
+userOutcome = "Reduce duplicate analytics logic so future timeline changes require one implementation."
+beforeScenario = "Generation and CRM build equivalent rolling windows independently while daily boundaries differ deliberately."
+afterScenario = "One shared bucket builder retains UTC generation dates, Moscow CRM dates and all response values."
+nonGoals = [
+  "No SQL, API, payment, storage, main composition, browser UX, production or architecture governance change.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/test_admin_analytics.py",
+  "tasks/ARCH-BE-ADMIN-ANALYTICS-BUCKETS-001.toml",
+]
+allowedPatterns = [
+  "backend/test_admin_analytics_buckets.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/**",
+  "docs/NOW.md",
+  "architecture/contract.json",
+]
+protectedFilesTouched = [
+]
+domain = "admin-control-center"
+riskClass = "standard"
+changeClass = "refactor"
+maxProductionFiles = 1
+maxChangedLines = 180
+acceptance = [
+  "Preserve UTC generation and Europe/Moscow CRM daily boundary with midnight-crossing fixture; preserve rolling order and widths, SQL, query count, empty data, response shape and category filters.",
+  "Reduce source lines in admin_analytics.py; report lines and bytes before and after.",
+]
+requiredEvidence = [
+  "Existing admin-analytics fixture tests and new UTC/Moscow-boundary parity test; exact diff and native scope.",
+]
+targetedTests = [
+  "backend/test_admin_analytics.py",
+]
+fileGrowthExpectations = [
+  "admin_analytics.py shrinks; focused fixture only.",
+]
+forbiddenOperations = [
+  "No provider, payment, DB outside fixtures, push or deploy. Do not edit global routing.",
+]
+rollbackBoundary = "Revert one refactor; no DB migration, settings or customer-facing changes."
+
+[[scopeExpansions]]
+path = "backend/test_admin_analytics_buckets.py"
+reason = "Keep bulky legacy analytics suite unchanged; add one narrow in-memory parity fixture"
+recordedAtUtc = "2026-12-11T05:06:59.792564Z"
