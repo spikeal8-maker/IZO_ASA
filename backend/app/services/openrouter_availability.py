@@ -2,14 +2,161 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import sqlite3
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
+from uuid import uuid4
 
 
 SETTINGS_KEY = "openrouter_runtime_availability"
 BLOCKING_STATES = frozenset({"billing_blocked", "authorization_blocked"})
+SERVICE_ERROR_STATE = "service_error"
+ADMISSION_FAILURE_CODES = frozenset({401, 402, 403, 429, 500, 502, 503, 504})
+# Bounded probe cooldown: one-hour cached catalog must never be blind-expired
+# against the provider; recovery only after this short window, single probe.
+RECOVERY_COOLDOWN_SECONDS = 30.0
+
+
+def strict_nonnegative_price(value: Any) -> float | None:
+    """Nonnegative finite numeric price only; reject bool, None, str, inf, nan."""
+    if value is None or isinstance(value, bool) or isinstance(value, str):
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            result = float(value)
+        except OverflowError:
+            return None
+        return result if math.isfinite(result) and result >= 0 else None
+    return None
+
+
+def _priced_rows(rows: Any) -> dict[str, tuple[dict[str, Any], float, float]]:
+    priced = {}
+    for row in rows if isinstance(rows, list) else ():
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
+            continue
+        prompt = strict_nonnegative_price(row.get("inputPerMillionUsd"))
+        completion = strict_nonnegative_price(row.get("outputPerMillionUsd"))
+        if prompt is not None and completion is not None:
+            priced[row["id"]] = (row, prompt, completion)
+    return priced
+
+
+def _parse_timestamp(value: Any) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value).timestamp()
+    except ValueError:
+        return None
+
+
+def _wall_clock() -> float:
+    return datetime.now(timezone.utc).timestamp()
+
+
+def _raw_snapshot(conn: sqlite3.Connection) -> str | None:
+    try:
+        row = conn.execute("SELECT value_json FROM admin_settings WHERE key = ?", (SETTINGS_KEY,)).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "no such table" not in str(exc).lower():
+            raise
+        return None
+    return row[0] if row is not None else None
+
+
+def _swap_snapshot(conn: sqlite3.Connection, old: str, new: dict[str, Any], now: str) -> str | None:
+    value = json.dumps(new, ensure_ascii=False)
+    cursor = conn.execute(
+        "UPDATE admin_settings SET value_json = ?, updated_at = ? WHERE key = ? AND value_json = ?",
+        (value, now, SETTINGS_KEY, old),
+    )
+    return value if cursor.rowcount == 1 else None
+
+
+def _without_probe(snapshot: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in snapshot.items() if name not in ("probeId", "probeUntil")}
+
+
+async def usable_text_prices(
+    fetch_catalog: Callable[[], Any],
+    connect: Callable[[], Any] | None,
+    *,
+    fetch_key_status: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    fetch_fresh_catalog: Callable[[], Any] | None = None,
+    clock: Callable[[], float] = _wall_clock,
+    require_model: str | None = None,
+) -> dict[str, tuple[dict[str, Any], float, float]]:
+    """One eligibility check; at most one transient recovery probe per DB."""
+    if connect is None:
+        try:
+            return _priced_rows(await fetch_catalog())
+        except Exception:
+            return {}
+    try:
+        with connect() as conn:
+            raw = _raw_snapshot(conn)
+            snapshot = _decode_snapshot(raw)
+        state = snapshot.get("state")
+        if state in BLOCKING_STATES:
+            return {}
+        if state != SERVICE_ERROR_STATE:
+            priced = _priced_rows(await fetch_catalog())
+            with connect() as conn:
+                latest = load_snapshot(conn).get("state")
+            return {} if latest in BLOCKING_STATES or latest == SERVICE_ERROR_STATE else priced
+
+        failed_at = _parse_timestamp(snapshot.get("lastFailureAt"))
+        probe_until = strict_nonnegative_price(snapshot.get("probeUntil")) or 0
+        now = clock()
+        if raw is None or failed_at is None or now < failed_at + RECOVERY_COOLDOWN_SECONDS or now < probe_until:
+            return {}
+        if fetch_key_status is None or fetch_fresh_catalog is None:
+            return {}
+        # The compare-and-swap is committed before awaiting either network call.
+        # Other workers deny while the lease is active; a dead worker cannot lock it forever.
+        with connect() as conn:
+            claim = _swap_snapshot(conn, raw, {**snapshot, "probeId": uuid4().hex, "probeUntil": now + 45}, utc_now())
+        if claim is None:
+            return {}
+        try:
+            code, priced = await asyncio.wait_for(_recovery_probe(fetch_key_status, fetch_fresh_catalog), timeout=35)
+        except Exception:
+            code, priced = 503, {}
+        timestamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat()
+        next_snapshot = _without_probe(snapshot)
+        if priced:
+            # Read-only metadata is not evidence that paid generation succeeded.
+            next_snapshot.update(state="metadata_ready", ready=False)
+        else:
+            state = "billing_blocked" if code == 402 else "authorization_blocked" if code in {401, 403} else SERVICE_ERROR_STATE
+            next_snapshot.update(state=state, ready=False, lastStatusCode=code, lastFailureAt=timestamp)
+        with connect() as conn:
+            if _swap_snapshot(conn, claim, next_snapshot, timestamp) is None:
+                return {}  # newer failure/success replaced our claim; never submit stale results
+        return priced if require_model is None else {key: value for key, value in priced.items() if key == require_model}
+    except Exception:
+        return {}
+
+
+async def _recovery_probe(
+    fetch_key_status: Callable[[], Awaitable[dict[str, Any]]],
+    fetch_fresh_catalog: Callable[[], Any],
+) -> tuple[int, dict[str, tuple[dict[str, Any], float, float]]]:
+    status = await fetch_key_status()
+    if not isinstance(status, dict):
+        return 503, {}
+    code = status.get("status_code")
+    if status.get("configured") is not True or status.get("ok") is not True:
+        return (code if code in (401, 402, 403) else 503), {}
+    credits = status.get("credits")
+    if isinstance(credits, dict) and credits.get("ok") is False and credits.get("status_code") == 402:
+        return 402, {}
+    priced = _priced_rows(await fetch_fresh_catalog())
+    return (200 if priced else 503), priced
 
 
 def utc_now() -> str:
@@ -26,25 +173,22 @@ def default_snapshot() -> dict[str, Any]:
     }
 
 
-def load_snapshot(conn: sqlite3.Connection) -> dict[str, Any]:
+def _decode_snapshot(raw: str | None) -> dict[str, Any]:
     try:
-        row = conn.execute(
-            "SELECT value_json FROM admin_settings WHERE key = ?",
-            (SETTINGS_KEY,),
-        ).fetchone()
-    except sqlite3.OperationalError:
-        return default_snapshot()
-    if row is None:
-        return default_snapshot()
-    try:
-        stored = json.loads(row["value_json"] if hasattr(row, "keys") else row[0])
-    except (TypeError, ValueError, json.JSONDecodeError):
+        stored = json.loads(raw) if raw is not None else None
+    except (TypeError, ValueError):
         return default_snapshot()
     if not isinstance(stored, dict):
         return default_snapshot()
     snapshot = {**default_snapshot(), **stored}
+    if snapshot.get("state") == SERVICE_ERROR_STATE and snapshot.get("lastStatusCode") not in ADMISSION_FAILURE_CODES:
+        snapshot["state"] = "unknown"  # historic request-scoped failures are not outages
     snapshot["ready"] = snapshot.get("state") == "available"
     return snapshot
+
+
+def load_snapshot(conn: sqlite3.Connection) -> dict[str, Any]:
+    return _decode_snapshot(_raw_snapshot(conn))
 
 
 def _save_snapshot(conn: sqlite3.Connection, snapshot: dict[str, Any], now: str) -> dict[str, Any]:
@@ -78,6 +222,8 @@ def record_failure(
     timestamp = now or utc_now()
     current = load_snapshot(conn)
     code = int(status_code)
+    if code not in ADMISSION_FAILURE_CODES:
+        return current  # invalid parameters, unsupported models, and other per-request errors
     if code == 402:
         state = "billing_blocked"
     elif code in {401, 403}:
@@ -87,7 +233,7 @@ def record_failure(
     return _save_snapshot(
         conn,
         {
-            **current,
+            **_without_probe(current),
             "state": state,
             "lastStatusCode": code,
             "lastFailureAt": timestamp,
@@ -108,7 +254,7 @@ def record_success(
     return _save_snapshot(
         conn,
         {
-            **current,
+            **_without_probe(current),
             "state": "available",
             "lastStatusCode": 200,
             "lastSuccessAt": timestamp,
@@ -124,7 +270,7 @@ def attach_to_key_status(
     """Combine read-only key checks with the last real generation outcome."""
 
     result = dict(status)
-    runtime = {**default_snapshot(), **availability}
+    runtime = {**default_snapshot(), **_without_probe(availability)}
     key_ok = bool(result.get("ok"))
     state = str(runtime.get("state") or "unknown")
     result["availability"] = runtime
@@ -155,6 +301,8 @@ class Runtime:
         return attach_to_key_status(status, self.snapshot())
 
     def record(self, status_code: int) -> None:
+        if int(status_code) >= 400 and int(status_code) not in ADMISSION_FAILURE_CODES:
+            return  # do not invalidate the key/catalog readiness for request-specific errors
         try:
             with self._connect() as conn:
                 if int(status_code) < 400:
