@@ -1,0 +1,74 @@
+manifestVersion = 1
+id = "POLZA-VIDEO-STUDIO-ADMISSION-002"
+baseSha = "c0151986febb1e91de85d9114d12dd8a082795ad"
+goal = "Wire one safely gated desktop and phone text-video offer to durable admission and owned gallery behavior."
+userOutcome = "Users on supported tariffs can see an explicit RUB quote and recover an admitted video without making a second purchase, while the feature remains off without verified provider readiness."
+beforeScenario = "The isolated Polza video admission and wire helpers are accepted but no application Studio route or purchase path calls them."
+afterScenario = "A single text-video profile has an application endpoint and is tested through desktop and phone with a private test-only injected transport. No alternate provider is assigned."
+nonGoals = [
+  "No expansion to image-to-video, actual external paid requests, invented retail pricing, real account data, database migrations, or changes to image/search/Comfy/OpenRouter behavior.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/app/api/routers/polza_video.py",
+  "backend/app/services/polza_video_studio.py",
+  "backend/test_polza_video_studio.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/polza-video-runbook.md",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/PhoneApp.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/phone/features/video/api.ts",
+  "frontend/src/studio/polzaVideoPurchase.ts",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "frontend/polzaVideoPurchase.test.ts",
+  "tasks/POLZA-VIDEO-STUDIO-ADMISSION-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/app/services/polza_image_dispatch.py",
+  "ops/**",
+  "infra/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "frontend/src/newUi.tsx",
+]
+domain = "polza-video-studio"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 9
+maxChangedLines = 1550
+acceptance = [
+  "Default unavailable and hidden unless an actual authorized profile and provider are both ready; no test-only provider injected into live configuration.",
+  "Exact catalog quote and authenticated owner/plan, one protected slot/paid debit and durable stored request before dispatch.",
+  "Desktop and native phone show duration, price and one intentional start. Reload or unknown response keeps the original attempt and exact job.",
+  "One stored supplier ID remains poll-only, exact provider receipt gates validated local MP4, owned gallery save is repeat-safe.",
+  "No change to the tested image/OpenRouter/LTX flow and no live generation in this package.",
+]
+requiredEvidence = [
+  "Exact source targeted backend and real browser fixtures, zero real charges, and proof the production default fails closed.",
+]
+targetedTests = [
+  "backend/test_polza_video_studio.py",
+  "backend/test_video_generation_api.py",
+  "backend/test_polza_video_wire.py",
+  "frontend/polzaVideoPurchase.test.ts",
+  "frontend/e2e-polza-video-purchase.mjs",
+]
+fileGrowthExpectations = [
+  "No growth in backend/main.py; extract video logic to a narrow module. No growth in newUi.tsx except prop threading replacing existing lines.",
+]
+forbiddenOperations = [
+  "No paid calls, provider keys, live publication, or production/other repo changes.",
+]
+rollbackBoundary = "Feature remains off without its dedicated config; old video provider/API and existing media remain available."

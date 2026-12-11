@@ -111,6 +111,7 @@
         "frontend/src/studio/OfficialSocialLinks.tsx",
         "frontend/src/studio/PolzaImageOffer.tsx",
         "frontend/src/studio/polzaImageOfferApi.ts",
+        "frontend/src/studio/polzaVideoPurchase.ts",
         "frontend/src/studio/studioApi.ts",
         "frontend/src/studio/studioDraft.ts",
         "frontend/src/studio/studioHelpers.ts",
@@ -185,7 +186,9 @@
         "/api/video/estimate",
         "/api/video/generate",
         "/api/video/history",
-        "/api/video/history?limit=30"
+        "/api/video/history?limit=30",
+        "/api/video/polza/generate",
+        "/api/video/polza/offer"
       ],
       "css": [
         "frontend/src/authV2.css",
@@ -337,6 +340,7 @@
         "frontend/src/studio/OfficialSocialLinks.tsx",
         "frontend/src/studio/PolzaImageOffer.tsx",
         "frontend/src/studio/polzaImageOfferApi.ts",
+        "frontend/src/studio/polzaVideoPurchase.ts",
         "frontend/src/studio/studioApi.ts",
         "frontend/src/studio/studioDraft.ts",
         "frontend/src/studio/studioHelpers.ts",
@@ -444,7 +448,9 @@
         "/api/video/estimate",
         "/api/video/generate",
         "/api/video/history",
-        "/api/video/history?limit=30"
+        "/api/video/history?limit=30",
+        "/api/video/polza/generate",
+        "/api/video/polza/offer"
       ],
       "css": [
         "frontend/src/adminTextModelCatalog.css",

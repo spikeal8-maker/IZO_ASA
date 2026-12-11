@@ -3670,7 +3670,7 @@ export default function NewStudio(): ReactElement {
           ) : tab === 'text' || tab === 'i2i' || tab === 'edit' || tab === 'paint' ? (
             studio
           ) : tab === 'video' ? (
-            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
+            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio accountId={me?.internal_user_id || undefined} authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
           ) : tab === 'audio' ? (
             <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем звуковую студию…</div></div>}><DesktopAudioWorkspace authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)} /></Suspense>
           ) : tab === '3d' ? (

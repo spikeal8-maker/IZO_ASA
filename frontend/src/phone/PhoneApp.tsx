@@ -32,6 +32,7 @@ const MANIFEST_CACHE_KEY = 'izo.phone.platform.v1'
 const LAST_ROUTE_KEY = 'izo.phone.last-route.v1'
 
 type MePayload = {
+  internal_user_id?: string | null
   profile?: { display_name?: string | null; avatar_url?: string | null }
   account?: {
     token_balance?: number | null
@@ -272,7 +273,7 @@ export default function PhoneApp() {
       {error && manifest && !offline && <div className="phone-warning" role="status">Не удалось обновить настройки <button type="button" onClick={() => void refresh()}>Повторить</button></div>}
 
       <div className="phone-content">
-        {current?.id === 'image' ? <PhoneImageWorkspace offline={offline} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
+        {current?.id === 'image' ? <PhoneImageWorkspace offline={offline} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
           <section className="phone-not-found"><h1>Такого раздела нет</h1><button type="button" onClick={() => navigate(manifest.defaultRoute, true)}>Открыть картинки</button></section>
         )}
       </div>
