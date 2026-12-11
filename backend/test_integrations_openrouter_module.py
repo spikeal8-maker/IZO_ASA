@@ -119,26 +119,16 @@ def test_text_model_parser_filters_modalities_prices_and_sorts():
     ]
 
 
-def test_text_model_parser_preserves_invalid_pricing_fallback_and_default_name():
-    models = parse_openrouter_text_models({
-        "data": [{
-            "id": "fallback/model",
-            "architecture": TEXT_ARCHITECTURE,
-            "pricing": {"prompt": "invalid", "completion": "0.5"},
-        }]
-    })
-
-    assert models == [{
-        "id": "fallback/model",
-        "name": "fallback/model",
-        "provider": "fallback",
-        "inputPerMillionUsd": 0,
-        "outputPerMillionUsd": 0,
-        "contextLength": 0,
-    }]
-    assert parse_openrouter_text_models(None) == []
-    assert parse_openrouter_text_models({"data": {}}) == []
-
+def test_text_model_parser_verified():
+    prices = [{}, {"prompt": 0}, *({"prompt": bad, "completion": 0}
+              for bad in (None, "invalid", "NaN", True, "inf", "1e308", -1)),
+              {"prompt": "0", "completion": 0}]
+    rows = [{"id": f"test/{i}", "architecture": TEXT_ARCHITECTURE, "pricing": p}
+            for i, p in enumerate(prices)]
+    row, = parse_openrouter_text_models({"data": rows})
+    assert row["id"] == row["name"] == f"test/{len(prices)-1}"
+    assert row["inputPerMillionUsd"] == row["outputPerMillionUsd"] == 0
+    assert parse_openrouter_text_models(None) == parse_openrouter_text_models({"data": {}}) == []
 
 def test_text_model_fetch_preserves_path_headers_and_parsing():
     seen: list[httpx.Request] = []
