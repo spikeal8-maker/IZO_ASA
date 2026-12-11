@@ -1,0 +1,50 @@
+manifestVersion = 1
+id = "ARCH-BE-ADMIN-ANALYTICS-TIMELINE-001"
+baseSha = "032ad9fb2b1c033b33cebacaccd32faab263b632"
+goal = "Isolate the three admin timeline projections while preserving exact behavior and imports."
+userOutcome = "Timeline changes can be reviewed in a small standalone module rather than the whole analytics service."
+beforeScenario = "Timeline, financial analytics and other dashboard projections share a 1132-line facade."
+afterScenario = "Timeline functions and dependencies are grouped; the original facade re-exports all existing entry points with one-way imports."
+nonGoals = [
+  "No SQL semantics, API, payment, storage, main composition, browser UX, production or architecture governance change.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/app/services/admin_analytics_timeline.py",
+  "backend/test_admin_analytics_buckets.py",
+  "tasks/ARCH-BE-ADMIN-ANALYTICS-TIMELINE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/**",
+  "docs/NOW.md",
+  "architecture/contract.json",
+]
+protectedFilesTouched = [
+]
+domain = "admin-control-center"
+riskClass = "standard"
+changeClass = "refactor"
+maxProductionFiles = 2
+maxChangedLines = 600
+acceptance = [
+  "Moved functions are structurally identical, existing facade exports import the exact same objects, no duplicate timezone/model-mode constants and no circular imports.",
+  "18 legacy fixture cases and bounded UTC/Moscow parity remain green; measure canonical per-file bytes and LOC; do not claim throughput improvements.",
+]
+requiredEvidence = [
+  "AST parity of moved functions, compatibility import assertion and focused isolated fixtures, native scope, exact CI.",
+]
+targetedTests = [
+  "backend/test_admin_analytics.py",
+  "backend/test_admin_analytics_buckets.py",
+]
+fileGrowthExpectations = [
+  "Facade shrinks by approximately 200 lines. New module under 260 lines and max total growth 20 LOC.",
+]
+forbiddenOperations = [
+  "No provider, payment, DB outside fixtures, push or deploy by worker. Do not edit global routing.",
+]
+rollbackBoundary = "Revert one refactor; no DB migration, settings or customer-facing changes."
