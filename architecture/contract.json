@@ -186,6 +186,18 @@
       "watchdog": "Bounded worker and readiness tasks are owned by one lifespan; readiness expires without local relay success; startup and shutdown do not touch unrelated workers"
     },
     {
+      "id": "polza-catalog-autorefresh",
+      "call_source": "backend/app/services/polza_catalog_autorefresh.py",
+      "target": "asyncio.to_thread:_save_if_current",
+      "kind": "worker",
+      "owner": "backend.app.services.polza_catalog_autorefresh.OWNER",
+      "role": "combined-application-lifespan; one anonymous catalogue reader; never a payment/retail worker",
+      "persistence": "One existing SQLite admin_settings catalogue snapshot; no credentials, tariff settings, or sale policy",
+      "startup": "main.startup -> start_if_configured; explicit opt-in; preserved-history mode requires a second catalogue-only opt-in and the exact existing catalogue socket",
+      "recovery": "Reuses last successful snapshot; checks stale/legacy/manual error and refreshes through the existing anonymous private socket; CAS preserves a later manual edit",
+      "watchdog": "The parent loop is owned by GenerationConsumerOwner; this shielded off-loop SQLite transaction is drained on cancellation"
+    },
+    {
       "id": "feed-video-publication",
       "call_source": "backend/main.py",
       "target": "feed_video_publication_worker",

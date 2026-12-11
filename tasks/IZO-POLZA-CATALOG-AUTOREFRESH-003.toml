@@ -1,0 +1,58 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-AUTOREFRESH-003"
+baseSha = "e203c34113e368d36d2a23dbc56418d1d96cd1db"
+goal = "Refresh only the official anonymous Polza catalogue in the live history-preserving deployment without replaying or mutating any protected resources."
+userOutcome = "New models reach the right admin tabs without manual entry, payment or publication."
+beforeScenario = "The live cache stays untyped until manual refresh; the existing history preservation profile must stay enabled."
+afterScenario = "A registered lifespan owner refreshes only the global catalogue through its existing UDS; preserved mode requires an explicit second catalogue-only flag and a fixed existing socket."
+nonGoals = [
+  "No billing or visibility changes, credentials, paid requests, new route, history profile change or historical job activity.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "backend/main.py",
+  "backend/app/services/polza_catalog_autorefresh.py",
+  "backend/test_polza_catalog_autorefresh.py",
+  "docs/polza-catalog-runbook.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-CATALOG-AUTOREFRESH-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "architecture/contract.json",
+]
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 3
+maxChangedLines = 565
+acceptance = [
+  "No automatic work without explicit opt-in. Preserve-history mode requires a second exact opt-in and the existing fixed catalogue socket; existing protection is retained.",
+  "One lifecycle owner; anonymous GET only; bounded retry and short off-loop SQLite CAS.",
+  "SQLite authorizer prevents accessing non-catalogue tables, while existing catalogue service updates only the one named snapshot row.",
+  "Retain last-good on automatic failure, recover after a manual failure, and never modify unrelated settings or published policy.",
+]
+requiredEvidence = [
+  "Exact local and hosted gates, isolated fixed Unix socket smoke, real disposable SQLite and unchanged history and retail fixtures.",
+]
+targetedTests = [
+  "backend/test_polza_catalog_autorefresh.py",
+  "backend/test_application_lifespan.py",
+  "backend/test_polza_readonly_catalog.py",
+]
+fileGrowthExpectations = [
+  "No composition root growth, isolated catalogue service, generated architecture evidence and focused tests.",
+]
+forbiddenOperations = [
+  "No direct live database work, paid requests, disabling the history flag, other service changes or branch protection bypass.",
+]
+rollbackBoundary = "Off catalogue-only flag or revert code; all history stays protected; manual catalogue refresh is unchanged."

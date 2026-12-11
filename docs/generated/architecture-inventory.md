@@ -6,7 +6,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 ## Summary
 
 - Routes: 274
-- Registered workers: 11
+- Registered workers: 12
 - Registered ephemeral tasks: 4
 - SQLite tables: 70
 - SQLite indexes: 99
@@ -35,6 +35,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | bot-polling | worker | backend.app.services.bot_workers | SQLite bot_polling_state cursor/marker per provider on BotRuntime | cursor/marker resumes after process restart | bounded retry loop; no independent supervisor |
 | polza-video-readiness | worker | backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER | Short-lived fixed private Unix socket readiness observation in memory, never credentials | Closed until a new explicit enable and successful local readiness check | Bounded readiness probe expires on inactivity; application lifespan cancels and drains its TaskGroup |
 | polza-video-consumer | worker | backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER | Owned SQLite video admission, scheduling lease and exact native receipt in token ledger; immutable gallery MP4 | Database lease expiry resumes eligible jobs; only a known supplier ID permits polling; unknown submit is held without retry or refund | Bounded worker and readiness tasks are owned by one lifespan; readiness expires without local relay success; startup and shutdown do not touch unrelated workers |
+| polza-catalog-autorefresh | worker | backend.app.services.polza_catalog_autorefresh.OWNER | One existing SQLite admin_settings catalogue snapshot; no credentials, tariff settings, or sale policy | Reuses last successful snapshot; checks stale/legacy/manual error and refreshes through the existing anonymous private socket; CAS preserves a later manual edit | The parent loop is owned by GenerationConsumerOwner; this shielded off-loop SQLite transaction is drained on cancellation |
 | feed-video-publication | worker | backend.main | SQLite feed_publications status plus an in-process asyncio queue | Startup queues preparing rows only when they are outside the sealed restored-history boundary | missing |
 | avatar-cache | ephemeral | backend.main | avatar file and user metadata | later request may retry | not applicable |
 | openrouter-catalog-refresh | ephemeral | backend.main | process cache | later request may retry | single task handle |
@@ -159,7 +160,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | Path | Owner | Category | Protected | Non-growth | Current | Maximum | Remaining |
 |---|---|---|---|---|---:|---:|---:|
-| `backend/main.py` | backend-composition | backend-hotspot | true | true | 19515 | 19582 | 67 |
+| `backend/main.py` | backend-composition | backend-hotspot | true | true | 19514 | 19582 | 68 |
 | `backend/static/feed/index.html` | feed-static | static-ui-hotspot | true | true | 2124 | 2200 | 76 |
 | `backend/test_feed_v2.py` | feed-tests | test-hotspot | true | true | 2346 | 2600 | 254 |
 | `frontend/src/LegacyApp.tsx` | frontend-legacy | frontend-legacy-hotspot | true | true | 3600 | 3700 | 100 |
