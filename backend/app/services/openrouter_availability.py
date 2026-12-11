@@ -14,6 +14,7 @@ from uuid import uuid4
 SETTINGS_KEY = "openrouter_runtime_availability"
 BLOCKING_STATES = frozenset({"billing_blocked", "authorization_blocked"})
 SERVICE_ERROR_STATE = "service_error"
+ADMISSION_FAILURE_CODES = frozenset({401, 402, 403, 429, 500, 502, 503, 504})
 # Bounded probe cooldown: one-hour cached catalog must never be blind-expired
 # against the provider; recovery only after this short window, single probe.
 RECOVERY_COOLDOWN_SECONDS = 30.0
@@ -180,6 +181,8 @@ def _decode_snapshot(raw: str | None) -> dict[str, Any]:
     if not isinstance(stored, dict):
         return default_snapshot()
     snapshot = {**default_snapshot(), **stored}
+    if snapshot.get("state") == SERVICE_ERROR_STATE and snapshot.get("lastStatusCode") not in ADMISSION_FAILURE_CODES:
+        snapshot["state"] = "unknown"  # historic request-scoped failures are not outages
     snapshot["ready"] = snapshot.get("state") == "available"
     return snapshot
 
@@ -219,6 +222,8 @@ def record_failure(
     timestamp = now or utc_now()
     current = load_snapshot(conn)
     code = int(status_code)
+    if code not in ADMISSION_FAILURE_CODES:
+        return current  # invalid parameters, unsupported models, and other per-request errors
     if code == 402:
         state = "billing_blocked"
     elif code in {401, 403}:
@@ -296,6 +301,8 @@ class Runtime:
         return attach_to_key_status(status, self.snapshot())
 
     def record(self, status_code: int) -> None:
+        if int(status_code) >= 400 and int(status_code) not in ADMISSION_FAILURE_CODES:
+            return  # do not invalidate the key/catalog readiness for request-specific errors
         try:
             with self._connect() as conn:
                 if int(status_code) < 400:

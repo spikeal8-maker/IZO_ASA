@@ -413,3 +413,30 @@ def test_concurrent_picker_and_send_do_not_overwrite_newer_block(tmp_path, monke
             assert conn.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 0
 
     asyncio.run(verify())
+
+
+def test_request_scoped_openrouter_failure_does_not_hide_healthy_chat(tmp_path, monkeypatch) -> None:
+    from app.api.routers import phone_chat
+
+    async def catalog():
+        return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0}]
+
+    deps = _deps(tmp_path, catalog)
+    # Simulate the shared recorder called from the image endpoint for invalid dimensions.
+    _service_error_recent(tmp_path)
+    with deps.connect_db() as conn:
+        openrouter_availability.record_success(conn)
+    runtime = openrouter_availability.Runtime(deps.connect_db, lambda: None)
+    for code in (400, 404, 405, 415, 422):
+        runtime.record(code)
+        assert runtime.snapshot()["state"] == "available"
+    # Old versions persisted request 400 as service_error. It must not gate a rollout.
+    with deps.connect_db() as conn:
+        conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (
+            '{"state":"service_error","lastStatusCode":400}', openrouter_availability.SETTINGS_KEY,
+        ))
+    monkeypatch.setattr(phone_chat, "route_phone_chat", _counting_route([]))
+    with TestClient(_app(deps)) as client:
+        assert PAID_MODEL_ID in [row["id"] for row in client.get("/api/phone/chat/models").json()["models"]]
+        sent = client.post("/api/phone/chat", json=_payload("request-after-image-400"))
+        assert sent.status_code == 200
