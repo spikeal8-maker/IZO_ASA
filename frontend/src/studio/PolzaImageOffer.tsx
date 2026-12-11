@@ -48,13 +48,15 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         forgetPolzaAttempt(account)
         setPending(false)
         onAccepted(result.job)
-      } else if (result.state === 'price' || result.state === 'balance') {
+      } else if (result.state === 'price' || result.state === 'balance' || result.state === 'invalid') {
         forgetPolzaAttempt(account)
         setPending(false)
         if (result.state === 'price') {
           setQuote(null)
           setRun((value) => value + 1)
           setNotice('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state === 'invalid') {
+          setNotice('Исправьте описание: одна строка, до 1200 символов. За этот запрос ничего не списано.')
         } else setNotice('Недостаточно токенов на основном балансе.')
       } else setNotice('Не получено подтверждение. Проверьте этот же запрос, не запускайте новый.')
     } catch {

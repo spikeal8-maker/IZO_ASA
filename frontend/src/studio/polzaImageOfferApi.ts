@@ -54,5 +54,7 @@ export async function submitPolzaImage(prompt: string, item: ImageAttempt) {
   const value = await response.json().catch(() => null)
   if (response.status === 409 && value?.detail === 'POLZA_IMAGE_QUOTE_CHANGED') return { state: 'price' as const }
   if (response.status === 402 && value?.detail === 'Not enough tokens.') return { state: 'balance' as const }
+  // Only this exact backend result proves pre-admission prompt rejection.
+  if (response.status === 422 && value?.detail === 'POLZA_IMAGE_INVALID_REQUEST') return { state: 'invalid' as const }
   return { state: 'unconfirmed' as const }
 }

@@ -27,6 +27,9 @@ async function scenario(browser, mode) {
   const observed = { previews: 0, submissions: [], polls: 0 }
   let accepted = false
   let priceRevision = 'a'
+  const invalidPrompt = mode === 'long' ? 'x'.repeat(1201) : 'Green\nsquare'
+  const rejectedPrompt = mode === 'multiline' || mode === 'long'
+  const uncertain = mode === 'lost' || mode === 'unknown422'
   await page.route('**/api/**', async (route) => {
     const req = route.request()
     const { pathname } = new URL(req.url())
@@ -50,8 +53,12 @@ async function scenario(browser, mode) {
         priceRevision = 'b'
         return route.fulfill({ status: 409, json: { detail: 'POLZA_IMAGE_QUOTE_CHANGED' } })
       }
+      if (rejectedPrompt && observed.submissions.length === 1) {
+        assert.equal(body.prompt, invalidPrompt)
+        return route.fulfill({ status: 422, json: { detail: 'POLZA_IMAGE_INVALID_REQUEST' } })
+      }
       accepted = true
-      if (mode === 'lost' && observed.submissions.length === 1) return route.fulfill({ status: 503, json: { detail: 'unconfirmed' } })
+      if (uncertain && observed.submissions.length === 1) return route.fulfill({ status: mode === 'lost' ? 503 : 422, json: { detail: 'unconfirmed' } })
       return route.fulfill({ json: { id: 'job_pza_browser', status: 'queued', progress: 10 } })
     }
     if (pathname === '/api/jobs/job_pza_browser') {
@@ -75,7 +82,7 @@ async function scenario(browser, mode) {
     return
   }
 
-  await prompt.fill('Green square')
+  await prompt.fill(rejectedPrompt ? invalidPrompt : 'Green square')
   if (mode === 'price') {
     await page.locator('.history-strip .history-item.video').click()
     await page.locator('.iv3-history-video-preview').waitFor()
@@ -84,7 +91,16 @@ async function scenario(browser, mode) {
   await page.getByText(/4,01/).waitFor()
   assert.equal(observed.submissions.length, 0)
   await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
-  if (mode === 'lost') {
+  if (rejectedPrompt) {
+    await page.getByRole('status').filter({ hasText: /1200/ }).waitFor()
+    assert.equal(observed.submissions.length, 1)
+    if (mode === 'multiline') {
+      await page.reload({ waitUntil: 'networkidle' })
+      await offer.click()
+    }
+    await prompt.fill('Green square')
+    await page.getByRole('button', { name: 'Создать через Пользу ШИ' }).click()
+  } else if (uncertain) {
     await page.getByText(/Не получено подтверждение/).waitFor()
     await page.reload({ waitUntil: 'networkidle' })
     await offer.click()
@@ -105,13 +121,14 @@ async function scenario(browser, mode) {
   assert.equal(observed.submissions.length, 2)
   assert.ok(observed.polls >= 1)
   assert.equal(await page.locator('.iv3-history-video-preview').count(), 0)
-  assert.equal(observed.submissions[0].body.prompt, 'Green square')
-  if (mode === 'lost') {
+  assert.equal(observed.submissions[0].body.prompt, rejectedPrompt ? invalidPrompt : 'Green square')
+  assert.equal(observed.submissions[1].body.prompt, 'Green square')
+  if (uncertain) {
     assert.equal(observed.submissions[1].id, observed.submissions[0].id)
     assert.deepEqual(observed.submissions[1].body, observed.submissions[0].body)
   } else {
     assert.notEqual(observed.submissions[1].id, observed.submissions[0].id)
-    assert.equal(observed.submissions[1].quote, 'b'.repeat(64))
+    assert.equal(observed.submissions[1].quote, (mode === 'price' ? 'b' : 'a').repeat(64))
   }
   await page.close()
 }
@@ -120,7 +137,7 @@ try {
   await ready()
   const browser = await chromium.launch()
   try {
-    for (const mode of ['guest', 'offline', 'lost', 'price']) await scenario(browser, mode)
-    console.log('POLZA_IMAGE_STUDIO_BROWSER_OK guest offline durable retry changed quote gallery preview')
+    for (const mode of ['guest', 'offline', 'lost', 'unknown422', 'price', 'multiline', 'long']) await scenario(browser, mode)
+    console.log('POLZA_IMAGE_STUDIO_BROWSER_OK guest offline durable retry unknown 422 changed quote invalid multiline and long corrected gallery preview')
   } finally { await browser.close() }
 } finally { child.kill() }
