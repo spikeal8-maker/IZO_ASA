@@ -74,15 +74,18 @@ async def process_generation_job(
     polza_files = None
     try:
         if polza:
+            if job.get("status") == "cancelled":
+                return  # Do not dispatch or refund a cancelled paid job.
             if runtime.advance_polza_image is None or runtime.requeue_polza_image is None:
                 raise RuntimeError("POLZA_IMAGE_RELAY_OFFLINE")
             outcome = await runtime.advance_polza_image(job_id, job["userId"], request.prompt)
             if outcome.cost_rub is not None:
                 job["polzaCostRub"] = format(outcome.cost_rub, "f")
             job["polzaStatus"] = outcome.status
-            if outcome.status in {"awaiting_provider", "awaiting_artifact"}:
+            if outcome.status in {"awaiting_readiness", "awaiting_provider", "awaiting_artifact"}:
                 polls = int(job.get("polzaPolls") or 0) + 1
-                job.update(status="running", progress=45, polzaPolls=polls)
+                pending_state = job["status"] if outcome.status == "awaiting_readiness" else "running"
+                job.update(status=pending_state, progress=12 if pending_state == "queued" else 45, polzaPolls=polls)
                 if polls < 36:
                     runtime.persist_job(job, request)
                     runtime.requeue_polza_image(job_id)

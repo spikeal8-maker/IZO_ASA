@@ -206,12 +206,22 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
         from app.services.generation_worker import process_generation_job
         await process_generation_job(jid, job, main.GenerateRequest(**job["request"]),
                                      main._generation_worker_runtime(), started_at=main.time.perf_counter())
+    cancelled = main.jobs[jid] | {"status": "cancelled"}
+    asyncio.run(work(cancelled))
+    assert not fake.calls
+    fake.enabled = False  # Relay may fail after reservation but before the first claim.
+    asyncio.run(work(main.jobs[jid]))
+    assert main.jobs[jid]["status"] == "queued" and not fake.calls
+    with main.db() as conn:
+        snap = conn.execute("SELECT meta_json FROM token_ledger WHERE user_id='owner' AND delta=-9").fetchone()[0]
+        assert "polzaImageDispatchV1" not in json.loads(snap)
+    fake.enabled = True
     asyncio.run(work(main.jobs[jid]))
     assert fake.calls == [("POST", "Green")]
     assert main.reconcile_stale_generation_state()["refunds_created"] == 0
     with main.db() as conn:
         pending = main.generation_recovery.resumable_polza_images(conn)
-    assert len(pending) == 1 and pending[0]["id"] == jid and pending[0]["polzaPolls"] == 1
+    assert len(pending) == 1 and pending[0]["id"] == jid and pending[0]["polzaPolls"] == 2
     assert pending[0]["tokenCost"] == accepted["tokenCost"]
     main.jobs.clear()
     asyncio.run(work(pending[0]))

@@ -184,9 +184,9 @@ async def advance_from_app(connect, key, save_original, create_thumbnail, job_id
     try:
         transport = PolzaImagePrivateTransport(api_key=key())
         if not await transport.ready():
-            return Outcome("awaiting_provider")
+            return Outcome("awaiting_readiness")
     except PolzaTransportError:
-        return Outcome("awaiting_provider")
+        return Outcome("awaiting_readiness")
     return await advance(connect, job_id=job_id, user_id=user_id, prompt=prompt,
                          transport=transport,
                          save_original=save_original, create_thumbnail=create_thumbnail)
