@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Copy, ImagePlus, Mic, MoreHorizontal, Plus, RotateCcw, Send, Settings2, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, ImagePlus, Mic, MoreHorizontal, Plus, RotateCcw, Search, Send, Settings2, X } from 'lucide-react'
 
 import { phoneTokenClass } from '../../core/billing.ts'
 import {
@@ -11,6 +11,7 @@ import {
   runChatImageTool,
   saveChatTools,
   sendChatMessage,
+  streamChatMessage,
   transcribePhoneVoice,
   updateChatThread,
   type PhoneChatMessage,
@@ -51,6 +52,24 @@ function freshDefaultModel(catalog: { defaultModel: string; models: PhoneChatMod
   return model.id
 }
 
+function ChatSources({ tools }: { tools: PhoneChatTool[] }) {
+  const sources = new Map<string, string>()
+  for (const tool of tools) {
+    if (tool.name !== 'web_search' || !Array.isArray(tool.sources)) continue
+    for (const source of tool.sources) {
+      if (!source || typeof source.url !== 'string' || typeof source.title !== 'string') continue
+      try {
+        const url = new URL(source.url)
+        if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) sources.set(url.href, source.title || url.hostname)
+      } catch { /* Invalid external citation: omit it. */ }
+    }
+  }
+  if (!sources.size) return null
+  return <section className="phone-chat-sources" aria-label="Источники"><b>Источники</b>{[...sources].slice(0, 10).map(([url, title]) =>
+    <a key={url} href={url} target="_blank" rel="noopener noreferrer">{title}</a>
+  )}</section>
+}
+
 function ChatTools({ tools }: { tools: PhoneChatTool[] }) {
   const visible = tools.filter((tool) => tool.name === 'generate_image')
   if (!visible.length) return null
@@ -84,6 +103,7 @@ function ChatMessage({ message, onRepeat }: { message: PhoneChatMessage; onRepea
   return <article className={`phone-chat-message ${message.role} ${message.status}`}>
     <MessageActions message={message} onRepeat={onRepeat} />
     {message.status === 'pending' ? <span className="phone-chat-thinking"><i /><i /><i /></span> : <p>{text || (message.tools?.length ? '' : 'Ответ не получен.')}</p>}
+    <ChatSources tools={message.tools || []} />
     <ChatTools tools={message.tools || []} />
     {message.role === 'assistant' && message.status === 'done' && message.chargedTokens > 0 && <small className={phoneTokenClass(message.tokenKind || 'main')}>{message.chargedTokens} ток.</small>}
   </article>
@@ -99,6 +119,8 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [searchContext, setSearchContext] = useState<string | null>(null)
+  const submitting = useRef(false)
   const [error, setError] = useState('')
   const [modelOpen, setModelOpen] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -113,6 +135,9 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   const current = useMemo(() => threads.find((thread) => thread.id === currentId) || null, [threads, currentId])
   const selectedModel = models.find((model) => model.id === modelId) || null
+  const canSearch = modelId.startsWith('llama:') && !!selectedModel && selectedModel.available !== false
+  const searchKey = JSON.stringify([currentId, modelId])
+  const search = searchContext === searchKey
 
   const polzaVoice = usePolzaVoiceDraft({
     threadId: currentId,
@@ -128,6 +153,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   })
 
   const openThread = useCallback(async (thread: PhoneChatThread, signal?: AbortSignal) => {
+    setSearchContext(null)
     setCurrentId(thread.id)
     setModelId(thread.chatModelId)
     setError('')
@@ -215,6 +241,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   const selectModel = async (model: PhoneChatModel) => {
     if (model.available === false) return
+    setSearchContext(null)
     setModelId(model.id)
     setModelOpen(false)
     if (!current) return
@@ -227,7 +254,12 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const submit = async () => {
     if (text.length > 4000) return
     const content = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
-    if (!content || busy || offline) return
+    if (!content || busy || submitting.current || offline) return
+    if (search && (!canSearch || !text.trim())) {
+      setError('Для поиска выберите доступную локальную модель и введите запрос.')
+      return
+    }
+    submitting.current = true
     let thread = current
     try {
       if (!thread) {
@@ -241,7 +273,11 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       setMessages((value) => [...value, optimisticUser, pending])
       const attached = [...images]
       setText(''); setImages([]); setBusy(true); setError('')
-      const answer = await sendChatMessage({ threadId: thread.id, content, modelId, images: attached, requestId: requestId() })
+      const input = { threadId: thread.id, content, modelId, images: attached, requestId: requestId() }
+      setSearchContext(null)
+      const answer = search
+        ? await streamChatMessage({ ...input, toolChoice: 'web_search', onDelta: () => undefined })
+        : await sendChatMessage(input)
       const assistantId = answer.messageId || pendingId
       let activeTools = answer.tools || []
       setMessages((value) => value.map((item) => item.id === pendingId ? { ...item, id: assistantId, content: answer.reply, model: answer.modelId, chargedTokens: answer.chargedTokens, tokenKind: answer.tokenKind, tools: activeTools, status: 'done' } : item))
@@ -261,7 +297,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       const message = caught instanceof Error ? caught.message : 'Чат временно недоступен.'
       setMessages((value) => value.map((item) => item.status === 'pending' ? { ...item, content: message, status: 'error' } : item))
       setError(message)
-    } finally { setBusy(false) }
+    } finally { submitting.current = false; setBusy(false) }
   }
 
   const stopVoice = useCallback(() => {
@@ -350,6 +386,8 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
         <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" disabled={polzaVoice.busy} onPointerDown={(event) => { if (polzaVoice.busy) return; event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
         <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
       </div>
+      {canSearch && <button className="phone-chat-search" type="button" aria-pressed={search} disabled={busy || offline}
+        onClick={() => { setSearchContext((value) => value === searchKey ? null : searchKey); inputRef.current?.focus() }}><Search /> Найти в интернете</button>}
       {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
               onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
