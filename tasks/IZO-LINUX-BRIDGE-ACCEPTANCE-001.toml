@@ -1,0 +1,53 @@
+manifestVersion = 1
+id = "IZO-LINUX-BRIDGE-ACCEPTANCE-001"
+baseSha = "038289fad69504eecaa65afb33001e442dfd5aa8"
+goal = "Document the field-only post-cutover provider bridge acceptance gate for the main Linux IZO."
+userOutcome = "Do not announce a backend release as working if IZO chat and ComfyUI are attached to a retired container."
+beforeScenario = "The main web build loads after a backend swap while the old bridge namespace makes generation fail."
+afterScenario = "Check expected immutable image and exact bridge namespace through 1Panel before accepting chat and image smoke."
+nonGoals = [
+  "No runtime change, restart, payment, wallet, backup or secrets.",
+]
+declaredFiles = [
+  "docs/izo-model-settings-runbook.md",
+  "tasks/IZO-LINUX-BRIDGE-ACCEPTANCE-001.toml",
+]
+allowedPatterns = [
+  "docs/izo-provider-bridge-release-check.md",
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "operations"
+riskClass = "low"
+changeClass = "documentation"
+maxProductionFiles = 0
+maxChangedLines = 105
+acceptance = [
+  "Only selected Docker fields inspected, strict one-backend/one-bridge identity, stale bridge not accepted, exact limited force-recreation identified, user smoke still required.",
+]
+requiredEvidence = [
+  "Exact live read-only 1Panel filter PASS, Bash mocked matching/stale/bad image and ambiguous container checks, git hygiene and required CI.",
+]
+targetedTests = [
+  "bash syntax and synthetic Docker output replay of the exact documented command",
+]
+fileGrowthExpectations = [
+  "One bounded checked release subheading.",
+]
+forbiddenOperations = [
+  "Do not copy or print Docker environments, recreate runtime services, deploy or alter settings during this docs package.",
+]
+rollbackBoundary = "Revert the documented release subheading; no live settings or service identifiers modified."
+
+[[scopeExpansions]]
+path = "docs/izo-provider-bridge-release-check.md"
+reason = "Keep the mandatory operator check as one linked document under the existing documentation byte limit."
+recordedAtUtc = "2026-12-12T06:28:34.621049Z"
