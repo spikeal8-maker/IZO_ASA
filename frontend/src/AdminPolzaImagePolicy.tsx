@@ -67,24 +67,39 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
   return <article className="card polza-media-access" id="polza-media-access">
     <h2>{video ? 'Видео через Пользу ИИ' : 'Изображения через Пользу ИИ'}</h2>
     <p>{video ? 'Grok Imagine Video 1.5, 1 с, 480p.' : 'Seedream 4.'} Цена поставщика: {state?.supplierRub ? state.supplierRub + (video ? ' ₽ за ролик' : ' ₽ за изображение') : 'требует подтверждения по свежему каталогу'}.</p>
-    {video && state?.maximumKnownRub && <p>Верхняя цена по известным тарифам поставщика: {state.maximumKnownRub} ₽.</p>}
-    {draft && <form onSubmit={save} className="polza-controls" aria-busy={busy}>
-      {recommended && <div className="polza-media-recommendation">
-        <span>При марже {marginInput}%: <strong>{recommended} ₽</strong></span>
-        <button type="button" disabled={busy || disabled} onClick={() => setDraft({...draft,retailRub:recommended})}>Перенести в проект</button>
-      </div>}
-      <fieldset disabled={busy || disabled}>
-        <legend>Доступ на сайте</legend>
-        <label><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/> Показать выбранным тарифам</label>
-        {tiers.map(([key,label])=><label key={key}><input type="checkbox" checked={draft.plans.includes(key)}
-          onChange={e=>setDraft({...draft,plans:e.target.checked ? [...draft.plans,key] : draft.plans.filter(p=>p!==key)})}/> {label}</label>)}
-      </fieldset>
-      {money.map(([key,label])=><label key={key}>{video && key === 'retailRub' ? 'Цена видео, ₽' : label}<input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?"
-        disabled={busy || disabled} required={draft.enabled} maxLength={15} value={draft[key]}
-        onChange={e=>setDraft({...draft,[key]:e.target.value.replace(',','.')})}/></label>)}
-      <button type="submit" disabled={busy || disabled}> {video ? 'Сохранить настройки видео' : draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
+    {video && state?.maximumKnownRub && <small>Верхняя цена поставщика: {state.maximumKnownRub} ₽.</small>}
+    {draft && <form onSubmit={save} aria-busy={busy}>
+      <div className="polza-table polza-media-inline"><table>
+        <thead><tr><th>Модель</th><th className="api-enabled">Показ</th><th>Тарифы</th><th>Цена ИЗО</th><th>Изменения</th></tr></thead>
+        <tbody><tr>
+          <td>{video ? 'Grok Imagine Video 1.5' : 'Flux2'}</td>
+          <td className="api-enabled"><input type="checkbox" aria-label="Показать выбранным тарифам" checked={draft.enabled}
+            disabled={busy || disabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></td>
+          <td><div className="tier-checks">
+            {tiers.map(([key,label])=><label key={key}><input type="checkbox" checked={draft.plans.includes(key)} disabled={busy || disabled}
+              onChange={e=>setDraft({...draft,plans:e.target.checked ? [...draft.plans,key] : draft.plans.filter(p=>p!==key)})}/><span>{label}</span></label>)}
+          </div></td>
+          <td><label className="polza-compact-price">{video ? 'Цена видео, ₽' : 'Цена изображения, ₽'}
+            <input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?" disabled={busy || disabled} required={draft.enabled} maxLength={15}
+              value={draft.retailRub} onChange={e=>setDraft({...draft,retailRub:e.target.value.replace(',','.')})}/></label>
+            {recommended && <div className="polza-media-recommendation">
+              <small>При марже {marginInput}%: <strong>{recommended} ₽</strong></small>
+              <button type="button" disabled={busy || disabled} onClick={() => setDraft({...draft,retailRub:recommended})}>Перенести в проект</button>
+            </div>}
+          </td>
+          <td>
+            <button type="submit" disabled={busy || disabled || !dirty}> {video ? 'Сохранить настройки видео' : draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
+            <details className="polza-media-terms"><summary>Условия</summary><div className="polza-controls">
+              {money.filter(([key])=>key!=='retailRub').map(([key,label])=><label key={key}>{label}<input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?"
+                disabled={busy || disabled} maxLength={15} value={draft[key]}
+                onChange={e=>setDraft({...draft,[key]:e.target.value.replace(',','.')})}/></label>)}
+              <button type="button" disabled={busy || disabled} onClick={()=>setReload(n=>n+1)}>{video ? 'Загрузить настройки видео' : 'Загрузить настройки снова'}</button>
+            </div></details>
+          </td>
+        </tr></tbody>
+      </table></div>
     </form>}
-    <button type="button" disabled={busy || disabled} onClick={()=>setReload(n=>n+1)}>{video ? 'Загрузить настройки видео' : 'Загрузить настройки снова'}</button>
+    {!draft && <button type="button" disabled={busy || disabled} onClick={()=>setReload(n=>n+1)}>Загрузить настройки снова</button>}
     {feedback && <p role="status">{feedback}</p>}
   </article>
 }

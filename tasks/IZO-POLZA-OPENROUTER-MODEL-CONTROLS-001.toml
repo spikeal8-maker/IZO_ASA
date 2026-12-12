@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-POLZA-OPENROUTER-MODEL-CONTROLS-001"
+baseSha = "dcb0c86a898807ec113801d54eefef80294d6fc0"
+goal = "Make the Polza model admin use the existing OpenRouter direct row controls and store its target margin as an independent admin preference."
+userOutcome = "Check model visibility and tariff boxes in the table; save the target margin next to its input and find it after reload."
+beforeScenario = "Checking visibility mounts a row-spanning form. The 40% margin is session-only and users see a different action for price drafts."
+afterScenario = "Compact direct controls for text and supported media, explicit per-row application, and separately persisted margin without publishing prices."
+nonGoals = [
+  "Don't change OpenRouter settings, model catalogue eligibility, active product pricing, keys, live policies or provider spend as part of testing.",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_admin.py",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-OPENROUTER-MODEL-CONTROLS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "backend/main.py",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 475
+acceptance = [
+  "Visibility and each tariff are directly in the row without expanding a block, with distinct draft and applied states.",
+  "Margin default 40%, separately visible save and persists after reload; no pricing, tariff or provider action from saving only margin.",
+  "Supported media rows use the same direct affordance, unsupported models do not expose live toggles; conflict and missing conditions never silently publish.",
+]
+requiredEvidence = [
+  "22 admin API tests, desktop/mobile real browser test, underlying text/image/video admin regressions and isolated exact stage.",
+]
+targetedTests = [
+  "backend/test_polza_admin.py",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "Reuse existing bounded cells and backend revision checks; no duplicate row-spanning form.",
+]
+forbiddenOperations = [
+  "Never call real providers, modify real model settings or issue paid tests.",
+]
+rollbackBoundary = "Revert frontend static and server preference API; existing price/visibility state is not changed by the deployment itself."
