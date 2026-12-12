@@ -48,6 +48,7 @@ class _FakePolzaState:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
+        self.wallet_available = "20"
         self.send_count = 0
         self.last_body: dict[str, Any] | None = None
         self.payload: dict[str, Any] | None = None
@@ -141,6 +142,11 @@ async def _empty_catalog():
 
 def _deps(path, *, fake_state: _FakePolzaState) -> PhoneChatDependencies:
     connect = _connect(path)
+
+    async def probe(_key):
+        return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                "balanceRub": {"amount": "20", "available": fake_state.wallet_available}}
+
     return PhoneChatDependencies(
         require_trusted_user=lambda _request: {"legacy_user_id": "user-1", "internal_user_id": "i-1", "session_id": "s-1"},
         assistant_models_config=lambda: {"chat": {
@@ -161,6 +167,7 @@ def _deps(path, *, fake_state: _FakePolzaState) -> PhoneChatDependencies:
         openrouter_economy=lambda: {"tokenRub": 5},
         polza_api_key=lambda: "pza_" + "fixture-not-a-credential",
         polza_transport=lambda: _FakePolzaTransport(fake_state),
+        polza_health_probe=probe,
     )
 
 
@@ -405,3 +412,35 @@ def test_long_wire_history_stays_within_relay_limits():
     fitted = fit_polza_history([system, *(pair * 80), last], 262144)
     assert fitted[0] == system and fitted[-1] == last and len(fitted) <= 64
     assert fitted[1]["role"] == "user" and len(json.dumps(fitted).encode()) <= 60_000
+
+
+def test_wallet_exhaustion_hides_paid_chat_and_blocks_new_but_preserves_replay(tmp_path) -> None:
+    path = tmp_path / "polza_wallet.sqlite3"
+    _database(path)
+    _seed_polza_setup(path)
+    state = _FakePolzaState()
+    app = _app(_deps(path, fake_state=state))
+    payload = _payload("wallet-original", thread_id="abcdef12")
+
+    with TestClient(app) as client:
+        first = client.post("/api/phone/chat", json=payload)
+        assert first.status_code == 200 and state.send_count == 1
+
+        # Net spendable balance becomes zero while the wallet total is still 20.
+        state.wallet_available = "0"
+        app.state.izo_polza_provider_health.invalidate()
+        models = client.get("/api/phone/chat/models").json()["models"]
+        assert not any(row["provider"] == "polza" for row in models)
+        assert any(row["provider"] == "local" for row in models)
+        assert client.post("/api/phone/chat", json=_payload("wallet-blocked", thread_id="abcdef12")).status_code == 503
+        assert client.post("/api/phone/chat", json=payload).json() == first.json()
+        assert state.send_count == 1
+
+        state.wallet_available = "20"
+        app.state.izo_polza_provider_health.invalidate()
+        models = client.get("/api/phone/chat/models").json()["models"]
+        assert [row["id"] for row in models if row["provider"] == "polza"] == [POLZA_MODEL_ID]
+
+    with _connect(path)() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE reason='chat'").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM phone_chat_requests").fetchone()[0] == 1

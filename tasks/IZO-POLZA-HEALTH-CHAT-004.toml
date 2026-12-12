@@ -1,0 +1,60 @@
+manifestVersion = 1
+id = "IZO-POLZA-HEALTH-CHAT-004"
+baseSha = "97ad5b5a9312fd07ad236f3ea021a4ab3111627c"
+goal = "Show verified Polza account readiness in the admin UI and use it to gate new paid chat offers and sends."
+userOutcome = "Admins can distinguish zero spendable money from unknown status; only healthy entitled Polza offers appear in chat."
+beforeScenario = "An installed key alone can reveal an unusable paid chat selection; the admin must manually check the key."
+afterScenario = "Fresh same-key account readiness gates paid chat on both catalogue and new request; old results, local chat and manual key check remain available."
+nonGoals = [
+  "No image/video provider policy, retail switches, pricing, auth policy, public secrets, budget top-up or payment.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/architecture-inventory.json",
+  "tools/test_generate_architecture_inventory.py",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/integrations/polza_health.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_text_route.py",
+  "frontend/src/adminPolza.tsx",
+  "frontend/e2e-polza-health-admin.mjs",
+  "tasks/IZO-POLZA-HEALTH-CHAT-004.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "ops/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+  "architecture/contract.json",
+]
+domain = "chat"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 4
+maxChangedLines = 780
+acceptance = [
+  "Admin-only status reports verified wallet, net spendable money, key limit and stale last-known separately.",
+  "Net zero or unverified provider hides eligible paid chat choices and blocks new send before credits are reserved; exact known result and local route remain.",
+  "Availability recovers without changing a published switch and does not reveal other tariffs.",
+]
+requiredEvidence = [
+  "Exact-head backend access, synthetic provider/lifecycle tests, desktop/mobile browser test, zero real supplier generation, independent review and required CI.",
+]
+targetedTests = [
+  "backend/test_polza_admin.py",
+  "backend/test_polza_text_route.py",
+  "backend/test_phone_chat_catalog_availability.py",
+  "frontend/e2e-polza-health-admin.mjs",
+]
+fileGrowthExpectations = [
+  "No protected file growth.",
+]
+forbiddenOperations = [
+  "No secrets in artifacts, real provider requests from test fixtures, automatic key changes, policy flips or payment.",
+]
+rollbackBoundary = "Revert backend and frontend release only; no migration or changes to saved admin policy/billing data."
