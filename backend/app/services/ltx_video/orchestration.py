@@ -5,9 +5,10 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .client import ComfyLtxClient
-from .profiles import LtxProfile, estimate_local_ltx_billing
+from .profiles import LtxProfile, estimate_local_ltx_billing, resolve_local_ltx_profile
 from .workflow import build_ltx_prompt
 from ..history_replay import history_policy_for_connection
 
@@ -58,9 +59,29 @@ def recover_missing_job_state(
 
 
 async def admin_runtime_status(
-    *, client: ComfyLtxClient, enabled: bool, base_url: str, open_db: Callable[[], Any]
+    *, client: ComfyLtxClient, server_enabled: bool, settings_enabled: bool,
+    profile_model_id: str, open_db: Callable[[], Any], workflow_path: Path,
 ) -> dict[str, Any]:
     readiness = await client.readiness()
+    gpu_ready = bool(readiness.get("ready"))
+    gpu = readiness.get("device")
+    profile = resolve_local_ltx_profile(profile_model_id) or resolve_local_ltx_profile("local/ltx-2.3-fast-q3")
+    workflow_status: dict[str, Any] = {"ok": False, "code": "gpu_unavailable"}
+    if gpu_ready and profile:
+        workflow_status = await client.check_workflow_requirements(profile=profile, workflow_path=workflow_path)
+    enabled = server_enabled and settings_enabled
+    all_ready = enabled and gpu_ready and workflow_status["ok"]
+    try:
+        # Keep only the origin; neither credentials nor URL path/params belong in the UI.
+        url = urlsplit(client.base_url)
+        host = url.hostname
+        port = url.port
+        origin = (
+            f"{url.scheme}://{f'[{host}]' if ':' in host else host}{f':{port}' if port else ''}"
+            if url.scheme in {"http", "https"} and host else None
+        )
+    except ValueError:
+        origin = None
     with open_db() as conn:
         jobs = [
             dict(row)
@@ -71,13 +92,20 @@ async def admin_runtime_status(
                 "ORDER BY created_at"
             ).fetchall()
         ]
+
     return {
         "video": {
-            **readiness,
+            "ready": gpu_ready,
             "enabled": enabled,
-            "base_url": base_url,
-            "gpu": readiness.get("device"),
+            "server_enabled": server_enabled,
+            "settings_enabled": settings_enabled,
+            "base_url": origin,
+            "gpu": gpu if isinstance(gpu, str) else None,
+            "vramTotal": readiness.get("vramTotal"),
+            "profile": profile.model_id if profile else None,
             "active_jobs": jobs,
+            "workflow": workflow_status,
+            "all_ready": all_ready,
             "profiles": [
                 {"id": "local/ltx-2.3-fast-q3", "label": "Q3 — быстрее"},
                 {"id": "local/ltx-2.3-standard-q4", "label": "Q4 — качественнее"},

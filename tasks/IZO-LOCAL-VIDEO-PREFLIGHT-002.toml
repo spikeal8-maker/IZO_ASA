@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-LOCAL-VIDEO-PREFLIGHT-002"
+baseSha = "1d004a9d53df2d3c94fab3b8410a6bccba81f6bc"
+goal = "Show verified local video readiness and the real blocker in the IZO Config UI admin panel."
+userOutcome = "The operator can tell whether local video is globally disabled, hidden by settings, missing its workflow, missing nodes or weights, or ready to test."
+beforeScenario = "An old GPU and a live ComfyUI server can be shown as ready even when the public video route cannot work."
+afterScenario = "Actual configured endpoint, GPU and underlying workflow dependencies are reported separately from sale enablement."
+nonGoals = [
+  "Do not install models, change provider URLs in admin, enable sales, run generation, alter user billing or edit infrastructure.",
+]
+declaredFiles = [
+  "backend/app/services/ltx_video/orchestration.py",
+  "backend/app/services/ltx_video/client.py",
+  "backend/main.py",
+  "backend/test_ltx_video_admin_preflight.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "frontend/src/adminModels.tsx",
+  "frontend/src/AdminLocalVideoStatus.tsx",
+  "tasks/IZO-LOCAL-VIDEO-PREFLIGHT-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "admin"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 5
+maxChangedLines = 470
+acceptance = [
+  "Existing admin status tells global gate, admin toggle, workflow missing, worker unreachable, required nodes/weights unavailable and readiness apart.",
+  "Reads only the configured private provider via bounded GET; never submits or alters any state, no public exposure.",
+  "Existing image settings/readiness and video history unchanged; final scope, regression, browser and release checks.",
+]
+requiredEvidence = [
+  "A closed test against mocked status/object info shows missing files and a complete synthetic path; a normal status cannot claim working generation.",
+]
+targetedTests = [
+  "backend/test_ltx_video_admin_preflight.py",
+  "backend/test_admin_v2.py",
+]
+fileGrowthExpectations = [
+  "No net growth in backend/main.py, no extra composition symbol or route.",
+]
+forbiddenOperations = [
+  "Do not run a real generation, start a model, change source configuration, log secrets, or write policy in this package.",
+]
+rollbackBoundary = "Revert code only, no database or provider settings changed."
