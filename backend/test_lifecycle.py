@@ -116,6 +116,8 @@ def test_admin_disable_revokes_sessions(temp_db):
     assert r.status_code == 200
     # Sessions revoked
     assert count("auth_sessions", "WHERE internal_user_id=? AND revoked_at IS NULL", (iuid,)) == 0
+    assert count("security_events", "WHERE event_type=? AND internal_user_id=?", ("admin_user_disabled", iuid)) == 1
+    assert count("event_logs", "WHERE event_name=? AND internal_user_id=?", ("admin_disable_user", iuid)) == 1
 
 
 # --- 6. Admin disable disables active password ---
