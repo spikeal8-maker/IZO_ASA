@@ -83,6 +83,8 @@ def validate_receipts(
             raise ValueError("receipt is from another commit or CI run")
         if (row["verifyExit"], row["pytestExit"], row["processLeak"], row["policy"]) != (0, 0, "PASS", "PASS"):
             raise ValueError("isolated verification failed or is incomplete")
+        if row.get("windowsFrontendGates") != ("PASS" if shard == 1 else "NOT_ASSIGNED"):
+            raise ValueError("required Windows frontend gate does not have exactly one passing owner")
         if row["cleanupCount"] != 0:
             raise ValueError("pytest resources not cleaned")
         count, digest = row["universeCount"], row["universeSha256"]

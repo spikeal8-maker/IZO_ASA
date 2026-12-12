@@ -284,3 +284,9 @@ def test_parallel_gate_requires_same_attempt_and_has_a_single_required_aggregate
     assert "windows-gate-attempt-" in aggregate
     assert "--attempt ([int]$env:GITHUB_RUN_ATTEMPT)" in aggregate
     assert "tools.ci_windows_gate_receipts aggregate" in aggregate
+    assert '$frontendMarker = $pytestRaw + ".frontend-gates"' in worker
+    assert "windowsFrontendGates = $frontendStatus" in worker
+    verifying = (ROOT / "tools" / "verify.ps1").read_text(encoding="utf-8")
+    assert '$runsFrontendGates = $usesFullSuite -and (-not $CIWindowsPartition -or $env:IZO_WINDOWS_GATE_SHARD -eq "1")' in verifying
+    assert verifying.count("if ($runsFrontendGates)") == 2
+    assert verifying.index('Invoke-NativeStep -Name "frontend_studio_resilience"') < verifying.index('FileMode]::CreateNew')

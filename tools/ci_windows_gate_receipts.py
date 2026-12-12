@@ -28,7 +28,10 @@ def finalize(raw: Path, health: Path, meta: Path, output: Path, shard: int) -> N
         raise ValueError("test-health policy did not pass")
     if policy["cleanup"]["count"] != 0 or meta["pytestProcessLeakCheck"] != "PASS":
         raise ValueError("test cleanup or process-leak check did not pass")
+    if meta.get("windowsFrontendGates") != ("PASS" if shard == 1 else "NOT_ASSIGNED"):
+        raise ValueError("required Windows frontend gate proof missing or assigned to the wrong shard")
     row.update(
+        windowsFrontendGates=meta["windowsFrontendGates"],
         head=meta["exactHead"], runId=meta["workflowRun"], attempt=meta["workflowAttempt"],
         verifyExit=meta["exitCode"], processLeak=meta["pytestProcessLeakCheck"],
         policy=policy["policy"]["status"], cleanupCount=policy["cleanup"]["count"],
