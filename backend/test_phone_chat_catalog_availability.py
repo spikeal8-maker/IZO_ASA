@@ -101,12 +101,6 @@ def test_get_catalog_exception_row_absent(tmp_path) -> None:
     assert next((item for item in body["models"] if item["id"] == PAID_MODEL_ID), None) is None
     assert next(item for item in body["models"] if item["id"] == LOCAL_MODEL_ID)
 
-def test_get_wrong_tariff_row_absent(tmp_path) -> None:
-    async def catalog():
-        return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0, "contextLength": 128000}]
-    with TestClient(_app(_deps(tmp_path, catalog, tier="pro"))) as client:
-        body = client.get("/api/phone/chat/models").json()
-    assert next((item for item in body["models"] if item["id"] == PAID_MODEL_ID), None) is None
 
 @pytest.mark.parametrize("input_price,output_price", [(0, 0), (0.5, 1.5), (1.0, 2.0)], ids=["zero", "positive", "standard"])
 def test_get_valid_price_row_present(tmp_path, input_price, output_price) -> None:
@@ -124,7 +118,7 @@ def test_get_no_catalog_fetch_without_eligible_id(tmp_path) -> None:
     async def counting_catalog():
         fetches[0] += 1
         return []
-    deps = _deps(tmp_path, counting_catalog, tier="pro", default_model=LOCAL_MODEL_ID)
+    deps = _deps(tmp_path, counting_catalog, tier="admin", default_model=LOCAL_MODEL_ID)
     with TestClient(_app(deps)) as client:
         body = client.get("/api/phone/chat/models").json()
     assert fetches[0] == 0

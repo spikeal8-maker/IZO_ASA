@@ -1,0 +1,82 @@
+manifestVersion = 1
+id = "IZO-CHAT-TARIFF-VISIBILITY-002"
+baseSha = "e33b4a8115cfe410de9fac04c7ef31ee6f32d4c6"
+goal = "Show verified, published chat models on another tariff as a non-generating link to the configured tariff names."
+userOutcome = "Users see eligible chat models and clearly marked model upgrades without seeing broken or disabled entries."
+beforeScenario = "The picker hides every model the active tariff cannot use, including working models admin wants customers to discover."
+afterScenario = "Healthy enabled models on named public plans appear as locked tariff links; only eligible models remain selectable and provider-health failures are absent."
+nonGoals = [
+  "No image/video, model activation, changes to tariffs, customer credits, payment or production key settings.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "tools/test_generate_architecture_inventory.py",
+  "backend/SYMBOL_MAP.md",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/services/polza_text_route.py",
+  "backend/main.py",
+  "backend/test_phone_chat_catalog_availability.py",
+  "backend/test_polza_text_route.py",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "frontend/e2e-chat-fresh-default.mjs",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/desktopChat/desktopChat.css",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/api.ts",
+  "frontend/src/phone/features/chat/format.ts",
+  "frontend/src/phone/features/chat/phoneChat.css",
+  "tasks/IZO-CHAT-TARIFF-VISIBILITY-002.toml",
+]
+allowedPatterns = [
+  "backend/test_phone_chat_tariff_preview.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "architecture/contract.json",
+]
+domain = "chat"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 9
+maxChangedLines = 950
+acceptance = [
+  "Working published models granted to the active tariff keep their normal eligibility.",
+  "Working published models restricted to a public plan are labeled with actual configured title(s) and go to /profile/tariffs without choosing, sending, charging or altering a default.",
+  "An unverified or exhausted supplier, invalid price, admin-only rule, or disabled model must never appear as an upgrade.",
+  "Stored chats and the backend admission, balances, selectors, Search and local models keep existing security and behavior.",
+]
+requiredEvidence = [
+  "Focused HTTP/fixture checks for actual tariff title, health, cutoff and denial for two providers, desktop and native browser navigation and no mutation, exact native/CI and independent review.",
+]
+targetedTests = [
+  "backend/test_phone_chat_catalog_availability.py",
+  "backend/test_polza_text_route.py",
+  "backend/test_polza_admin.py",
+  "tools/test_generate_architecture_inventory.py",
+  "tools/test_admin_mutation_audit.py",
+  "frontend/e2e-chat-fresh-default.mjs",
+]
+fileGrowthExpectations = [
+  "Composition only in backend/main.py, no growth; keep all existing protected source ceilings.",
+]
+forbiddenOperations = [
+  "No purchase, no enabling tariffs, no unfiltered OpenRouter catalog, no deployment before review and checks.",
+]
+rollbackBoundary = "Revert deployment artifact/code only; no data schema or settings changes."
+
+[[scopeExpansions]]
+path = "backend/test_phone_chat_tariff_preview.py"
+reason = "Keep all new tariff availability, slow supplier and key rotation tests in one bounded focused file; required test file hygiene"
+recordedAtUtc = "2026-12-12T10:59:19.302602Z"

@@ -252,7 +252,7 @@
 .model-list { min-height: 0; max-height: 440px; overflow: auto; }
 .model-item { width: 100%; min-height: 52px; border-radius: 9px; padding: 6px 7px; display: grid; grid-template-columns: 34px minmax(0,1fr) auto 18px; align-items: center; gap: 8px; text-align: left; }
 .model-item:hover, .model-item.selected { background: var(--surface-soft); }
-.model-item.unavailable { opacity: .42; cursor: not-allowed; }
+.model-item.unavailable { opacity: .58; cursor: pointer; }
 .model-item-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--surface-soft); display: grid; place-items: center; color: var(--text-secondary); }
 .model-item-icon svg { width: 18px; height: 18px; }
 .model-item-copy { display: flex; flex-direction: column; min-width: 0; }
