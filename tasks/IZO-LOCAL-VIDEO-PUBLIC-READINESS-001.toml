@@ -28,6 +28,8 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "backend/test_video_generation_api.py",
+  "backend/test_history_replay_integration.py",
+  "backend/test_polza_video_runtime.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -71,3 +73,13 @@ rollbackBoundary = "Revert code only; no settings, credentials or state migratio
 path = "backend/test_video_generation_api.py"
 reason = "Keep the existing local video API and accounting characterization honest under the new read-only workflow prerequisite"
 recordedAtUtc = "2026-12-12T13:26:50.263357Z"
+
+[[scopeExpansions]]
+path = "backend/test_history_replay_integration.py"
+reason = "Keep historical replay and unrelated unavailable-provider characterization on the new proven healthy local fixture"
+recordedAtUtc = "2026-12-12T13:43:05.788565Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_video_runtime.py"
+reason = "Keep historical replay and unrelated unavailable-provider characterization on the new proven healthy local fixture"
+recordedAtUtc = "2026-12-12T13:43:06.870460Z"

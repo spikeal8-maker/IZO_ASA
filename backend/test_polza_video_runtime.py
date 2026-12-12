@@ -109,12 +109,28 @@ from test_video_generation_api import video_api
 
 
 @pytest.mark.parametrize("failure",[httpx.ConnectError("unavailable synthetic provider"),TimeoutError(),ValueError("OPENROUTER_CLOSED_BASE_INVALID")])
-def test_video_config_stays_available_and_hides_offline_provider(video_api,monkeypatch,failure):
+def test_video_config_stays_available_and_hides_offline_provider(video_api,monkeypatch,failure,tmp_path):
     async def down(): raise failure
     async def unwanted_rate_request(): pytest.fail("No quote conversion is needed without a provider catalogue")
     monkeypatch.setattr(main,"fetch_openrouter_video_catalog",down)
     monkeypatch.setattr(main,"fetch_usd_rub_rate",unwanted_rate_request)
     monkeypatch.setattr(main,"LOCAL_LTX_ENABLED",True)
+    workflow = tmp_path / "workflow.json"
+    workflow.write_text("synthetic healthy local profile", encoding="utf-8")
+
+    class LocalFixture:
+        base_url = "http://isolated-fallback-ltx.invalid"
+
+        async def readiness(self, *, strict=False):
+            assert strict
+            return {"ready": True}
+
+        async def check_workflow_requirements(self, *, profile, workflow_path):
+            assert profile.model_id == "local/ltx-2.3-fast-q3" and workflow_path == workflow
+            return {"ok": True}
+
+    monkeypatch.setattr(main,"LOCAL_LTX_WORKFLOW_API_PATH",workflow)
+    monkeypatch.setattr(main.ltx_video,"ComfyLtxClient",lambda *a, **k: LocalFixture())
     result=video_api.get("/api/video/config")
     assert result.status_code==200
     data=result.json()
