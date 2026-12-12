@@ -1,0 +1,63 @@
+manifestVersion = 1
+id = "IZO-ADMIN-DISABLE-ANALYTICS-001"
+baseSha = "5b8ad978d7c08a1c51fc42382445c87fe4b3a371"
+goal = "Eliminate lock contention and save the product audit event when an IZO administrator disables a test account."
+userOutcome = "The existing disable action is responsive; its analytics receipt is not silently lost. Credentials and active sessions are still revoked exactly as before."
+beforeScenario = "Inside the database writer, the route calls independently opening record_event_log; it waits for its own writer and silently loses analytics."
+afterScenario = "Account disable, password disable, session revoke and the security record remain in the original transaction; only best-effort analytics writes after commit."
+nonGoals = [
+  "Do not disable a real account, change authorization or account policy, alter billing, change event names, or edit other product surfaces.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/test_lifecycle.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "tasks/IZO-ADMIN-DISABLE-ANALYTICS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "tools/**",
+  "frontend/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "admin"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 220
+acceptance = [
+  "A signed admin synthetic test sees the account blocked, old session revoked, password disabled, and one admin_disable_user analytics event persisted.",
+  "The legacy security event stays in its original transaction and protection for system accounts is unchanged.",
+  "The same synthetic route runs materially faster with identical setup; measured baseline and fixed durations.",
+]
+requiredEvidence = [
+  "Isolated regression fails on accepted exact prior main before patch and passes after.",
+  "Pinned admin/auth lifecycle tests, generated maps and exact unchanged privileges/rollback.",
+]
+targetedTests = [
+  "backend/test_lifecycle.py",
+  "backend/test_admin_v2.py",
+  "backend/test_admin_password_reset.py",
+]
+fileGrowthExpectations = [
+  "No net growth and no new exact backend/main.py symbol.",
+]
+forbiddenOperations = [
+  "No real account mutations, external calls, real provider work, database migrations, or policy writes.",
+]
+rollbackBoundary = "Revert app code only. Never roll back actual account data or sessions."
