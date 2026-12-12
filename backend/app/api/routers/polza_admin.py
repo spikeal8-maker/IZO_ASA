@@ -24,6 +24,7 @@ from ...services import polza_image_policy_admin, polza_image_quote, polza_video
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
+MARGIN_KEY = "polza_target_margin_bps_v1"
 KEY = re.compile(r"pza_[A-Za-z0-9_-]{8,508}")
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 PRICE = re.compile(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,8})?")
@@ -85,6 +86,19 @@ def _pricing(conn: Any) -> dict:
     raise HTTPException(503, "POLZA_SETTINGS_UNAVAILABLE")
 
 
+def _target_margin(conn: Any) -> int:
+    row = conn.execute("SELECT value_json FROM admin_settings WHERE key = ?", (MARGIN_KEY,)).fetchone()
+    if row is None:
+        return 4000
+    try:
+        value = json.loads(row[0])
+        if type(value) is int and 0 <= value < 10000:
+            return value
+    except ValueError:
+        pass
+    raise HTTPException(503, "POLZA_MARGIN_UNAVAILABLE")
+
+
 def create_polza_admin_router(
     deps: Any, probe: Callable[[str], Awaitable[dict]] = check_polza_key,
     catalog_fetch: Callable[[], Awaitable[list[dict]]] | None = None,
@@ -111,7 +125,23 @@ def create_polza_admin_router(
         deps.require_admin(request)
         configured = bool(await asyncio.to_thread(get_key))
         with closing(deps.db()) as conn, conn:
-            return result({"configured": configured, "pricing": _pricing(conn)})
+            return result({"configured": configured, "pricing": _pricing(conn), "targetMarginBps": _target_margin(conn)})
+
+    @router.put("/target-margin")
+    async def set_target_margin(request: Request) -> JSONResponse:
+        actor = deps.require_admin(request)
+        payload = await read_json(request, 128)
+        value = payload.get("targetMarginBps")
+        if set(payload) != {"targetMarginBps"} or type(value) is not int or not 0 <= value < 10000:
+            raise HTTPException(422, "POLZA_INVALID_MARGIN")
+        with closing(deps.db()) as conn, conn:
+            conn.execute(
+                "INSERT INTO admin_settings (key, value_json, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+                (MARGIN_KEY, json.dumps(value), datetime.now(timezone.utc).isoformat()),
+            )
+            audit(conn, actor, "target_margin_saved", request, {"targetMarginBps": value})
+        return result({"targetMarginBps": value})
 
     @router.put("/key")
     async def save(request: Request) -> JSONResponse:

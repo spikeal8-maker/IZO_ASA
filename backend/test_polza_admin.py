@@ -369,3 +369,28 @@ def test_real_key_replacement_stays_pending_without_old_balance(monkeypatch) -> 
         assert await old == ("", True)
 
     asyncio.run(verify())
+
+def test_target_margin_is_persistent_admin_preference_not_a_price_or_publication(admin_app):
+    client, store, audit, called, db = admin_app
+    prefix = "/api/admin/polza"
+    c = client()
+    settings = c.get(prefix + "/settings").json()
+    assert settings["targetMarginBps"] == 4000
+    assert c.put(prefix + "/target-margin", json={"targetMarginBps": 3575}, headers={"Authorization": "wrong"}).status_code == 403
+    for bad in [True, -1, 10000, 20.25, "40", None]:
+        assert c.put(prefix + "/target-margin", json={"targetMarginBps": bad}).status_code == 422
+    assert c.put(prefix + "/target-margin", json={"targetMarginBps": 3575, "retail": []}).status_code == 422
+    r = c.put(prefix + "/target-margin", json={"targetMarginBps": 3575})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    assert r.json() == {"targetMarginBps": 3575}
+    assert client().get(prefix + "/settings").json() == {**settings, "targetMarginBps": 3575}
+    with db() as conn:
+        assert conn.execute("SELECT key FROM admin_settings").fetchall() == [("polza_target_margin_bps_v1",)]
+    assert audit == [{"targetMarginBps": 3575}] and called == []
+    fresh = client()
+    assert fresh.put(prefix + "/target-margin", json={"targetMarginBps": 0}).json() == {"targetMarginBps": 0}
+    assert client().get(prefix + "/settings").json()["targetMarginBps"] == 0
+    assert fresh.put(prefix + "/target-margin", json={"targetMarginBps": 10000}).status_code == 422
+    assert client().get(prefix + "/settings").json() == {**settings, "targetMarginBps": 0}
+    assert audit == [{"targetMarginBps": 3575}, {"targetMarginBps": 0}] and called == []
+    assert store.get("openrouter_api_key") == "different-provider"

@@ -100,3 +100,37 @@
   .polza-tabs > button, .polza-tabs > select { min-height: 2.1rem; padding: .25rem .4rem; font-size: .79rem; }
   .polza-tabs > select { flex-basis: 7.25rem; }
 }
+
+.polza-table .api-enabled { text-align: center; }
+.polza-table .tier-checks { display: grid; grid-template-columns: repeat(5,minmax(41px,1fr)); align-items: center; gap: .28rem; }
+.polza-table .tier-checks label { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 34px; cursor: pointer; white-space: nowrap; color: var(--muted); font-weight: 800; font-size: .66rem; }
+.polza-table .tier-checks :is(label,span) { letter-spacing: 0; text-transform: none; }
+.polza-table .tier-head { font-size: 10px; text-align: center; }
+.polza-admin .polza-table :is(.tier-checks,.api-enabled) input[type='checkbox'] { width: 1rem; height: 1rem; min-height: 1rem; margin: 0; accent-color: var(--lime, #b7ee36); }
+.polza-table .tier-checks input:checked + span { color: var(--lime); }
+.polza-table .polza-retail-editor { min-inline-size: 9.5rem; display: grid; align-content: start; gap: .15rem; margin: 0; padding: 0; border: 0; background: transparent; }
+.polza-table .polza-inline-actions { display: flex; gap: .2rem; }
+.polza-table .polza-inline-actions button { padding: .18rem .35rem; min-height: 1.65rem; font-size: .75rem; white-space: nowrap; }
+.polza-table .polza-retail-editor > details { margin: 0; border: 0; padding: 0; background: none; }
+.polza-table .polza-retail-editor > details > summary { cursor: pointer; font-size: .75rem; }
+.polza-margin-saved { align-self: center; white-space: nowrap; }
+.polza-row-draft { color: var(--lime); font-size: .69rem; }
+.polza-media-inline .tier-checks { grid-template-columns: repeat(4,minmax(38px,1fr)); }
+.polza-media-inline .polza-compact-price { display: grid; width: max-content; gap: .15rem; }
+.polza-media-inline .polza-media-terms { font-size: .75rem; margin-top: .2rem; }
+.polza-media-access > p { font-size: .8rem; margin: .15rem 0 .4rem; }
+.polza-table .polza-cell-drafts input { width: 4.65rem; }
+.polza-matrix-controls input[aria-label='Целевая маржа, процентов'] { width: 5.2rem; }
+@media (max-width: 600px) {
+  .polza-admin .polza-text-table, .polza-admin .polza-text-table > tbody { display: block; min-width: 0; }
+  .polza-admin .polza-text-table > thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .polza-admin .polza-text-table :is(.polza-group-row,.polza-group-row > th) { display: block; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .1rem; padding: .3rem 0; align-items: start; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) > td { display: block; min-width: 0; padding: .28rem .4rem; overflow-wrap: anywhere; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) > td:is(:nth-child(3),:nth-child(4),:nth-child(6)) { grid-column: 1/-1; }
+  .polza-admin .polza-text-table .polza-cell-active { text-align: left; }
+  .polza-admin .polza-text-table .polza-cell-active label:after { content: "Показ"; font-size: .75rem; }
+  .polza-admin .polza-text-table .tier-checks label { min-height: 36px; }
+  .polza-admin .polza-text-table .polza-cell-drafts input { width: 100%; }
+  .polza-admin .polza-text-table .polza-cell-drafts label { flex: 1 1 0; min-width: 0; }
+}
