@@ -10,11 +10,12 @@ type Props = {
   onAccepted: (job: GenerationContract) => void | Promise<void>
   tryAcquire?: () => boolean
   layout?: 'phone'
+  ownerSignal?: AbortSignal
 }
 
 const rub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 8 })
 
-export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout }: Props): ReactElement | null {
+export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout, ownerSignal }: Props): ReactElement | null {
   const [quote, setQuote] = useState<PolzaQuote | null>(null)
   const [pending, setPending] = useState(false)
   const [open, setOpen] = useState(false)
@@ -26,19 +27,22 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
   useLayoutEffect(() => {
     const controller = new AbortController()
     scope.current = controller
-    return () => controller.abort()
-  }, [account])
+    const invalidate = () => controller.abort()
+    if (ownerSignal?.aborted) invalidate()
+    else ownerSignal?.addEventListener('abort', invalidate, { once: true })
+    return () => { ownerSignal?.removeEventListener('abort', invalidate); invalidate() }
+  }, [account, ownerSignal])
 
   useEffect(() => {
     const controller = new AbortController()
     void Promise.resolve().then(() => {
-      if (!controller.signal.aborted) setPending(Boolean(readPolzaAttempt(account)))
+      if (!controller.signal.aborted && !ownerSignal?.aborted) setPending(Boolean(readPolzaAttempt(account)))
     }).catch(() => undefined)
     void fetchPolzaQuote(controller.signal).then((value) => {
-      if (!controller.signal.aborted) setQuote(value)
+      if (!controller.signal.aborted && !ownerSignal?.aborted) setQuote(value)
     }).catch(() => undefined)
     return () => controller.abort()
-  }, [account, run])
+  }, [account, run, ownerSignal])
 
   async function submit() {
     const signal = scope.current?.signal

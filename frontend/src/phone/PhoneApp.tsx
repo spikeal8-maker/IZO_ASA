@@ -179,6 +179,8 @@ export default function PhoneApp() {
   const meRevision = useRef(0)
   const resolvedOwner = useRef<string | null | undefined>(undefined)
   const [imageWorkspaceVersion, setImageWorkspaceVersion] = useState(0)
+  const imageOwnerScope = useRef<AbortController | null>(null)
+  const [imageOwnerSignal, setImageOwnerSignal] = useState<AbortSignal>()
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const revision = ++meRevision.current
@@ -200,8 +202,13 @@ export default function PhoneApp() {
           // The first resolution only enables account-scoped offers. Actual
           // account transitions discard the previous workspace and handoff.
           if (resolvedOwner.current !== undefined && resolvedOwner.current !== nextOwner) {
+            imageOwnerScope.current?.abort()
             try { sessionStorage.removeItem('izo.phone.image.prompt') } catch { /* Storage may be unavailable. */ }
             setImageWorkspaceVersion((version) => version + 1)
+          }
+          if (!imageOwnerScope.current || imageOwnerScope.current.signal.aborted) {
+            imageOwnerScope.current = new AbortController()
+            setImageOwnerSignal(imageOwnerScope.current.signal)
           }
           resolvedOwner.current = nextOwner
           setMe(payload)
@@ -291,7 +298,7 @@ export default function PhoneApp() {
       {error && manifest && !offline && <div className="phone-warning" role="status">Не удалось обновить настройки <button type="button" onClick={() => void refresh()}>Повторить</button></div>}
 
       <div className="phone-content">
-        {current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
+        {current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} ownerSignal={imageOwnerSignal} offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
           <section className="phone-not-found"><h1>Такого раздела нет</h1><button type="button" onClick={() => navigate(manifest.defaultRoute, true)}>Открыть картинки</button></section>
         )}
       </div>

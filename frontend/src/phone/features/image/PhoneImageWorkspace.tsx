@@ -77,7 +77,7 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   return <div className="phone-image-viewer" role="dialog" aria-modal="true" aria-label="Просмотр изображения"><button type="button" aria-label="Закрыть" onClick={onClose}><X /></button><span>{scaleLabel}%</span><img ref={imageRef} src={src} alt="Результат крупным планом" draggable={false} onDoubleClick={toggle} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); if (pointers.current.size === 2) { const [a, b] = [...pointers.current.values()]; transform.current.pinchDistance = Math.hypot(a.x - b.x, a.y - b.y); transform.current.pinchScale = transform.current.scale } }} onPointerMove={(event) => { const previous = pointers.current.get(event.pointerId); if (!previous) return; pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); if (pointers.current.size >= 2) { const [a, b] = [...pointers.current.values()]; transform.current.scale = Math.max(1, Math.min(5, transform.current.pinchScale * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, transform.current.pinchDistance))) } else if (transform.current.scale > 1) { transform.current.x += event.clientX - previous.x; transform.current.y += event.clientY - previous.y } apply() }} onPointerUp={(event) => pointers.current.delete(event.pointerId)} onPointerCancel={(event) => pointers.current.delete(event.pointerId)} /></div>
 }
 
-export default function PhoneImageWorkspace({ offline, accountId }: { offline: boolean; accountId?: string }) {
+export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }: { offline: boolean; accountId?: string; ownerSignal?: AbortSignal }) {
   const [tab, setTab] = useState<'describe' | 'edit' | 'draw'>('describe')
   const [prompt, setPrompt] = useState(() => sessionStorage.getItem('izo.phone.image.prompt') || '')
   const [ratio, setRatio] = useState<Ratio>('1:1')
@@ -102,8 +102,11 @@ export default function PhoneImageWorkspace({ offline, accountId }: { offline: b
   useLayoutEffect(() => {
     const controller = new AbortController()
     lifetime.current = controller
-    return () => controller.abort()
-  }, [])
+    const invalidate = () => controller.abort()
+    if (ownerSignal?.aborted) invalidate()
+    else ownerSignal?.addEventListener('abort', invalidate, { once: true })
+    return () => { ownerSignal?.removeEventListener('abort', invalidate); invalidate() }
+  }, [ownerSignal])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [viewer, setViewer] = useState(false)
@@ -157,7 +160,7 @@ export default function PhoneImageWorkspace({ offline, accountId }: { offline: b
     try {
       const completed = await waitForPhoneJob(job.id, { signal, onChange: (snapshot) => { if (!signal.aborted) setProgress(snapshot.progress) } })
       if (signal.aborted) return
-      if (completed.modality !== 'image' || completed.status !== 'completed' || !completed.result?.url) throw new Error(completed.message || 'Изображение не создано.')
+      if (completed.id !== job.id || completed.modality !== 'image' || completed.status !== 'completed' || !completed.result?.url) throw new Error(completed.message || 'Изображение не создано.')
       setResult(completed.result.url); setResultId(completed.result.id || ''); setProgress(100)
       void loadPhoneGallery(signal).then((items) => { if (!signal.aborted) setHistory(items) }).catch(() => undefined)
     } catch (caught) {
@@ -210,6 +213,7 @@ export default function PhoneImageWorkspace({ offline, accountId }: { offline: b
         key={accountId}
         account={accountId}
         layout="phone"
+        ownerSignal={ownerSignal}
         prompt={prompt}
         disabled={busy || offline}
         tryAcquire={() => {

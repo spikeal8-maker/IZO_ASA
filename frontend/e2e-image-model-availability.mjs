@@ -5,7 +5,7 @@ import process from 'node:process'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
-import { verifyInitialPhoneImageIdentity } from './e2e-phone-image-initial-identity-scenario.mjs'
+import { verifyInitialPhoneImageIdentity, verifyPhoneImageOwnerTransition } from './e2e-phone-image-initial-identity-scenario.mjs'
 
 const webPort = Number(process.env.E2E_IMAGE_AVAILABILITY_WEB_PORT || 5248)
 const webOrigin = `http://127.0.0.1:${webPort}`
@@ -323,6 +323,7 @@ try {
   await runChatMediaScenario(browser)
   await runPolzaPhoneScenario(browser)
   await verifyInitialPhoneImageIdentity(browser,{webOrigin,installMocks,assert})
+  await verifyPhoneImageOwnerTransition(browser,{webOrigin,installMocks,assert,json})
   console.log('IMAGE_DESKTOP_LOCKED_AND_PHONE_EMPTY_ENABLED '+counts.join(','))
   assert(counts.every(count => count === 0), 'Unavailable image model or no-catalog action is visible')
 } finally {
