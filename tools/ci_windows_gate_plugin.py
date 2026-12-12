@@ -21,6 +21,8 @@ class GateEvidence:
         self.phases: dict[str, dict[str, str]] = {}
         self.finished: set[str] = set()
         self.invalid = False
+        self.phase_ms: dict[str, int] = {}
+        self.timing_valid = True
 
     @pytest.hookimpl(trylast=True)
     def pytest_collection_modifyitems(self, config, items):
@@ -38,9 +40,16 @@ class GateEvidence:
     def pytest_runtest_logreport(self, report):
         if type(report).__name__.lower().startswith("subtest"):
             return
-        phases = self.phases.setdefault(node_id(report.nodeid), {})
+        identity = node_id(report.nodeid)
+        phases = self.phases.setdefault(identity, {})
         if report.when in phases or report.when not in ("setup", "call", "teardown"):
             self.invalid = True
+        else:
+            seconds = getattr(report, "duration", None)
+            if type(seconds) in (float, int) and 0 <= seconds < 86400:
+                self.phase_ms[identity] = self.phase_ms.get(identity, 0) + round(1000 * seconds)
+            else:
+                self.timing_valid = False
         outcome = "xfailed" if report.skipped and hasattr(report, "wasxfail") else report.outcome
         phases[report.when] = outcome
 
@@ -49,6 +58,22 @@ class GateEvidence:
         if item in self.finished:
             self.invalid = True
         self.finished.add(item)
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_terminal_summary(self, terminalreporter, exitstatus, config):
+        if exitstatus != pytest.ExitCode.OK or self.invalid or not self.timing_valid:
+            return
+        selected = set(self.assignments[self.shard])
+        if selected != self.finished or selected != self.phase_ms.keys():
+            return
+        modules: dict[str, list[int]] = {}
+        for case, elapsed in self.phase_ms.items():
+            module = case.partition("::")[0]
+            counters = modules.setdefault(module, [0, 0])
+            counters[0] += elapsed
+            counters[1] += 1
+        data = {"schema": 1, "shard": self.shard, "modules": modules}
+        terminalreporter.write_line("IZO_WINDOWS_MODULE_TIMING " + json.dumps(data, sort_keys=True, separators=(",", ":")))
 
     def pytest_sessionfinish(self, session, exitstatus):
         if exitstatus != pytest.ExitCode.OK:
