@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-POLZA-MEDIA-EXPLICIT-APPLY-001"
+baseSha = "867e9b892b0702e86ae74bcc37958c9a8c27da1f"
+goal = "Make paid image and video model policy edits require the explicit row save action, matching text models."
+userOutcome = "Entering prices or changing tariffs remains a draft, and the last saved visibility is always visible."
+beforeScenario = "Pressing Enter from an image or video price input publishes the fully filled pending policy."
+afterScenario = "Enter is inert in policy fields; only the visible row button applies validated changes."
+nonGoals = [
+  "Do not enable models, publish actual prices, change backend rules, or make paid requests.",
+]
+declaredFiles = [
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-MEDIA-EXPLICIT-APPLY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 130
+acceptance = [
+  "Draft label is distinct from saved visibility for both media modes.",
+  "Entering an amount and pressing Enter sends no write; explicit save retains native validation and makes one write.",
+  "No runtime or entitlement changes outside the saved operation.",
+]
+requiredEvidence = [
+  "Isolated exact browser tests in image and video admin routes, exact CI, and pinned frontend stage.",
+]
+targetedTests = [
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "Reuse existing form and row styles without adding an endpoint.",
+]
+forbiddenOperations = [
+  "Do not write live policy during verification or call paid providers.",
+]
+rollbackBoundary = "Frontend only; no datastore change on deploy."
