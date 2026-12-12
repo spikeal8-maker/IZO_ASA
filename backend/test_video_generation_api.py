@@ -396,44 +396,30 @@ def test_video_generate_persists_real_source_thumbnail_and_returns_lineage(video
 def test_local_ltx_uses_existing_video_api_and_daily_tokens(
     video_api: TestClient,
     monkeypatch,
-    tmp_path: Path,
 ):
-    workflow = {
-        "0": {
-            "class_type": "UnetLoaderGGUF",
-            "inputs": {"unet_name": "ltx-2.3-22b-distilled-1.1-Q3_K_M.gguf"},
-        },
-        "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "positive prompt"}},
-        "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "bad"}},
-        "3": {"class_type": "INTConstant", "inputs": {"value": 49}},
-        "4": {
-            "class_type": "EmptyLTXVLatentVideo",
-            "inputs": {"width": 832, "height": 480, "length": ["3", 0], "batch_size": 1},
-        },
-        "5": {"class_type": "LTXVScheduler", "inputs": {"steps": 8}},
-        "6": {"class_type": "RandomNoise", "inputs": {"noise_seed": 1}},
-        "7": {
-            "class_type": "VHS_VideoCombine",
-            "inputs": {"filename_prefix": "test", "format": "video/h264-mp4", "frame_rate": 24},
-        },
-    }
-    workflow_path = tmp_path / "ltx-api.json"
-    workflow_path.write_text(json.dumps(workflow), encoding="utf-8")
+    workflow_path = Path(__file__).with_name("workflows") / "ltx23_t2v_api.json"
     monkeypatch.setattr(main, "LOCAL_LTX_ENABLED", True)
     monkeypatch.setattr(main, "LOCAL_LTX_WORKFLOW_API_PATH", workflow_path)
 
-    async def ready(_self):
+    async def ready(_self, *, strict=False):
+        assert strict
         return {"ready": True, "device": "test-gpu"}
+
+    async def workflow_ready(_self, *, profile, workflow_path):
+        assert profile.model_id == "local/ltx-2.3-fast-q3" and workflow_path.is_file()
+        return {"ok": True}
 
     async def submit(_self, prompt, *, client_id):
         assert client_id.startswith("video_")
-        assert prompt["1"]["inputs"]["text"] == "camera moves slowly"
+        assert any(node["class_type"] == "CLIPTextEncode" and node["inputs"]["text"] == "camera moves slowly"
+                   for node in prompt.values())
         return "comfy-ltx-1"
 
     async def status(_self, _prompt_id):
         return {"status": "pending", "progress": 15}
 
     monkeypatch.setattr(main.ltx_video.ComfyLtxClient, "readiness", ready)
+    monkeypatch.setattr(main.ltx_video.ComfyLtxClient, "check_workflow_requirements", workflow_ready)
     monkeypatch.setattr(main.ltx_video.ComfyLtxClient, "submit", submit)
     monkeypatch.setattr(main.ltx_video.ComfyLtxClient, "status", status)
 

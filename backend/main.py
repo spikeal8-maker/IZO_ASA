@@ -16074,7 +16074,7 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
                     else len((((config.get("access") or {}).get(mode) or {}).get(plan)) or []) + len(ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile))
                 ),
                 "reason": (
-                    "Нет доступных моделей для этого режима."
+                    "В админке не включены модели для этого режима."
                     if not (config.get("enabled") or {}).get(mode) and not ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile)
                     else ""
                     if trusted is None and modes[mode]

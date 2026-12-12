@@ -27,6 +27,7 @@ declaredFiles = [
   "tasks/IZO-LOCAL-VIDEO-PUBLIC-READINESS-001.toml",
 ]
 allowedPatterns = [
+  "backend/test_video_generation_api.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -65,3 +66,8 @@ forbiddenOperations = [
   "No production or provider changes, network jobs, spend or user-sensitive data in tests.",
 ]
 rollbackBoundary = "Revert code only; no settings, credentials or state migration."
+
+[[scopeExpansions]]
+path = "backend/test_video_generation_api.py"
+reason = "Keep the existing local video API and accounting characterization honest under the new read-only workflow prerequisite"
+recordedAtUtc = "2026-12-12T13:26:50.263357Z"

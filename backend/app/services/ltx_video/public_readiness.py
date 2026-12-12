@@ -9,7 +9,9 @@ from pathlib import Path
 from .client import ComfyLtxClient
 from .profiles import LtxProfile, resolve_local_ltx_profile
 
-PUBLIC_READINESS_TIMEOUT_SECONDS = 2.0
+# A single wall-time budget covers both fixed metadata reads, including client setup.
+# The shorter 2 s budget cancelled a healthy probe under ordinary Windows load.
+PUBLIC_READINESS_TIMEOUT_SECONDS = 4.0
 POSITIVE_CACHE_SECONDS = 10.0
 NEGATIVE_CACHE_SECONDS = 3.0
 DEFAULT_PROFILE = "local/ltx-2.3-fast-q3"
