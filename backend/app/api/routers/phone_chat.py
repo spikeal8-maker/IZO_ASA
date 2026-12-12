@@ -9,7 +9,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -23,6 +23,8 @@ from ...config import load_provider_endpoint_policy
 from ...integrations import izo_free_search
 from ...integrations.llama_cpp import fetch_llama_cpp_models_status, stream_llama_cpp_chat_message
 from ...integrations.ollama import request_ollama_chat_message
+from ...integrations.polza_balance import check_polza_key
+from ...integrations.polza_health import for_application
 from ...integrations.openrouter import (
     extract_openrouter_generation_cost,
     format_openrouter_public_error,
@@ -142,6 +144,7 @@ class PhoneChatDependencies:
     # a fixture transport; production reads the secret store and the private socket.
     polza_api_key: Callable[[], str] | None = None
     polza_transport: Callable[[], Any] | None = None
+    polza_health_probe: Callable[[str], Awaitable[dict]] = check_polza_key
 
 
 def _chat_config(deps: PhoneChatDependencies) -> dict[str, Any]:
@@ -771,8 +774,28 @@ async def route_phone_chat(
     return reply, payload, provider, model, public_model_id, token_cost, token_kind
 
 
+async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> str:
+    health = for_application(request.app.state)
+
+    async def current_key() -> str:
+        return await asyncio.to_thread(polza_text_route.ready_key, deps.polza_api_key, deps.polza_transport)
+
+    async def refresh() -> str:
+        sample = await health.refresh(current_key, deps.polza_health_probe)
+        if sample.status != "OK":
+            return ""
+        key = await current_key()
+        return key if health.allows_new(key) else ""
+
+    try:
+        # The app cache owns the probe; listing and free chat must not wait on it.
+        return await asyncio.wait_for(refresh(), 2.0)
+    except asyncio.TimeoutError:
+        return ""
+
 async def _polza_phone_chat_turn(
     *,
+    request: Request,
     deps: PhoneChatDependencies,
     user_id: str,
     req: PhoneChatRequest,
@@ -793,7 +816,7 @@ async def _polza_phone_chat_turn(
         entitlement = polza_text_route.polza_entitlement(conn, public_model_id, plan)
     if entitlement is None:
         raise HTTPException(400, "Эта модель чата сейчас недоступна.")
-    api_key = polza_text_route.ready_key(deps.polza_api_key, deps.polza_transport)
+    api_key = await _healthy_polza_key(request, deps)
     if not api_key:
         raise HTTPException(503, "Платный текстовый сервис временно недоступен.")
     quote = entitlement["quote"]
@@ -1092,10 +1115,11 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
-        if (deps.connect_db is not None and config.get("enabled") is not False
-                and polza_text_route.ready_key(deps.polza_api_key, deps.polza_transport)):
+        if deps.connect_db is not None and deps.polza_api_key is not None and config.get("enabled") is not False:
             with deps.connect_db() as conn:
-                models.extend(polza_text_route.polza_chat_models(conn, plan))
+                polza_models = polza_text_route.polza_chat_models(conn, plan)
+            if polza_models and await _healthy_polza_key(request, deps):
+                models.extend(polza_models)
         default_model = str(config.get("defaultModel") or chat_model_defaults.LOCAL_CHAT_ALIAS)
         available_ids = {str(item["id"]) for item in models if item.get("available", True)}
         if default_model not in available_ids:
@@ -1148,7 +1172,7 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         polza_id = routed_req.modelId or (config.get("defaultModel") if routed_req.route == "auto" else None)
         if polza_text_route.polza_is_provider(polza_id):
             return await _polza_phone_chat_turn(
-                deps=deps, user_id=user_id, req=routed_req.model_copy(update={"modelId": polza_id}), config=config,
+                request=request, deps=deps, user_id=user_id, req=routed_req.model_copy(update={"modelId": polza_id}), config=config,
                 plan=plan, fingerprint=fingerprint, lifecycle=lifecycle,
             )
         try:

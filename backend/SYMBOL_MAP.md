@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 274
+- Routes: 275
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -260,31 +260,32 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | DELETE | `/api/admin/openrouter/key` | `delete` | 101 | admin |
 | GET | `/config` | `audio_config` | 124 | public/optional/review |
 | POST | `/speech` | `generate_speech` | 136 | public/optional/review |
-| GET | `/api/phone/chat/threads` | `phone_chat_threads` | 921 | public/optional/review |
-| POST | `/api/phone/chat/threads` | `phone_chat_thread_create` | 929 | public/optional/review |
-| PATCH | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_update` | 943 | public/optional/review |
-| DELETE | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_delete` | 955 | public/optional/review |
-| GET | `/api/phone/chat/threads/{thread_id}/messages` | `phone_chat_thread_messages` | 967 | public/optional/review |
-| PATCH | `/api/phone/chat/threads/{thread_id}/messages/{message_id}/tools` | `phone_chat_message_tools` | 979 | public/optional/review |
-| GET | `/api/phone/chat/models` | `phone_chat_models` | 991 | public/optional/review |
-| POST | `/api/phone/chat` | `phone_chat` | 1111 | public/optional/review |
-| POST | `/api/phone/chat/stream` | `phone_chat_stream` | 1319 | public/optional/review |
+| GET | `/api/phone/chat/threads` | `phone_chat_threads` | 944 | public/optional/review |
+| POST | `/api/phone/chat/threads` | `phone_chat_thread_create` | 952 | public/optional/review |
+| PATCH | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_update` | 966 | public/optional/review |
+| DELETE | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_delete` | 978 | public/optional/review |
+| GET | `/api/phone/chat/threads/{thread_id}/messages` | `phone_chat_thread_messages` | 990 | public/optional/review |
+| PATCH | `/api/phone/chat/threads/{thread_id}/messages/{message_id}/tools` | `phone_chat_message_tools` | 1002 | public/optional/review |
+| GET | `/api/phone/chat/models` | `phone_chat_models` | 1014 | public/optional/review |
+| POST | `/api/phone/chat` | `phone_chat` | 1135 | public/optional/review |
+| POST | `/api/phone/chat/stream` | `phone_chat_stream` | 1343 | public/optional/review |
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 106 | public/optional/review |
-| PUT | `/key` | `save` | 113 | public/optional/review |
-| DELETE | `/key` | `remove` | 129 | public/optional/review |
-| POST | `/key/check` | `check` | 140 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 148 | public/optional/review |
-| GET | `/catalog` | `catalog` | 180 | public/optional/review |
-| POST | `/catalog/refresh` | `catalog_refresh` | 189 | public/optional/review |
-| GET | `/image-policy` | `get_image_policy` | 221 | public/optional/review |
-| PUT | `/image-policy` | `put_image_policy` | 230 | public/optional/review |
-| GET | `/video-policy` | `get_video_policy` | 257 | public/optional/review |
-| PUT | `/video-policy` | `put_video_policy` | 266 | public/optional/review |
-| GET | `/retail` | `get_retail` | 285 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 295 | public/optional/review |
+| GET | `/settings` | `settings` | 110 | public/optional/review |
+| PUT | `/key` | `save` | 117 | public/optional/review |
+| DELETE | `/key` | `remove` | 134 | public/optional/review |
+| POST | `/key/check` | `check` | 146 | public/optional/review |
+| GET | `/health` | `health_status` | 152 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 159 | public/optional/review |
+| GET | `/catalog` | `catalog` | 191 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 200 | public/optional/review |
+| GET | `/image-policy` | `get_image_policy` | 232 | public/optional/review |
+| PUT | `/image-policy` | `put_image_policy` | 241 | public/optional/review |
+| GET | `/video-policy` | `get_video_policy` | 268 | public/optional/review |
+| PUT | `/video-policy` | `put_video_policy` | 277 | public/optional/review |
+| GET | `/retail` | `get_retail` | 296 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 306 | public/optional/review |
 | GET | `/offer` | `offer` | 30 | public/optional/review |
 | POST | `/generate` | `generate` | 38 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |
