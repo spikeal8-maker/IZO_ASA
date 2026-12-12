@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import asyncio
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+from .profiles import LtxProfile
+from .workflow import LtxWorkflowError, build_ltx_prompt
 
 
 class LtxComfyError(RuntimeError):
@@ -93,6 +99,81 @@ class ComfyLtxClient:
                 response.raise_for_status()
         except httpx.HTTPError as exc:
             raise LtxComfyError(f"Cannot release LTX GPU memory: {exc}") from exc
+
+    async def check_workflow_requirements(
+        self, *, profile: LtxProfile, workflow_path: Path
+    ) -> dict[str, Any]:
+        """Inspect the exact full generation graph without submitting a job."""
+        empty: dict[str, Any] = {"missing_nodes": [], "missing_models": [], "unverified_models": []}
+        try:
+            graph = build_ltx_prompt(
+                workflow_path, profile=profile, text="readiness check",
+                duration=min(profile.durations), filename_prefix="readiness",
+            )
+            classes = {node["class_type"] for node in graph.values()}
+            fields = {
+                "UnetLoaderGGUF": ("unet_name",),
+                "DualCLIPLoaderGGUF": ("clip_name1", "clip_name2"),
+                "VAELoaderKJ": ("vae_name",),
+            }
+            models = {
+                (node["class_type"], name, model)
+                for node in graph.values()
+                for name in fields.get(node["class_type"], ())
+                if isinstance(model := node.get("inputs", {}).get(name), str) and model
+            }
+        except (LtxWorkflowError, OSError, TypeError, ValueError, KeyError, AttributeError):
+            return {**empty, "code": "invalid_workflow", "ok": False}
+        if not models:
+            return {**empty, "code": "invalid_workflow", "ok": False}
+
+        try:
+            limit = min(self.timeout_seconds, 4.0)
+            async with asyncio.timeout(limit), httpx.AsyncClient(
+                timeout=limit, follow_redirects=False, trust_env=False
+            ) as client:
+                async with client.stream("GET", f"{self.base_url.rstrip('/')}/object_info") as response:
+                    response.raise_for_status()
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=65536):
+                        body.extend(chunk)
+                        if len(body) > 8 * 1024 * 1024:
+                            return {**empty, "code": "metadata_unavailable", "ok": False}
+            metadata = json.loads(body)
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError):
+            return {**empty, "code": "metadata_unavailable", "ok": False}
+        if not isinstance(metadata, dict) or not metadata:
+            return {**empty, "code": "metadata_unavailable", "ok": False}
+
+        missing_nodes = sorted(kind for kind in classes if not isinstance(metadata.get(kind), dict))
+        missing_models: set[str] = set()
+        unverified_models: set[str] = set()
+        for kind, field, model in models:
+            spec = metadata.get(kind)
+            inputs = spec.get("input") if isinstance(spec, dict) else None
+            choices = None
+            for group in ("required", "optional"):
+                group_fields = inputs.get(group) if isinstance(inputs, dict) else None
+                field_spec = group_fields.get(field) if isinstance(group_fields, dict) else None
+                if isinstance(field_spec, list) and field_spec:
+                    if isinstance(field_spec[0], list):
+                        choices = field_spec[0]
+                    elif field_spec[0] == "COMBO" and len(field_spec) > 1 and isinstance(field_spec[1], dict):
+                        choices = field_spec[1].get("options")
+                if isinstance(choices, list):
+                    break
+            if not isinstance(choices, list) or not all(isinstance(item, str) for item in choices):
+                unverified_models.add(model)
+            elif model not in choices:
+                missing_models.add(model)
+        ok = not (missing_nodes or missing_models or unverified_models)
+        return {
+            "code": "ready" if ok else "dependencies",
+            "ok": ok,
+            "missing_nodes": missing_nodes,
+            "missing_models": sorted(missing_models),
+            "unverified_models": sorted(unverified_models),
+        }
 
     def view_url(self, output: dict[str, str]) -> str:
         filename = quote(output["filename"], safe="")
