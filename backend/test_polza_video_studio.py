@@ -203,3 +203,33 @@ def test_http_balance_check_gates_only_eligible_new_video_and_replays_accepted(a
         assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale)).json() == first.json()
     assert _counts(db) == (1, 1, 1)
     assert current["reads"] == 4
+
+
+def test_video_admission_refreshes_expired_health_without_user_repricing(app_video):
+    from app.integrations.polza_health import ProviderHealth
+
+    _, db, flags, sale = app_video
+    current = {"tick": 100.0, "reads": 0}
+    async def probe(_key):
+        current["reads"] += 1
+        return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                "balanceRub": {"amount": "20", "available": "20"}}
+    app = FastAPI()
+    app.state.izo_polza_provider_health = ProviderHealth(clock=lambda: current["tick"])
+    app.include_router(flags["app_factory"](balance_key=lambda: str(31), balance_probe=probe))
+    with TestClient(app) as client:
+        assert client.get(_PATH+"/offer", headers={"x-test-owner": "u1"}).status_code == 200
+        assert current["reads"] == 1
+        current["tick"] += 91
+        changed_quote = {**_headers(sale), "X-IZO-Video-Quote": "0"*64}
+        assert client.post(_PATH+"/generate", json=_BODY, headers=changed_quote).status_code == 409
+        flags["sale"] = None
+        assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale)).status_code == 503
+        assert current["reads"] == 1 and _counts(db) == (0, 0, 0)
+        flags["sale"] = sale
+        first = client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale))
+        assert first.status_code == 200 and current["reads"] == 2
+        current["tick"] += 91
+        assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale)).json() == first.json()
+        assert current["reads"] == 2
+    assert _counts(db) == (1, 1, 1)

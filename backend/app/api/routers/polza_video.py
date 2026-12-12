@@ -73,17 +73,23 @@ def create_polza_video_router(
             raise HTTPException(exc.status,exc.code,headers=cache_headers) from None
 
     @router.post("/generate")
-    def generate(body: Body, request: Request) -> JSONResponse:
-        trusted = require_user(request)
+    async def generate(body: Body, request: Request) -> JSONResponse:
+        trusted = await asyncio.to_thread(require_user, request)
         # Keep the client-facing purchase rejection explicit for a definitive
         # pre-admission invalid request. Unknown server failures are not releases.
         if body.model != MODEL or type(body.duration) is not int or body.generateAudio is not False:
             raise HTTPException(422,"POLZA_VIDEO_INVALID_REQUEST",headers=cache_headers)
         try:
-            result = studio.submit(trusted["legacy_user_id"],VideoIntent(body.prompt),
-                                   key=request.headers.get("Idempotency-Key",""),
-                                   quote_id=request.headers.get("X-IZO-Video-Quote",""),
-                                   check_new=lambda: verify_social(trusted), check_funds=funds_guard(request))
+            purchase = dict(key=request.headers.get("Idempotency-Key",""),
+                            quote_id=request.headers.get("X-IZO-Video-Quote",""),
+                            check_new=lambda: verify_social(trusted))
+            user_id, intent = trusted["legacy_user_id"], VideoIntent(body.prompt)
+            existing = await asyncio.to_thread(studio.preflight, user_id, intent, **purchase)
+            if existing is not None:
+                return JSONResponse(existing,headers=cache_headers)
+            await refresh_health(request)
+            result = await asyncio.to_thread(studio.submit, user_id, intent,
+                                             check_funds=funds_guard(request), **purchase)
             return JSONResponse(result,headers=cache_headers)
         except VideoStudioError as exc:
             raise HTTPException(exc.status,exc.code,headers=cache_headers) from None
