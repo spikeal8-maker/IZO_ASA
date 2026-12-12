@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
+import { parseRubScaled, providerRubLabel } from './polzaCatalogBusiness.ts'
+import { parseMarginPercent, suggestedRubLabel } from './polzaAdminQuote.ts'
 
 const tiers = [['mini', 'Мини'], ['plus', 'Плюс'], ['pro', 'Про'], ['business', 'Бизнес']] as const
 const money = [['retailRub','Цена изображения, ₽'], ['creditRub','Цена одного кредита, ₽'],
@@ -21,7 +23,7 @@ const errors: Record<string,string> = {
   VIDEO_PRICE_UNCONFIRMED: 'Не удалось подтвердить цену поставщика для видео.',
 }
 
-export function AdminPolzaImagePolicy({disabled, media='image'}: {disabled?: boolean; media?: 'image' | 'video'}) {
+export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onDirtyChange}: {disabled?: boolean; media?: 'image' | 'video'; marginInput: string; onDirtyChange: (dirty: boolean) => void}) {
   const video = media === 'video'
   const route = '/admin/polza/' + media + '-policy'
   const [state,setState]=useState<State | null>(null)
@@ -29,6 +31,8 @@ export function AdminPolzaImagePolicy({disabled, media='image'}: {disabled?: boo
   const [busy,setBusy]=useState(false)
   const [feedback,setFeedback]=useState('')
   const [reload,setReload]=useState(0)
+  const dirty = !!state && !!draft && JSON.stringify(state.policy) !== JSON.stringify(draft)
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
 
   useEffect(()=>{
     let current=true
@@ -56,11 +60,19 @@ export function AdminPolzaImagePolicy({disabled, media='image'}: {disabled?: boo
     finally {setBusy(false)}
   }
 
-  return <article className="card">
+  const supplier = video ? state?.maximumKnownRub : state?.supplierRub
+  const cost = typeof supplier === 'string' ? parseRubScaled(providerRubLabel(supplier)) : null
+  const recommended = cost === null ? null : suggestedRubLabel(cost, parseMarginPercent(marginInput))
+
+  return <article className="card polza-media-access" id="polza-media-access">
     <h2>{video ? 'Видео через Пользу ИИ' : 'Изображения через Пользу ИИ'}</h2>
     <p>{video ? 'Grok Imagine Video 1.5, 1 с, 480p.' : 'Seedream 4.'} Цена поставщика: {state?.supplierRub ? state.supplierRub + (video ? ' ₽ за ролик' : ' ₽ за изображение') : 'требует подтверждения по свежему каталогу'}.</p>
     {video && state?.maximumKnownRub && <p>Верхняя цена по известным тарифам поставщика: {state.maximumKnownRub} ₽.</p>}
     {draft && <form onSubmit={save} className="polza-controls" aria-busy={busy}>
+      {recommended && <div className="polza-media-recommendation">
+        <span>При марже {marginInput}%: <strong>{recommended} ₽</strong></span>
+        <button type="button" disabled={busy || disabled} onClick={() => setDraft({...draft,retailRub:recommended})}>Перенести в проект</button>
+      </div>}
       <fieldset disabled={busy || disabled}>
         <legend>Доступ на сайте</legend>
         <label><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/> Показать выбранным тарифам</label>

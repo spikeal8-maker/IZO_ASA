@@ -8,7 +8,7 @@ import {
   isRetailEligible, loadRetail, publicPolzaId, type RetailState,
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
-import type { CatalogBusinessRow } from './polzaCatalogBusiness'
+import { GROUP_ORDER, type CatalogBusinessRow, type CatalogGroup } from './polzaCatalogBusiness.ts'
 import './adminPolza.css'
 
 const endpoint = '/admin/polza'
@@ -112,12 +112,18 @@ export default function AdminPolza() {
   const [message, setMessage] = useState('')
   const [balance, setBalance] = useState<Balance | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
-  const [margin, setMargin] = useState('')
+  const [margin, setMargin] = useState('40')
+  const [group, setGroup] = useState<CatalogGroup | 'all'>(() => {
+    const value = new URLSearchParams(window.location.search).get('polzaType')
+    return value === 'all' || GROUP_ORDER.includes(value as CatalogGroup) ? value as CatalogGroup | 'all' : 'text'
+  })
   const [drafts, setDrafts] = useState<Record<string, DraftEdit>>({})
   const [approvedQuotes, setApprovedQuotes] = useState<Record<string, Recommendation>>({})
   const [retail, setRetail] = useState<RetailState | null>(null)
   const [retailError, setRetailError] = useState('')
-  const [editing, setEditing] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ id: string; enabled?: boolean } | null>(null)
+  const [accessDirty, setAccessDirty] = useState(false)
+  const [mediaDirty, setMediaDirty] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [health, setHealth] = useState<ProviderHealth | null>(null)
   const [healthPhase, setHealthPhase] = useState<HealthPhase>('loading')
@@ -181,7 +187,6 @@ export default function AdminPolza() {
   const staleIds = new Set(Object.values(approvedQuotes).filter((quote) =>
     !!catalog?.lastError || !stillMatchesRecommendation(byId.get(quote.modelId), quote),
   ).map((quote) => quote.modelId))
-  const editingRow = editing && byId.get(editing)
 
   // Prefill eligible text rows with their saved draft prices once, without saving.
   const prefilled = useMemo(() => {
@@ -305,11 +310,12 @@ export default function AdminPolza() {
     })
   }
 
+  const confirmed = healthPhase === 'ready' && !health?.stale ? health : null
   return <section className="polza-admin" aria-busy={busy}>
+    <div className="polza-overview">
     <article className="card polza-connection">
-      <h2>Подключение Polza AI</h2>
-      <button type="button" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>
-        {settingsOpen ? 'скрыть' : 'настройки'}
+      <button type="button" aria-label="настройки" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>
+        {settingsOpen ? 'Скрыть подключение' : 'Ключ API'}
       </button>
       {settingsOpen && <>
         <p>Ключ хранится на сервере отдельно от OpenRouter и не отображается повторно.</p>
@@ -348,8 +354,12 @@ export default function AdminPolza() {
         }).map(([field, label]) => <tr key={field}><th scope="row">{label}</th><td>{balance.balanceRub?.[field] ? balance.balanceRub[field] + ' ₽' : '—'}</td></tr>)}</tbody></table>}
       </>}
     </article>
-    <article className="card polza-health">
-      <h2>Состояние Polza AI</h2>
+    <details className="card polza-health">
+      <summary className="polza-health-summary">
+        <span className="polza-health-state">{confirmed ? HEALTH_LABELS[confirmed.status] || 'Состояние неизвестно' : 'Статус не подтверждён'}</span>
+        <span>Кошелёк: <strong>{healthRub(confirmed?.balanceRub?.amount)}</strong></span>
+        <span>Доступно: <strong>{healthRub(confirmed?.balanceRub?.available)}</strong></span>
+      </summary>
       {healthPhase === 'loading' && <p role="status">Загружаем состояние провайдера…</p>}
       {healthPhase === 'staged' && <p role="status">Состояние провайдера ещё не развёрнуто на сервере. Страница и «Проверить ключ» работают как раньше.</p>}
       {healthPhase === 'failed' && !health && <p role="status">Не удалось загрузить состояние провайдера. Баланс неизвестен — это не 0 ₽. Повтори позже или нажми «Проверить ключ».</p>}
@@ -377,17 +387,33 @@ export default function AdminPolza() {
           </p>
         )}
       </>}
-    </article>
-    <p role="status">{message}</p>
-    <article className="card">
+    </details>
+    </div>
+    {message && <p className="polza-message" role="status">{message}</p>}
+    <article className="card polza-main-catalog">
       <h2>Каталог моделей и цен Polza AI</h2>
-      <p><strong>{catalogStatusText(catalog)}</strong></p>
-      <div className="polza-controls">
+      <div className="polza-catalog-sync">
+        <small>{catalogStatusText(catalog)}</small>
         <button type="button" disabled={busy || !settings} onClick={refreshCatalog}>Обновить каталог</button>
         <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
       </div>
       <PolzaCatalogMatrix
         rows={catalogRows}
+        group={group}
+        onGroupChange={(value) => {
+          if (value === group) return false
+          if ((accessDirty || mediaDirty) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
+          setAccessDirty(false)
+          setMediaDirty(false)
+          setGroup(value)
+          setEditing(null)
+          const here = new URL(window.location.href)
+          if (value === 'text') here.searchParams.delete('polzaType')
+          else here.searchParams.set('polzaType', value)
+          window.history.replaceState(window.history.state, '', here)
+          return true
+        }}
+        mediaPanel={group === 'image' || group === 'video' ? <AdminPolzaImagePolicy key={group} disabled={busy} media={group} marginInput={margin} onDirtyChange={setMediaDirty} /> : null}
         busy={busy}
         marginInput={margin}
         onMarginChange={setMargin}
@@ -401,20 +427,22 @@ export default function AdminPolza() {
         onDiscardStale={discardStaleQuotes}
         retail={retail}
         retailError={retailError}
-        onOpenRetail={(row) => setEditing((current) => (current === row.upstreamId ? null : row.upstreamId))}
+        onOpenRetail={(row, enabled) => {
+          if (accessDirty && !window.confirm('Не сохранены настройки этой модели. Отменить изменения?')) return
+          setAccessDirty(false)
+          setEditing((current) => current?.id === row.upstreamId && enabled === undefined ? null : { id: row.upstreamId, enabled })
+        }}
+        editingToggle={editing}
+        renderAccess={(row) => editing?.id === row.upstreamId && retail && isRetailEligible(row) ? (
+          <RetailAccessEditor key={row.upstreamId + ':' + String(editing.enabled)} row={row} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy}
+            requestedEnabled={editing.enabled} onDirtyChange={setAccessDirty}
+            draftPrices={staleIds.has(row.upstreamId) ? { priceIn: null, priceOut: null }
+              : { priceIn: displayDrafts[row.upstreamId]?.priceIn ?? null, priceOut: displayDrafts[row.upstreamId]?.priceOut ?? null }}
+            onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null); setAccessDirty(false) }}
+            onClose={() => { setEditing(null); setAccessDirty(false) }} />
+        ) : null}
       />
-      {editingRow && retail && isRetailEligible(editingRow) && (
-        <div className="polza-retail-panel">
-          <RetailAccessEditor key={editingRow.upstreamId} row={editingRow} entry={retail.rows[publicPolzaId(editingRow.upstreamId)]} revision={retail.revision} busy={busy}
-            draftPrices={staleIds.has(editingRow.upstreamId) ? { priceIn: null, priceOut: null }
-              : { priceIn: displayDrafts[editingRow.upstreamId]?.priceIn ?? null, priceOut: displayDrafts[editingRow.upstreamId]?.priceOut ?? null }}
-            onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null) }}
-            onClose={() => setEditing(null)} />
-        </div>
-      )}
       {catalog && catalog.rows.length === 0 && catalog.fetchedAt && <p>В каталоге нет моделей.</p>}
     </article>
-    <AdminPolzaImagePolicy disabled={busy} />
-    <AdminPolzaImagePolicy disabled={busy} media="video" />
   </section>
 }

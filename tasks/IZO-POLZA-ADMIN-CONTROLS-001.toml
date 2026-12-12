@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-POLZA-ADMIN-CONTROLS-001"
+baseSha = "4e1f3e8b81aa3408846bfce75037b90bbb85a08a"
+goal = "Make publication, tariffs, price recommendations and wallet state quick to find in the existing Polza admin panel."
+userOutcome = "Choose Text, Images, Video or Audio at the top. Configure supported model visibility and plans from the correct place and immediately get the 40% margin recommendation."
+beforeScenario = "The catalogue starts in a mixed list beneath separate status blocks; margin starts empty, text publication is buried and media editors are below the catalogue."
+afterScenario = "A compact wallet and key header leaves the catalogue at the top; text publication is next to its row and image/video publication is in its own tab with actual supported model names."
+nonGoals = [
+  "Do not activate provider offers, edit any saved prices or tariff assignments by default, change backend billing or pretend to support models not integrated with IZO.",
+]
+declaredFiles = [
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-health-admin.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-ADMIN-CONTROLS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "backend/**",
+  "architecture/**",
+  "infra/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 5
+maxChangedLines = 520
+acceptance = [
+  "Desktop and phone show the modality tabs and price controls without scrolling through diagnostics. Zero is distinct from an unknown wallet and diagnostics remain available.",
+  "Existing text scope still saves explicitly; the adjacent checkbox opens a draft and does not publish on click. Only supported media controls are operable, in the correct tab, with no automatic activation.",
+  "Default 40% is interactive and correct for text and media. Applying a suggestion is a draft and must not overwrite live prices or charge a provider.",
+]
+requiredEvidence = [
+  "Exact type and scoped lint, current admin browser suites desktop and mobile, write-count proof, independent review, pinned immutable stage and no real payment.",
+]
+targetedTests = [
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-health-admin.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "Keep bounded Polza components and existing browser suites. No growth to generic AdminApp or API routes.",
+]
+forbiddenOperations = [
+  "Do not store or expose a real API key, alter publication by default, write production retail settings or make paid calls during tests.",
+]
+rollbackBoundary = "Revert frontend static release only. Site prices, keys, tariff assignments and published settings are unchanged."

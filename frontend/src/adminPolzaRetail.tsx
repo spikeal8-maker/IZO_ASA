@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import {
   PLANS, buildRetailEntry, draftFromEntry, draftPricesLabel, emptyRetailDraft,
@@ -12,17 +12,20 @@ interface RetailAccessEditorProps {
   entry: RetailEntry | undefined
   revision: string
   busy: boolean
+  requestedEnabled?: boolean
+  onDirtyChange: (dirty: boolean) => void
   draftPrices: { priceIn: string | null; priceOut: string | null }
   onSaved: (retail: RetailState, message: string) => void
   onClose: () => void
 }
 
-export function RetailAccessEditor({ row, entry, revision, busy, draftPrices, onSaved, onClose }: RetailAccessEditorProps) {
-  const [draft, setDraft] = useState<RetailDraft>(() => (entry ? draftFromEntry(entry) : emptyRetailDraft()))
-  const [initial] = useState(draft)
+export function RetailAccessEditor({ row, entry, revision, busy, requestedEnabled, onDirtyChange, draftPrices, onSaved, onClose }: RetailAccessEditorProps) {
+  const [initial] = useState<RetailDraft>(() => (entry ? draftFromEntry(entry) : emptyRetailDraft()))
+  const [draft, setDraft] = useState<RetailDraft>(() => requestedEnabled === undefined ? initial : { ...initial, enabled: requestedEnabled })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange])
   const canCopy = Boolean(draftPrices.priceIn || draftPrices.priceOut)
 
   function patch(next: Partial<RetailDraft>) { setDraft((current) => ({ ...current, ...next })) }
