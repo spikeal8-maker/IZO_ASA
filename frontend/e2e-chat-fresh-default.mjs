@@ -79,7 +79,14 @@ function installMocks(page, state) {
     if (url.pathname === '/api/phone/v1/jobs') return route.fulfill(json({ ok: true, items: [] }))
     if (url.pathname === '/api/phone/chat/models') {
       state.modelGets += 1
-      return route.fulfill(json({ ok: true, defaultModel: state.defaultModel, models: catalogModels(state) }))
+      if (state.cold && state.releaseHealth && state.transientAfterReady) {
+        state.transientAfterReady=false
+        return route.fulfill(json({detail:'fixture transport outage'},503))
+      }
+      const models = catalogModels(state)
+      if (state.cold && state.releaseHealth) models.push({id:'polza:qa/chat',name:'QA Recovered Polza',provider:'polza',available:true,
+        tokenCost:1,tokenKind:'main',description:'Fixture only',contextChars:12000})
+      return route.fulfill(json({ ok:true,defaultModel:state.defaultModel,models,modelsPending:state.cold && !state.releaseHealth }))
     }
     if (url.pathname === '/api/phone/chat/threads' && method === 'GET') return route.fulfill(json({ ok: true, threads: [OLD_THREAD] }))
     if (url.pathname === '/api/phone/chat/threads' && method === 'POST') {
@@ -180,6 +187,32 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   await context.close()
 }
 
+async function runColdScenario(browser, mobile, newThread = false) {
+  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900}})
+  const state={cold:true,releaseHealth:false,defaultModel:OLD_DEFAULT,modelGets:0,creates:[],sends:[],patches:[]}
+  await installMocks(page,state)
+  await page.goto(webOrigin+(mobile?'/phone/chat':'/chat'))
+  await page.getByText(OLD_MESSAGE_TEXT).first().waitFor()
+  const button=page.locator(mobile?'.phone-chat-model':'.dc-model-button')
+  await button.filter({hasText:OLD_DEFAULT_NAME}).waitFor()
+  await button.click()
+  const choices=page.locator(mobile?'.phone-chat-model-sheet button':'.model-item')
+  await choices.filter({hasText:FRESH_QWEN_NAME}).first().waitFor()
+  assert(await choices.filter({hasText:'QA Recovered Polza'}).count()===0, 'Unconfirmed offer leaked')
+  if (newThread) {
+    await (mobile ? page.locator('.phone-chat-model-sheet header button') : page.getByRole('button',{name:'Закрыть',exact:true})).click()
+    await (mobile ? page.getByRole('button',{name:'Новый чат'}) : page.locator('.dc-new-chat')).click()
+    await page.getByText(NEW_THREAD_TITLE).first().waitFor()
+    await button.filter({hasText:OLD_DEFAULT_NAME}).click()
+  }
+  state.transientAfterReady=newThread
+  state.releaseHealth=true
+  await choices.filter({hasText:'QA Recovered Polza'}).first().waitFor({timeout:15000})
+  assert(state.modelGets>1&&state.creates.length===(newThread?1:0)&&state.sends.length===0&&state.patches.length===0,
+    'Auto-recovery reloaded chat, sent a request or changed saved model')
+  await page.close()
+}
+
 // Vite binds to localhost only.
 const windows = process.platform === 'win32'
 const web = spawn(process.execPath, [
@@ -197,6 +230,9 @@ try {
   browser = await chromium.launch({ headless: true })
   await runScenario(browser, { label: 'desktop', viewport: { width: 1440, height: 900 }, path: '/chat', mobile: false })
   await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true })
+  await runColdScenario(browser,false)
+  await runColdScenario(browser,true)
+  await runColdScenario(browser,false,true)
   console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)

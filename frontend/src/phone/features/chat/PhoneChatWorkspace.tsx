@@ -116,6 +116,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const [models, setModels] = useState<PhoneChatModel[]>([])
   const [modelId, setModelId] = useState('')
   const creatingThread = useRef(false)
+  const catalogRefresh = useRef<AbortController | null>(null)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -163,15 +164,26 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    void Promise.all([listChatThreads(controller.signal), loadChatModels(controller.signal)]).then(async ([saved, catalog]) => {
-      setModels(catalog.models)
-      setModelId(catalog.defaultModel)
-      if (saved.length) {
+    const catalogController = new AbortController()
+    catalogRefresh.current = catalogController
+    const models = loadChatModels(catalogController.signal, (catalog) => setModels(catalog.models)).catch(error => {
+      if (catalogController.signal.aborted) return null
+      throw error
+    })
+    void Promise.all([listChatThreads(controller.signal), models]).then(async ([saved, catalog]) => {
+      if (controller.signal.aborted) return
+      if (catalog && !catalogController.signal.aborted) {
+        setModels(catalog.models)
+        setModelId(catalog.defaultModel)
+      }
+      if (saved.length && catalogController.signal.aborted) {
+        setThreads(current => [...current, ...saved.filter(thread => !current.some(item => item.id === thread.id))])
+      } else if (saved.length) {
         setThreads(saved)
         await openThread(saved[0], controller.signal)
       }
     }).catch((caught) => { if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось открыть чаты.') })
-    return () => controller.abort()
+    return () => { controller.abort(); catalogRefresh.current?.abort(); catalogRefresh.current = null }
   }, [openThread])
 
   useEffect(() => {
@@ -213,7 +225,11 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
       // catalog once and uses the current effective default; a stale default
       // cached at workspace load is never submitted.
-      const catalog = await loadChatModels()
+      catalogRefresh.current?.abort()
+      const refresh = new AbortController()
+      catalogRefresh.current = refresh
+      const catalog = await loadChatModels(refresh.signal, (current) => setModels(current.models))
+      if (refresh.signal.aborted) return
       const freshDefault = freshDefaultModel(catalog)
       if (catalog.models.length) setModels(catalog.models)
       const thread = await createChatThread(freshDefault)

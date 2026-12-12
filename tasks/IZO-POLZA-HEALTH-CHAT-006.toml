@@ -1,0 +1,70 @@
+manifestVersion = 1
+id = "IZO-POLZA-HEALTH-CHAT-006"
+baseSha = "97ad5b5a9312fd07ad236f3ea021a4ab3111627c"
+goal = "Keep Polza account readiness truthful and recover eligible chat model choices automatically after a slow cold probe."
+userOutcome = "Only entitled, confirmed paid choices appear. A slow recovery does not require user reload and available local choices stay immediate."
+beforeScenario = "An installed key alone can reveal an unusable paid option; under the candidate's cold probe fix an initially hidden healthy offer cannot return without a reload."
+afterScenario = "Confirmed shared provider health gates paid chat and the pending-only frontend recovers eligible options without changing the open thread."
+nonGoals = [
+  "No image/video provider policy, retail switches, pricing, auth policy, public secrets, budget top-up or payment.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "backend/SYMBOL_MAP.md",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/integrations/polza_health.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_text_route.py",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tools/test_generate_architecture_inventory.py",
+  "frontend/e2e-chat-fresh-default.mjs",
+  "frontend/e2e-polza-health-admin.mjs",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/api.ts",
+  "tasks/IZO-POLZA-HEALTH-CHAT-006.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "ops/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+  "architecture/contract.json",
+]
+domain = "chat"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 7
+maxChangedLines = 950
+acceptance = [
+  "Admin-only status reports verified wallet, net spendable money, key limit and stale last-known separately.",
+  "Net zero or unverified provider hides eligible paid chat choices and blocks new send before credits are reserved; exact known result and local route remain.",
+  "Slow cold route shows local choices immediately; existing desktop/native phone pickers recover authorized paid options without reload or modifying any saved thread.",
+  "Pending frontend reads are bounded and cancel on route change, unmount or a deliberate new thread; ordinary reads/sends do not poll.",
+]
+requiredEvidence = [
+  "Exact backend, desktop/mobile browser tests, no payment, deterministic maps, independent review including successor to #366 P2 and required CI.",
+]
+targetedTests = [
+  "tools/test_generate_architecture_inventory.py",
+  "tools/test_admin_mutation_audit.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_text_route.py",
+  "backend/test_phone_chat_catalog_availability.py",
+  "frontend/e2e-polza-health-admin.mjs",
+  "frontend/e2e-chat-fresh-default.mjs",
+]
+fileGrowthExpectations = [
+  "No protected runtime file growth; frozen backend composition unchanged.",
+]
+forbiddenOperations = [
+  "No secrets in artifacts, real provider requests from test fixtures, automatic key changes, policy flips or payment.",
+]
+rollbackBoundary = "Revert backend and frontend release only; no migration or changes to saved admin policy/billing data."

@@ -5,9 +5,9 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ## Summary
 
-- Routes: 274
+- Routes: 275
 - Registered workers: 12
-- Registered ephemeral tasks: 4
+- Registered ephemeral tasks: 5
 - SQLite tables: 70
 - SQLite indexes: 99
 - Foreign-key declarations: 3
@@ -20,7 +20,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 |---|---:|
 | REVIEW: admin route without detected gate | 14 |
 | admin | 92 |
-| public/optional/review | 107 |
+| public/optional/review | 108 |
 | session | 1 |
 | user | 58 |
 | webhook: MAX secret conditional | 1 |
@@ -30,6 +30,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | ID | Kind | Owner | Persistence | Recovery | Watchdog |
 |---|---|---|---|---|---|
+| polza-account-health-probe | ephemeral | backend.app.integrations.polza_health.ProviderHealth | In-memory status and last confirmed same-key balances only; no durable task, credentials or raw response body | No restart recovery; refresh after short TTL, discard late old-key results and let a new check establish status | One deduplicated current probe and at most one obsolete in flight; vendor probe deadline 18 seconds; client wait may end early |
 | generation-consumer | worker | backend.app.services.application_lifespan.GenerationConsumerOwner | SQLite jobs and admission receipts plus an in-process asyncio queue | Transactional generation_recovery, excluding sealed historical jobs and settling new trial reservations | Single owned task; lifespan cancels and awaits it before shutdown; repeated starts are bounded |
 | generation-consumer-compatibility | worker | backend.app.services.generation_queue | SQLite jobs plus an in-process asyncio queue | backend.app.services.generation_recovery | Caller owns the compatibility task |
 | bot-polling | worker | backend.app.services.bot_workers | SQLite bot_polling_state cursor/marker per provider on BotRuntime | cursor/marker resumes after process restart | bounded retry loop; no independent supervisor |

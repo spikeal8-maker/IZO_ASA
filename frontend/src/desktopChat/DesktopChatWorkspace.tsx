@@ -134,6 +134,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelId, setModelId] = useState('')
   const creatingThread = useRef(false)
+  const catalogRefresh = useRef<AbortController | null>(null)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -245,6 +246,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   useEffect(() => {
     if (!authed) return
     const controller = new AbortController()
+    const catalogController = new AbortController()
+    catalogRefresh.current = catalogController
     void listChatThreads(controller.signal)
       .then(async (saved) => {
         setThreads(saved)
@@ -253,13 +256,14 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       .catch((caught) => {
         if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось открыть историю.')
       })
-    void loadChatModels(controller.signal)
+    void loadChatModels(catalogController.signal, (catalog) => setModels(catalog.models))
       .then((catalog) => {
+        if (catalogController.signal.aborted) return
         setModels(catalog.models)
         setModelId((selected) => currentIdRef.current ? selected : catalog.defaultModel)
       })
       .catch((caught) => {
-        if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось загрузить модели.')
+        if (!catalogController.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось загрузить модели.')
       })
       .finally(() => {
         if (!controller.signal.aborted) setModelsLoading(false)
@@ -282,7 +286,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
         }
       })
       .catch(() => undefined)
-    return () => controller.abort()
+    return () => { controller.abort(); catalogRefresh.current?.abort(); catalogRefresh.current = null }
   }, [authed, openThread])
   useEffect(() => {
     if (!authed) return
@@ -388,7 +392,11 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
       // catalog once and uses the current effective default; a stale default
       // cached at workspace load is never submitted.
-      const catalog = await loadChatModels()
+      catalogRefresh.current?.abort()
+      const refresh = new AbortController()
+      catalogRefresh.current = refresh
+      const catalog = await loadChatModels(refresh.signal, (current) => setModels(current.models))
+      if (refresh.signal.aborted) return
       const freshDefault = freshDefaultModel(catalog)
       setModels(catalog.models)
       const thread = await createChatThread(freshDefault)

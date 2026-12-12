@@ -1,6 +1,6 @@
 import { stillMatchesRecommendation, type Recommendation } from './polzaQuoteFingerprint.ts'
 import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
 import { PolzaCatalogMatrix } from './adminPolzaCatalogMatrix'
@@ -18,6 +18,59 @@ type Balance = { verified: boolean; reason?: string; balanceReason?: string; key
 type Settings = { configured: boolean; pricing: Pricing }
 type CatalogRow = { upstreamId: string } & CatalogBusinessRow
 type Catalog = { revision: number; fetchedAt: string | null; lastError: { at: string; code: string } | null; rows: CatalogRow[] }
+
+// Единое состояние провайдера из GET /health того же backend (админ-контракт, не публичное).
+type ProviderHealth = {
+  configured: boolean
+  status: string
+  checkedAt: string | null
+  stale: boolean
+  verified: boolean
+  balanceReason?: string | null
+  keyUsageRub?: Record<string, string | null> | null
+  balanceRub?: Record<string, string> | null
+  lastConfirmedBalanceRub?: Record<string, string> | null
+  balanceObservedAt?: string | null
+}
+type HealthPhase = 'loading' | 'ready' | 'staged' | 'failed'
+const HEALTH_REFRESH_MS = 60_000
+
+async function fetchHealth(signal: AbortSignal): Promise<{ status: 'ok'; health: ProviderHealth } | { status: 'staged' } | { status: 'failed' }> {
+  try {
+    const response = await adminFetch(endpoint + '/health', { method: 'GET', cache: 'no-store', signal })
+    if (response.status === 404) return { status: 'staged' }
+    if (!response.ok) return { status: 'failed' }
+    return { status: 'ok', health: await response.json() as ProviderHealth }
+  } catch {
+    return { status: 'failed' }
+  }
+}
+
+// Неизвестное значение — «—», а не 0; null в остатке лимита ключа означает «без лимита».
+const HEALTH_LABELS: Record<string, string> = {
+  OK: 'Готов к работе',
+  NO_KEY: 'Ключ не настроен',
+  UNCHECKED: 'Ещё не проверено',
+  KEY_REJECTED: 'Ключ отклонён',
+  ACCESS_DENIED: 'Доступ запрещён провайдером',
+  LIMIT_EXHAUSTED: 'Лимит ключа исчерпан',
+  SPENDABLE_ZERO: 'Нет доступных средств',
+  BALANCE_UNKNOWN: 'Не удалось подтвердить баланс',
+  PROVIDER_UNAVAILABLE: 'Провайдер не отвечает',
+  INVALID_RESPONSE: 'Некорректный ответ провайдера',
+  RATE_LIMITED: 'Провайдер ограничил частоту проверок',
+}
+function healthRub(value: string | null | undefined): string {
+  return value === null || value === undefined ? '—' : `${value} ₽`
+}
+function healthLimitRub(value: string | null | undefined): string {
+  return value === null ? 'Без лимита' : healthRub(value)
+}
+function healthTime(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU')
+}
 
 type DraftEdit = { priceIn?: string | null; priceOut?: string | null }
 
@@ -66,6 +119,40 @@ export default function AdminPolza() {
   const [retailError, setRetailError] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [health, setHealth] = useState<ProviderHealth | null>(null)
+  const [healthPhase, setHealthPhase] = useState<HealthPhase>('loading')
+  const healthRequest = useRef<AbortController | null>(null)
+
+  const loadHealth = useCallback(async (replace = false) => {
+    if (healthRequest.current && !replace) return
+    healthRequest.current?.abort()
+    if (replace) { setHealth(null); setHealthPhase('loading') }
+    const controller = new AbortController()
+    healthRequest.current = controller
+    try {
+      const outcome = await fetchHealth(controller.signal)
+      if (controller.signal.aborted) return
+      if (outcome.status === 'ok') { setHealth(outcome.health); setHealthPhase('ready') }
+      else if (outcome.status === 'staged') setHealthPhase('staged')
+      else setHealthPhase('failed')
+    } finally {
+      if (healthRequest.current === controller) healthRequest.current = null
+    }
+  }, [])
+
+  // Один запрос при открытии и не чаще чем раз в 60 секунд, только пока вкладка видима; таймер очищается.
+  useEffect(() => {
+    const initial = window.setTimeout(() => { void loadHealth() }, 0)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadHealth()
+    }, HEALTH_REFRESH_MS)
+    return () => {
+      window.clearTimeout(initial)
+      window.clearInterval(timer)
+      healthRequest.current?.abort()
+      healthRequest.current = null
+    }
+  }, [loadHealth])
 
   useEffect(() => {
     let current = true
@@ -130,6 +217,7 @@ export default function AdminPolza() {
       await request('/key', 'PUT', { key: candidate })
       setSettings((state) => state && { ...state, configured: true })
       setMessage('Ключ сохранён. Нажми «Проверить ключ», чтобы запросить баланс.')
+      void loadHealth(true)
     })
   }
 
@@ -236,6 +324,7 @@ export default function AdminPolza() {
             setMessage(status.verified
               ? status.balanceReason ? 'Ключ подтверждён, но баланс недоступен.' : 'Ключ и баланс подтверждены без платного запроса.'
               : messages[status.reason || ''] || 'Polza AI не подтвердила ключ.')
+            await loadHealth(true)
           })}>Проверить ключ</button>
           <button type="button" disabled={busy || !settings?.configured} onClick={() => {
             if (!window.confirm('Удалить только ключ Polza AI?')) return
@@ -244,6 +333,7 @@ export default function AdminPolza() {
               setBalance(null)
               setSettings((state) => state && { ...state, configured: false })
               setMessage('Ключ Polza AI удалён.')
+              void loadHealth(true)
             })
           }}>Удалить ключ</button>
         </form>
@@ -256,6 +346,36 @@ export default function AdminPolza() {
         {balance?.verified && balance.balanceRub && <table><caption>Баланс организации в Polza AI</caption><tbody>{Object.entries({
           amount: 'Баланс организации', available: 'Доступно к трате', reservedAmount: 'Зарезервировано', spentAmount: 'Потрачено организацией',
         }).map(([field, label]) => <tr key={field}><th scope="row">{label}</th><td>{balance.balanceRub?.[field] ? balance.balanceRub[field] + ' ₽' : '—'}</td></tr>)}</tbody></table>}
+      </>}
+    </article>
+    <article className="card polza-health">
+      <h2>Состояние Polza AI</h2>
+      {healthPhase === 'loading' && <p role="status">Загружаем состояние провайдера…</p>}
+      {healthPhase === 'staged' && <p role="status">Состояние провайдера ещё не развёрнуто на сервере. Страница и «Проверить ключ» работают как раньше.</p>}
+      {healthPhase === 'failed' && !health && <p role="status">Не удалось загрузить состояние провайдера. Баланс неизвестен — это не 0 ₽. Повтори позже или нажми «Проверить ключ».</p>}
+      {health && <>
+        {healthPhase === 'failed' && <p role="status">Обновление состояния не подтвердилось — показаны данные последней успешной проверки.</p>}
+        {health.stale && healthPhase !== 'failed' && <p role="status">Данные устарели: последняя проверка провайдера не подтверждена.</p>}
+        <p><strong>Статус:</strong> {healthPhase !== 'ready' || health.stale ? (HEALTH_LABELS[health.status] === HEALTH_LABELS.OK ? 'Состояние не подтверждено' : HEALTH_LABELS[health.status] || 'Состояние неизвестно') : HEALTH_LABELS[health.status] || 'Состояние неизвестно'} · {health.verified ? 'ключ подтверждён' : 'ключ не подтверждён'}{health.configured ? '' : ' · ключ не настроен'}</p>
+        {health.balanceReason && <p>Причина: {messages[health.balanceReason] || 'Провайдер не подтвердил баланс'}</p>}
+        {health.checkedAt && <p>Последняя проверка: {healthTime(health.checkedAt)}</p>}
+        <div className="polza-table">
+          <table>
+            <caption>Баланс и лимит ключа — видно только администратору</caption>
+            <tbody>
+              <tr><th scope="row">Баланс кошелька</th><td>{healthRub(healthPhase === 'ready' && !health.stale ? health.balanceRub?.amount : undefined)}</td></tr>
+              <tr><th scope="row">Доступно к трате</th><td>{healthRub(healthPhase === 'ready' && !health.stale ? health.balanceRub?.available : undefined)}</td></tr>
+              <tr><th scope="row">Остаток лимита ключа</th><td>{healthLimitRub(healthPhase === 'ready' && !health.stale ? health.keyUsageRub?.limit_remaining : undefined)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        {(health.stale || healthPhase === 'failed') && (
+          <p role="status">
+            {health.lastConfirmedBalanceRub?.amount !== undefined
+              ? `Последний подтверждённый баланс: ${healthRub(health.lastConfirmedBalanceRub.amount)} · доступно ${healthRub(health.lastConfirmedBalanceRub.available)} (от ${healthTime(health.balanceObservedAt)})`
+              : 'Подтверждённых данных о балансе ещё нет.'}
+          </p>
+        )}
       </>}
     </article>
     <p role="status">{message}</p>
