@@ -36,6 +36,7 @@ declaredFiles = [
   "tasks/IZO-CHAT-TARIFF-VISIBILITY-002.toml",
 ]
 allowedPatterns = [
+  "backend/test_phone_chat_tariff_preview.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -74,3 +75,8 @@ forbiddenOperations = [
   "No purchase, no enabling tariffs, no unfiltered OpenRouter catalog, no deployment before review and checks.",
 ]
 rollbackBoundary = "Revert deployment artifact/code only; no data schema or settings changes."
+
+[[scopeExpansions]]
+path = "backend/test_phone_chat_tariff_preview.py"
+reason = "Keep all new tariff availability, slow supplier and key rotation tests in one bounded focused file; required test file hygiene"
+recordedAtUtc = "2026-12-12T10:59:19.302602Z"
