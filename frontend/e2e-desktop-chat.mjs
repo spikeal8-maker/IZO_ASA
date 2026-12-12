@@ -49,7 +49,7 @@ try {
     if (/\/api\/phone\/chat\/threads\/[^/]+\/messages$/.test(url.pathname)) return route.fulfill(json({ ok: true, thread, messages: [] }))
     if (url.pathname === '/api/phone/chat/models') return route.fulfill(json({ ok: true, defaultModel: 'local:izo-chat', models: [
       { id: 'local:izo-chat', name: 'ИЗО Чат', provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: true },
-      { id: 'provider/pro', name: 'Профессиональная модель', provider: 'api', tokenCost: .2, tokenKind: 'main', description: 'Облачная модель', contextChars: 60000, inputPerMillionUsd: .12, outputPerMillionUsd: .34, inputPerMillionProductTokens: 2.34, outputPerMillionProductTokens: 6.63, retailPerMillionProductTokens: 6.63, available: false, unavailableReason: 'Недоступна на вашем тарифе' },
+      { id: 'provider/allowed', name: 'QA Allowed Price', provider: 'api', tokenCost: .2, tokenKind: 'main', description: 'Облачная модель', contextChars: 60000, inputPerMillionUsd: .12, outputPerMillionUsd: .34, inputPerMillionProductTokens: 2.34, outputPerMillionProductTokens: 6.63, retailPerMillionProductTokens: 6.63, available: true },
     ] }))
     if (url.pathname === '/api/phone/chat') {
       chatRequests.push(route.request().postDataJSON())
@@ -59,7 +59,7 @@ try {
       ] }))
     }
     if (url.pathname === '/api/model-access') return route.fulfill(json({ modes: { text_to_image: { models: [{ id: 'server:local_flux_klein', label: 'ИЗО Base', provider: 'comfyui', modelProfile: 'local_flux_klein', tokenHint: 1, supportedResolutionIds: ['sq-hd'] }], presets: { fast: 'server:local_flux_klein' } } } }))
-    if (url.pathname === '/api/video/config') return route.fulfill(json({ modes: { text_to_video: [{ id: 'video/test', provider: 'openrouter', name: 'Видео Тест', description: 'Тестовая видеомодель', supportedResolutions: ['720p'], supportedAspectRatios: ['16:9'], supportedDurations: [4], generateAudio: true, publicPricing: { fromTokens: 3 } }], image_to_video: [], first_last_frame: [], reference_to_video: [] }, videoSlots: 1 }))
+    if (url.pathname === '/api/video/config') return route.fulfill(json({ modes: { text_to_video: [{ id: 'video/test', provider: 'openrouter', name: 'Видео Тест', description: 'Тестовая видеомодель', supportedResolutions: ['720p'], supportedAspectRatios: ['16:9'], supportedDurations: [4], generateAudio: true, publicPricing: { fromTokens: 3 } }].flatMap(m => [m, {...m,id:'video/qa-locked',name:'QA Locked Video',available:false}]), image_to_video: [], first_last_frame: [], reference_to_video: [] }, videoSlots: 1 }))
     if (url.pathname === '/api/generate') return route.fulfill(json({ id: 'desktop-image-job' }))
     if (url.pathname === '/api/phone/v1/jobs/desktop-image-job') return route.fulfill(json({ job: { id: 'desktop-image-job', modality: 'image', operation: 'text_to_image', status: 'completed', phase: 'terminal', progress: 100, message: '', createdAt: null, startedAt: null, completedAt: null, terminal: true, result: { id: 'image-1', type: 'image', url: image, thumbnailUrl: null, width: 1024, height: 1024, durationSeconds: null, aspectRatio: '1:1' }, billing: { chargedTokens: 1, tokenKind: 'daily', refunded: false } } }))
     if (url.pathname.includes('/tools')) return route.fulfill(json({ ok: true }))
@@ -113,8 +113,6 @@ try {
   await page.getByRole('heading', { name: 'Что хотите сделать?' }).waitFor()
   assert(await page.locator('.openrouter-page-nav').count() === 0, 'admin navigation leaked into chat')
   await page.getByRole('button', { name: /ИЗО Чат/ }).last().click()
-  const unavailable = page.getByRole('button', { name: /Профессиональная модель/ })
-  assert(await unavailable.isDisabled(), 'tariff-blocked model is selectable')
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
   await page.getByPlaceholder('Сообщение…').fill('Длинный текст для проверки полного поля ввода. '.repeat(18))
   const promptLayout = await page.evaluate(() => ({ prompt: document.querySelector('.dc-composer textarea')?.getBoundingClientRect(), composer: document.querySelector('.dc-composer')?.getBoundingClientRect() }))
@@ -202,6 +200,7 @@ try {
   assert(await modelSheet.getByText('ИЗО Base', { exact: true }).count() === 1, 'image model tab does not show image models')
   await modelSheet.getByRole('button', { name: 'Видео', exact: true }).click()
   assert(await modelSheet.getByText('Видео Тест', { exact: true }).count() === 1, 'video model tab does not show video models')
+  assert(!await modelSheet.getByText('QA Locked Video').count(), 'locked video leaked into chat')
   const modelSheetLayout = await page.evaluate(() => ({ nav: document.querySelector('.dc-model-controls .model-filter')?.getBoundingClientRect(), list: document.querySelector('.dc-model-list')?.getBoundingClientRect() }))
   assert(modelSheetLayout.nav && modelSheetLayout.list && modelSheetLayout.nav.height >= 32 && modelSheetLayout.list.top >= modelSheetLayout.nav.bottom - 1, 'model categories are collapsed or covered by the model list')
   await page.getByRole('button', { name: 'Закрыть', exact: true }).click()

@@ -58,9 +58,10 @@ async function waitForUrl(url, timeoutMs = 60000) {
   }
 }
 
-function catalogModels() {
+function catalogModels(state) {
   return [
-    { id: OLD_DEFAULT, name: OLD_DEFAULT_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: true },
+    { id: OLD_DEFAULT, name: OLD_DEFAULT_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: !state.lockOld },
+    { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false },
     { id: FRESH_QWEN, name: FRESH_QWEN_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Локальный Qwen', contextChars: 60000, available: true },
   ]
 }
@@ -78,7 +79,7 @@ function installMocks(page, state) {
     if (url.pathname === '/api/phone/v1/jobs') return route.fulfill(json({ ok: true, items: [] }))
     if (url.pathname === '/api/phone/chat/models') {
       state.modelGets += 1
-      return route.fulfill(json({ ok: true, defaultModel: state.defaultModel, models: catalogModels() }))
+      return route.fulfill(json({ ok: true, defaultModel: state.defaultModel, models: catalogModels(state) }))
     }
     if (url.pathname === '/api/phone/chat/threads' && method === 'GET') return route.fulfill(json({ ok: true, threads: [OLD_THREAD] }))
     if (url.pathname === '/api/phone/chat/threads' && method === 'POST') {
@@ -125,6 +126,11 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   await page.goto(`${webOrigin}${path}`, { waitUntil: 'domcontentloaded' })
   await page.getByText(OLD_MESSAGE_TEXT).first().waitFor()
   await modelButton.filter({ hasText: OLD_DEFAULT_NAME }).waitFor()
+  await modelButton.click()
+  const choices = page.locator(mobile ? '.phone-chat-model-sheet button' : '.model-item')
+  await choices.filter({ hasText: FRESH_QWEN_NAME }).first().waitFor()
+  assert(await choices.filter({ hasText: 'QA Locked Chat' }).count() === 0, 'locked model should be absent, not a disabled option')
+  await (mobile ? page.locator('.phone-chat-model-sheet header button') : page.getByRole('button', { name: 'Закрыть', exact: true })).click()
   const getsAtLoad = state.modelGets
 
   // The admin changes the default while the workspace stays open.
@@ -163,6 +169,13 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   assert(state.sends[0].threadId === OLD_THREAD.id, `${label}: send went to the wrong thread`)
   assert(state.sends[0].modelId === OLD_DEFAULT, `${label}: send rerouted to ${state.sends[0].modelId}`)
   assert(state.modelGets === getsBeforeSend, `${label}: ordinary send re-read the catalog`)
+  state.lockOld = true
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByText(OLD_MESSAGE_TEXT).first().waitFor()
+  await composer.fill('fixture must not send this draft')
+  assert(await sendButton.isDisabled(), 'old conversation with unavailable model still permits dispatch')
+  await composer.press('Enter')
+  assert(state.sends.length === 1 && state.patches.length === 0, 'unavailable old model triggered a request or changed the saved selection')
   assert(pageErrors.length === 0, `${label}: page errors: ${pageErrors.join('; ')}`)
   await context.close()
 }

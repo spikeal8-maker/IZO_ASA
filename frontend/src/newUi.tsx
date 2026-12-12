@@ -1755,7 +1755,7 @@ export default function NewStudio(): ReactElement {
   const accessibleStudioModelIds = new Set((currentModeAccess?.models || []).map((model) => model.id))
   const studioModelCatalog = currentModeAccess?.publishedModels || currentModeAccess?.models || []
   const selectableStudioModels = studioModelCatalog
-    .filter((model) => studioModelEnabled(model))
+    .filter((model) => studioModelEnabled(model) && accessibleStudioModelIds.has(model.id))
     .sort((a, b) => {
       if (studioModelSort === 'name-asc') return a.label.localeCompare(b.label, 'ru')
       if (studioModelSort === 'name-desc') return b.label.localeCompare(a.label, 'ru')
