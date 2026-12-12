@@ -16795,7 +16795,7 @@ app.include_router(create_phone_chat_router(PhoneChatDependencies(
     openrouter_headers=openrouter_headers, openrouter_key_status=lambda: fetch_openrouter_key_status(force=True),
     record_openrouter_availability=OPENROUTER_AVAILABILITY.record,
     record_event=record_event_log,
-    openrouter_text_models=openrouter_text_models, openrouter_recovery_catalog=lambda: openrouter_text_models(force=True), openrouter_picker_key_status=lambda: fetch_openrouter_key_status(), openrouter_picker_key_tag=lambda: hashlib.sha256(key.encode()).digest() if (key := openrouter_api_key()) else b"", public_tariff_settings=get_tariff_config,
+    openrouter_text_models=openrouter_text_models, openrouter_recovery_catalog=lambda: openrouter_text_models(force=True), openrouter_picker_key_status=lambda: fetch_openrouter_key_status(force=True), openrouter_picker_key_tag=lambda: hashlib.sha256(key.encode()).digest() if (key := openrouter_api_key()) else b"", public_tariff_settings=get_tariff_config,
     request_lifecycle=chat_request_lifecycle.ChatRequestLifecycle(connect=db, get_tariffs=get_tariff_config, reconcile_tariff=_reconcile_user_tariff),
     connect_db=db, polza_api_key=lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or "",
     usd_rub_snapshot=usd_rub_rate_snapshot,

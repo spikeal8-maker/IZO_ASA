@@ -779,6 +779,7 @@ async def route_phone_chat(
 
 OPENROUTER_PICKER_WAIT_SECONDS = 2.0
 _OPENROUTER_PICKER_PROBE_SECONDS = 32.0
+_OPENROUTER_PICKER_FRESH_SECONDS = 15.0
 
 
 async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies) -> tuple[bool, bool]:
@@ -792,18 +793,22 @@ async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies
         except Exception:
             return b""
 
-    async def _read_openrouter_picker_key() -> Any:
+    async def _read_openrouter_picker_key() -> tuple[Any, float]:
         try:
-            return await asyncio.wait_for(deps.openrouter_picker_key_status(), _OPENROUTER_PICKER_PROBE_SECONDS)
+            status = await asyncio.wait_for(deps.openrouter_picker_key_status(), _OPENROUTER_PICKER_PROBE_SECONDS)
         except Exception:
-            return {}
+            status = {}
+        return status, time.monotonic()
 
     tag = await current_tag()
     if not tag:
         return False, False
     state = request.app.state
     flight = getattr(state, "izo_openrouter_picker_flight", None)
-    if flight is None or flight[0] != tag or flight[1].done():
+    if flight is not None and flight[0] == tag and flight[1].done():
+        if flight[1].cancelled() or time.monotonic() - flight[1].result()[1] >= _OPENROUTER_PICKER_FRESH_SECONDS:
+            flight = None
+    if flight is None or flight[0] != tag:
         if flight is not None and flight[0] != tag and not flight[1].done():
             flight[1].cancel()
         task = asyncio.create_task(_read_openrouter_picker_key())
@@ -811,7 +816,7 @@ async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies
     else:
         task = flight[1]
     try:
-        status = await asyncio.wait_for(asyncio.shield(task), OPENROUTER_PICKER_WAIT_SECONDS)
+        status, _completed_at = await asyncio.wait_for(asyncio.shield(task), OPENROUTER_PICKER_WAIT_SECONDS)
     except TimeoutError:
         return False, True
     except asyncio.CancelledError:

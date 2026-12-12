@@ -111,3 +111,55 @@ def test_rotated_openrouter_key_never_reuses_old_positive_picker_probe(tmp_path,
     assert result.get("modelsPending") is not True
     assert all(row["id"] != PAID_MODEL_ID for row in result["models"])
     assert key_state["new_checks"] == 1
+
+def test_picker_consumes_completed_same_key_result_before_reprobing(tmp_path, monkeypatch):
+    from app.api.routers import phone_chat
+    from threading import Event
+    import time
+
+    monkeypatch.setattr(phone_chat, "OPENROUTER_PICKER_WAIT_SECONDS", .01)
+    release, finished = Event(), Event()
+    reads = []
+    async def catalog():
+        return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0}]
+    async def key_status():
+        reads.append(1)
+        if len(reads) == 1:
+            while not release.is_set():
+                await asyncio.sleep(.002)
+            finished.set()
+            return {"configured": True, "ok": True, "credits": {"ok": True, "calculated_balance": 7.0}}
+        await asyncio.sleep(.1)
+        return {"configured": True, "ok": False}
+    deps = _deps(tmp_path, catalog, tier="pro")
+    object.__setattr__(deps, "openrouter_picker_key_status", key_status)
+    with TestClient(_app(deps)) as client:
+        assert client.get("/api/phone/chat/models").json().get("modelsPending") is True
+        release.set()
+        assert finished.wait(.5)
+        time.sleep(.025)
+        fresh = client.get("/api/phone/chat/models").json()
+    locked = next((row for row in fresh["models"] if row["id"] == PAID_MODEL_ID), None)
+    assert locked is not None and locked["available"] is False
+    assert fresh.get("modelsPending") is not True and reads == [1]
+
+def test_picker_expires_completed_funding_evidence_at_a_bounded_ttl(tmp_path, monkeypatch):
+    from app.api.routers import phone_chat
+    import time
+
+    monkeypatch.setattr(phone_chat, "_OPENROUTER_PICKER_FRESH_SECONDS", .05)
+    reads = []
+    async def catalog():
+        return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0}]
+    async def key_status():
+        reads.append(1)
+        return {"configured": True, "ok": len(reads) == 1, "credits": {"ok": True, "calculated_balance": 5.0}}
+    deps = _deps(tmp_path, catalog, tier="pro")
+    object.__setattr__(deps, "openrouter_picker_key_status", key_status)
+    with TestClient(_app(deps)) as client:
+        first = client.get("/api/phone/chat/models").json()
+        assert next(row for row in first["models"] if row["id"] == PAID_MODEL_ID)["available"] is False
+        time.sleep(.075)
+        stale = client.get("/api/phone/chat/models").json()
+    assert reads == [1, 1]
+    assert all(row["id"] != PAID_MODEL_ID for row in stale["models"])

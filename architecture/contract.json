@@ -135,7 +135,7 @@
       "persistence": "App-local key digest and task result only; no durable writes, key or public wallet data",
       "startup": "Lazy authenticated chat catalog with verified priced models on another tariff",
       "recovery": "Bounded client catalogue retry; replaced or rotated digest never publishes old result",
-      "watchdog": "One current task per app, 32 second upstream deadline, 2 second client wait, stale key task retired"
+      "watchdog": "One current task per app; 32 second upstream deadline, 2 second client wait, 15 second completed observation TTL; stale key task retired"
     },
     {
       "id": "polza-account-health-probe",
