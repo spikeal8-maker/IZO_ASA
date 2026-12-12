@@ -33,6 +33,12 @@ class Snapshot:
     wallet: tuple[tuple[str, str], ...] = ()
     balance_reason: str | None = None
 
+    @property
+    def retryable(self) -> bool:
+        return self.status == "KEY_CHANGED" or (
+            self.status in _UNCERTAIN and self.balance_reason not in {"KEY_REJECTED", "ACCESS_DENIED"}
+        )
+
     def legacy(self, configured: bool) -> dict[str, Any]:
         out: dict[str, Any] = {"configured": configured, "verified": self.key_verified}
         if not self.key_verified:

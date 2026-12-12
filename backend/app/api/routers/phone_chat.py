@@ -853,7 +853,7 @@ async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> t
     async def refresh() -> tuple[str, bool]:
         sample = await health.refresh(current_key, deps.polza_health_probe)
         if sample.status != "OK":
-            return "", sample.status == "KEY_CHANGED"
+            return "", sample.retryable
         key = await current_key()
         if health.allows_new(key):
             return key, False
