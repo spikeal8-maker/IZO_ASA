@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "CI-WINDOWS-MODULE-TIMING-002"
+baseSha = "d04984bfe51a2edf128f4f70faf1aae32a83d586"
+goal = "Measure Windows pytest time per module before rebalancing workers."
+userOutcome = "Rebalance Windows verification using current measured work without removing or skipping tests."
+beforeScenario = "Existing accepted receipts establish complete test results but report only ten slow calls per worker."
+afterScenario = "Existing raw artifacts include optional deterministic module totals; exact required receipts and gate inputs are unchanged."
+nonGoals = [
+  "Do not edit shard membership, workflow checks, profile data, release or product code.",
+]
+declaredFiles = [
+  "tools/ci_windows_gate_plugin.py",
+  "tools/test_ci_windows_gate_plugin.py",
+  "tasks/CI-WINDOWS-MODULE-TIMING-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "tools/ci_windows_partition.py",
+  "tools/ci_windows_gate_receipts.py",
+  "tools/ci-windows-gate-profile.json",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 155
+acceptance = [
+  "Report only canonical repo-relative module names and elapsed milliseconds with selected case count.",
+  "Existing branch gates still use the same assignments, outcomes and strict receipt; no required step consumes this sample.",
+  "Invalid or incomplete time measurements omit optional telemetry only, with unchanged required receipts.",
+]
+requiredEvidence = [
+  "All four isolated pytest worker receipts match; official raw log normalization tolerates the marker; focused tests and provenance pass.",
+]
+targetedTests = [
+  "tools/test_ci_windows_gate_plugin.py",
+  "tools/test_ci_windows_partition.py",
+  "tools/test_ci_windows_gate_receipts.py",
+  "tools/test_test_health_audit.py",
+]
+fileGrowthExpectations = [
+  "One small diagnostic hook and focused unit tests; no product file growth.",
+]
+forbiddenOperations = [
+  "Do not weaken outcomes, skip tests, send provider requests or rebuild production.",
+]
+rollbackBoundary = "Revert logging-only commit; application and deployment are unaffected."
