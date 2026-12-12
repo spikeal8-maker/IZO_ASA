@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from .client import ComfyLtxClient
 from .profiles import LtxProfile, estimate_local_ltx_billing, resolve_local_ltx_profile
+from .public_readiness import local_public_readiness, local_readiness_reason
 from .workflow import build_ltx_prompt
 from ..history_replay import history_policy_for_connection
 
@@ -181,10 +182,11 @@ async def validate_and_submit_local_ltx_job(
             409,
             "Локальный LTX уже выполняет другое видео. Дождитесь завершения текущего задания.",
         )
-    readiness = await client.readiness()
-    if not readiness.get("ready"):
-        reason = readiness.get("error") or "GPU не готов"
-        raise LocalLtxRequestError(503, f"Локальный LTX недоступен: {reason}")
+    ready, reason = await local_public_readiness(
+        client=client, workflow_path=workflow_path, profile=profile, flags_enabled=True, fresh=True,
+    )
+    if not ready:
+        raise LocalLtxRequestError(503, local_readiness_reason(reason))
     return await submit_local_ltx_job(
         req,
         user_id=user_id,
@@ -223,6 +225,17 @@ async def submit_local_ltx_job(
     try:
         with open_db() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            # Recheck after the asynchronous probe, under the write lock and before charging.
+            allowed, bindings = history_policy_for_connection(conn).where_allowed("jobs", "id")
+            active = conn.execute(
+                "SELECT 1 FROM jobs WHERE provider='local_ltx' "
+                "AND status IN ('submitting','queued','pending','in_progress','finalizing') "
+                f"AND ({allowed}) LIMIT 1", bindings,
+            ).fetchone()
+            if active is not None:
+                raise LocalLtxRequestError(
+                    409, "Локальный LTX уже выполняет другое видео. Дождитесь завершения текущего задания."
+                )
             locked_user = conn.execute(
                 "SELECT * FROM users WHERE id = ?",
                 (user_id,),
@@ -264,6 +277,9 @@ async def submit_local_ltx_job(
                 ),
             )
         prompt_id = await client.submit(prompt, client_id=job_id)
+    except LocalLtxRequestError:
+        # The transactional slot check has not reserved storage, charged or inserted a job.
+        raise
     except Exception:
         with open_db() as conn:
             refund_tokens(conn, job_id, reason="video_submit_failed")

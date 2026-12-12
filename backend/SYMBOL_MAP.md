@@ -158,7 +158,7 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `/api/admin/loras` | `admin_loras` | 15172 | admin |
 | GET | `/api/video/config` | `video_generation_config` | 16028 | public/optional/review |
 | POST | `/api/video/generate` | `generate_video` | 16114 | user |
-| POST | `/api/video/estimate` | `estimate_video` | 16196 | user |
+| POST | `/api/video/estimate` | `estimate_video` | 16193 | user |
 | GET | `/api/video/jobs/{job_id}` | `get_video_job` | 16370 | user |
 | GET | `/api/video/history` | `video_history` | 16428 | user |
 | GET | `/api/video/media/{job_id}` | `video_media` | 16450 | user |
@@ -964,8 +964,8 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | `_openrouter_picker_key_tag` | function | 16023–16024 |
 | `video_generation_config` | async function | 16028–16094 |
 | `_generate_local_ltx_video` | async function | 16095–16112 |
-| `generate_video` | async function | 16114–16194 |
-| `estimate_video` | async function | 16196–16226 |
+| `generate_video` | async function | 16114–16191 |
+| `estimate_video` | async function | 16193–16226 |
 | `_refresh_video_job` | async function | 16227–16367 |
 | `get_video_job` | async function | 16370–16377 |
 | `_backfill_completed_video_gallery` | function | 16380–16424 |

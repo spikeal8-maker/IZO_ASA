@@ -1,0 +1,85 @@
+manifestVersion = 1
+id = "IZO-LOCAL-VIDEO-PUBLIC-READINESS-001"
+baseSha = "4b7a735888e7e15ea34d2612443c95de85ddcf88"
+goal = "Prevent an unavailable local video model from appearing or charging in IZO."
+userOutcome = "Only healthy local video offers appear. Tariff-locked external offers retain existing presentation; stale local selections are not charged."
+beforeScenario = "With both flags on, unusable LTX may appear or be quoted before worker dependencies are checked."
+afterScenario = "Flags off never probe; current profile readiness gates catalog, quote and request before a write or debit."
+nonGoals = [
+  "Do not enable any model or paid route; do not generate or touch photo/chat, existing job history, service configuration or customer prices.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/app/services/ltx_video/orchestration.py",
+  "backend/app/services/ltx_video/__init__.py",
+  "backend/app/services/ltx_video/public_readiness.py",
+  "backend/test_ltx_video_public_readiness.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "tasks/IZO-LOCAL-VIDEO-PUBLIC-READINESS-001.toml",
+]
+allowedPatterns = [
+  "backend/test_video_generation_api.py",
+  "backend/test_history_replay_integration.py",
+  "backend/test_polza_video_runtime.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "tools/**",
+  "frontend/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "video"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 4
+maxChangedLines = 600
+acceptance = [
+  "Signed Free user, flags on and missing Q3/Q4 asset: no picker row, estimate nor submission/charge.",
+  "Healthy profile is shown, is quoted consistently, and proceeds to existing admission; toggling off or profile change invalidates perception/cache without actually changing runtime settings.",
+  "Flags off or unrelated provider: zero local reads; short bounds and no cross-profile positives; other provider catalog and historical jobs unchanged.",
+]
+requiredEvidence = [
+  "Resting normal signed user with fake local worker missing vs healthy profile, stale selection blocked before dispatch/debit; genuine Q3/Q4 loader metadata and no external network.",
+  "Pinned exact tests for bounded cache and worker-read coalescing, actual desktop/native shared API scope, scope and required CI.",
+]
+targetedTests = [
+  "backend/test_ltx_video_public_readiness.py",
+  "backend/test_ltx_video_admin_preflight.py",
+  "backend/test_ltx_video_provider.py",
+  "backend/test_video_public_tariff_preview.py",
+]
+fileGrowthExpectations = [
+  "No net growth or new symbols/routes in backend/main.py.",
+]
+forbiddenOperations = [
+  "No production or provider changes, network jobs, spend or user-sensitive data in tests.",
+]
+rollbackBoundary = "Revert code only; no settings, credentials or state migration."
+
+[[scopeExpansions]]
+path = "backend/test_video_generation_api.py"
+reason = "Keep the existing local video API and accounting characterization honest under the new read-only workflow prerequisite"
+recordedAtUtc = "2026-12-12T13:26:50.263357Z"
+
+[[scopeExpansions]]
+path = "backend/test_history_replay_integration.py"
+reason = "Keep historical replay and unrelated unavailable-provider characterization on the new proven healthy local fixture"
+recordedAtUtc = "2026-12-12T13:43:05.788565Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_video_runtime.py"
+reason = "Keep historical replay and unrelated unavailable-provider characterization on the new proven healthy local fixture"
+recordedAtUtc = "2026-12-12T13:43:06.870460Z"

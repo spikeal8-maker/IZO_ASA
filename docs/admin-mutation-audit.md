@@ -85,8 +85,8 @@ SHA. Это не `DEPLOYED` и не `OPERATIONALLY VERIFIED`.
   "source_fingerprint_algorithm": "sha256-decorated-source-v1",
   "evidence_artifact_algorithm": "sha256-normalized-text-v1",
   "evidence_artifacts": [
-    {"path": "backend/main.py", "fingerprint": "sha256:45780a57f1d58124b65b9099c3b2e580a41131d20ff8fec27ad536660018fee5"},
-    {"path": "backend/SYMBOL_MAP.md", "fingerprint": "sha256:7f6f24f44c427a33025e391482914bae0ae71bb2ed7f9fa611cee7df7ff1bc53"},
+    {"path": "backend/main.py", "fingerprint": "sha256:95a31fffd1d248f2d356e3ec24000ba1483179bb0ea939541af653e72d4fa302"},
+    {"path": "backend/SYMBOL_MAP.md", "fingerprint": "sha256:9d55da51e1e95727c7d8b91151adda04415c8286b256839f23db150e6b7b5aee"},
     {"path": "backend/test_admin_v2.py", "fingerprint": "sha256:128fc73fef200acf94711a98930a96ba8519e6ff4d31298359f63a4d0c5ba198"},
     {"path": "backend/test_admin_password_reset.py", "fingerprint": "sha256:d4402e432c242407474c5847952ea81bb707ac40303b55d38f4f46ca16106628"},
     {"path": "backend/test_admin_actions.py", "fingerprint": "sha256:6379e9bd7ed0c5788e830b56c1d2ba1d2707361e934ba74a62cedd48dd2f5912"},

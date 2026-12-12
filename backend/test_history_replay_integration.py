@@ -312,8 +312,15 @@ def test_ltx_new_request_does_not_probe_or_refund_old_active_job(restored, monke
     calls = []
 
     class Client:
-        async def readiness(self):
+        base_url = "http://isolated-history-ltx.invalid"
+
+        async def readiness(self, *, strict=False):
+            assert strict
             return {"ready": True}
+
+        async def check_workflow_requirements(self, *, profile, workflow_path):
+            assert workflow_path.is_file() and profile.model_id == "local/ltx-2.3-fast-q3"
+            return {"ok": True}
 
         async def status(self, prompt_id):
             calls.append(("old-status", prompt_id))
@@ -328,7 +335,7 @@ def test_ltx_new_request_does_not_probe_or_refund_old_active_job(restored, monke
     workflow.write_text("{}")
     req = SimpleNamespace(mode="text_to_video", generateAudio=False, duration=2, resolution="480p", aspectRatio="16:9")
     result = asyncio.run(ltx.validate_and_submit_local_ltx_job(
-        req, user_id="old-u", profile=SimpleNamespace(durations=(2, 4)), workflow_path=workflow,
+        req, user_id="old-u", profile=ltx.resolve_local_ltx_profile("local/ltx-2.3-fast-q3"), workflow_path=workflow,
         client=Client(), open_db=main.db, refund_tokens=lambda *a, **k: calls.append(("refund",)),
     ))
     assert result == {"id": "new-ltx"}
