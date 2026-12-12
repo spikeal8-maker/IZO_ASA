@@ -62,9 +62,10 @@ async def admin_runtime_status(
     *, client: ComfyLtxClient, server_enabled: bool, settings_enabled: bool,
     profile_model_id: str, open_db: Callable[[], Any], workflow_path: Path,
 ) -> dict[str, Any]:
-    readiness = await client.readiness()
+    readiness = await client.readiness(strict=True)
     gpu_ready = bool(readiness.get("ready"))
     gpu = readiness.get("device")
+    vram = readiness.get("vramTotal")
     profile = resolve_local_ltx_profile(profile_model_id) or resolve_local_ltx_profile("local/ltx-2.3-fast-q3")
     workflow_status: dict[str, Any] = {"ok": False, "code": "gpu_unavailable"}
     if gpu_ready and profile:
@@ -100,8 +101,8 @@ async def admin_runtime_status(
             "server_enabled": server_enabled,
             "settings_enabled": settings_enabled,
             "base_url": origin,
-            "gpu": gpu if isinstance(gpu, str) else None,
-            "vramTotal": readiness.get("vramTotal"),
+            "gpu": gpu[:160] if isinstance(gpu, str) else None,
+            "vramTotal": vram if type(vram) is int and vram > 0 else None,
             "profile": profile.model_id if profile else None,
             "active_jobs": jobs,
             "workflow": workflow_status,

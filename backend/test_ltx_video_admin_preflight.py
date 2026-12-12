@@ -33,13 +33,14 @@ def serve(monkeypatch):
     make_client = httpx.AsyncClient
     calls = []
 
-    def setup(metadata, *, error=False, redirect=False):
+    def setup(metadata, *, error=False, redirect=False, devices=None):
         def answer(request):
             calls.append((request.method, request.url.host, request.url.path))
             if request.url.path.endswith("/system_stats"):
                 if error:
                     return httpx.Response(502, text="raw-private-gateway-error")
-                return httpx.Response(200, json={"devices": [{"name": "Fixture GPU", "type": "cuda", "vram_total": 12000}]})
+                default = [{"name": "Fixture GPU", "type": "cuda", "vram_total": 12000}]
+                return httpx.Response(200, json={"devices": default if devices is None else devices})
             if request.url.path.endswith("/object_info"):
                 if redirect:
                     return httpx.Response(302, headers={"location": "https://not-called.example"})
@@ -81,14 +82,24 @@ def test_admin_reports_effective_flags_independently_of_dependencies(serve, serv
     ]
 
 
-def test_q3_metadata_does_not_make_q4_ready(serve):
-    metadata = fixture_metadata(Q3)
-    metadata["FakeOtherLoader"] = fixture_metadata(Q4)["UnetLoaderGGUF"]
+@pytest.mark.parametrize(("wanted", "supplied", "variant"), [(Q4, Q3, "Q4"), (Q3, Q4, "Q3")])
+def test_weight_in_wrong_profile_or_loader_cannot_certify_readiness(serve, wanted, supplied, variant):
+    metadata = fixture_metadata(supplied)
+    metadata["FakeOtherLoader"] = fixture_metadata(wanted)["UnetLoaderGGUF"]
     calls = serve(metadata)
-    video = status(Q4)
+    video = status(wanted)
     assert video["ready"] and not video["all_ready"] and video["workflow"]["code"] == "dependencies"
-    assert video["workflow"]["missing_models"] == ["ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf"]
+    assert video["workflow"]["missing_models"] == [f"ltx-2.3-22b-distilled-1.1-{variant}_K_M.gguf"]
     assert len(calls) == 2
+
+
+def test_empty_provider_loader_spec_cannot_certify_readiness(serve):
+    metadata = fixture_metadata(Q4)
+    metadata["UnetLoaderGGUF"] = {}
+    serve(metadata)
+    video = status(Q4)
+    assert not video["all_ready"] and video["workflow"]["code"] == "dependencies"
+    assert video["workflow"]["unverified_models"] == ["ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf"]
 
 
 def test_missing_loader_lists_its_models_as_unverified(serve):
@@ -116,3 +127,11 @@ def test_bad_object_info_is_distinct_from_missing_assets_and_never_redirects(ser
     assert video["ready"] and not video["all_ready"]
     assert video["workflow"]["code"] == "metadata_unavailable"
     assert not video["workflow"]["missing_models"] and len(calls) == 2
+
+
+@pytest.mark.parametrize("devices", [[{}], ["invalid"], {"type": "cuda"}, [{"name": "CPU", "type": " cpu "}]])
+def test_malformed_gpu_metadata_never_certifies_readiness(serve, devices):
+    calls = serve(fixture_metadata(Q3), devices=devices)
+    video = status(Q3)
+    assert not video["ready"] and not video["all_ready"] and video["gpu"] is None
+    assert video["workflow"]["code"] == "gpu_unavailable" and len(calls) == 1

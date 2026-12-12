@@ -22,15 +22,27 @@ class ComfyLtxClient:
     base_url: str
     timeout_seconds: float = 15.0
 
-    async def readiness(self) -> dict[str, Any]:
+    async def readiness(self, *, strict: bool = False) -> dict[str, Any]:
+        limit = min(self.timeout_seconds, 4.0) if strict else self.timeout_seconds
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            async with asyncio.timeout(limit if strict else None), httpx.AsyncClient(
+                timeout=limit, trust_env=not strict, follow_redirects=False
+            ) as client:
                 response = await client.get(f"{self.base_url.rstrip('/')}/system_stats")
                 response.raise_for_status()
                 payload = response.json()
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError, TimeoutError) as exc:
             return {"ready": False, "error": str(exc)}
         devices = ((payload.get("devices") or []) if isinstance(payload, dict) else [])
+        if strict:
+            # Unknown or malformed devices do not establish GPU availability.
+            devices = [
+                item for item in (devices if isinstance(devices, list) else [])
+                if isinstance(item, dict)
+                and isinstance(item.get("name"), str) and item["name"].strip()
+                and isinstance(item.get("type"), str) and item["type"].strip()
+                and item["type"].strip().lower() != "cpu"
+            ]
         gpu = next((item for item in devices if str(item.get("type") or "").lower() != "cpu"), None)
         return {
             "ready": gpu is not None,
@@ -116,15 +128,17 @@ class ComfyLtxClient:
                 "DualCLIPLoaderGGUF": ("clip_name1", "clip_name2"),
                 "VAELoaderKJ": ("vae_name",),
             }
-            models = {
-                (node["class_type"], name, model)
-                for node in graph.values()
-                for name in fields.get(node["class_type"], ())
-                if isinstance(model := node.get("inputs", {}).get(name), str) and model
-            }
+            models: set[tuple[str, str, str]] = set()
+            for node in graph.values():
+                kind = node["class_type"]
+                for name in fields.get(kind, ()):
+                    model = node["inputs"].get(name)
+                    if not isinstance(model, str) or not model.strip():
+                        return {**empty, "code": "invalid_workflow", "ok": False}
+                    models.add((kind, name, model))
+            if not fields.keys() <= classes:
+                return {**empty, "code": "invalid_workflow", "ok": False}
         except (LtxWorkflowError, OSError, TypeError, ValueError, KeyError, AttributeError):
-            return {**empty, "code": "invalid_workflow", "ok": False}
-        if not models:
             return {**empty, "code": "invalid_workflow", "ok": False}
 
         try:
