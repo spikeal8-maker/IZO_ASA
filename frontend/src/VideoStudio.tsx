@@ -35,6 +35,7 @@ type VideoEstimate = {
   pricingKey?: string | null
 }
 type VideoModel = {
+  available?: boolean
   id: string
   provider?: string
   name: string
@@ -314,11 +315,15 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     [authStatus],
   )
   const qualityModels = useMemo(() => readStorage<Record<VideoMode, Partial<Record<VideoQuality, string>>>>(QUALITY_MODELS_KEY, {} as Record<VideoMode, Partial<Record<VideoQuality, string>>>), [])
+  const catalogForMode = useCallback((catalog: VideoConfig | null, candidateMode: VideoMode) =>
+    (catalog?.modes[candidateMode] || []).filter((item) =>
+      item.id !== POLZA_VIDEO && item.available !== false && visibility[candidateMode]?.[item.id] !== false
+    ), [visibility])
   const models = useMemo(() => {
-    const regular = (config?.modes[mode] || []).filter(item => item.id !== POLZA_VIDEO && visibility[mode]?.[item.id] !== false)
+    const regular = catalogForMode(config, mode)
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
-    return allowPolza && (polzaQuote || polzaState || polzaRepricing) ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
-  }, [config, visibility, mode, authStatus, accountId, polzaPurchases, polzaQuote, polzaState, polzaRepricing])
+    return allowPolza && config && polzaQuote ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
+  }, [config, catalogForMode, mode, authStatus, accountId, polzaPurchases, polzaQuote])
   const sortedModels = useMemo(() => [...models].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999)), [models])
   const qualityModel = useCallback((nextQuality: VideoQuality, candidates = sortedModels) => {
     const stored = qualityModels[mode]?.[nextQuality]
@@ -384,7 +389,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       else {
         const nextConfig = await configResponse.json() as VideoConfig
         setConfig(nextConfig)
-        const candidates = (nextConfig.modes[initialMode] || []).filter((item) => visibility[initialMode]?.[item.id] !== false)
+        const candidates = catalogForMode(nextConfig, initialMode)
         const storedModel = candidates.find((item) => item.id === String(initialDraft.modelId || ''))
         const ranked = [...candidates].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999))
         const preferred = storedModel || (initialDraft.quality === 'max' ? ranked[ranked.length - 1] : initialDraft.quality === 'standard' ? ranked[Math.floor((ranked.length - 1) / 2)] : ranked[0])
@@ -400,7 +405,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         setFeedHistory(normalizeVideoFeedHistory(await feedResponse.json()))
       }
     }).catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false))
-  }, [initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults, visibility])
+  }, [catalogForMode, initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults])
 
   useEffect(() => {
     if (!initialVideoSource) return undefined
@@ -452,7 +457,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     setMode(nextMode)
     setMobileModeOpen(false)
     setError('')
-    const candidates = (config?.modes[nextMode] || []).filter((item) => visibility[nextMode]?.[item.id] !== false)
+    const candidates = catalogForMode(config, nextMode)
     const sorted = [...candidates].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999))
     const stored = qualityModels[nextMode]?.[quality]
     syncModelDefaults(candidates.find((item) => item.id === stored) || (quality === 'max' ? sorted[sorted.length - 1] : quality === 'standard' ? sorted[Math.floor((sorted.length - 1) / 2)] : sorted[0]))
@@ -843,7 +848,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   const applySettings = (job: VideoJob) => {
     setMode(job.mode); setPrompt(job.prompt || ''); setDuration(Number(job.duration || duration)); setResolution(job.resolution || resolution); setAspectRatio(job.aspectRatio || aspectRatio); setGenerateAudio(Boolean(job.generateAudio));
     setPreviewCleared(false)
-    const candidates = config?.modes[job.mode] || []; syncModelDefaults(candidates.find((item) => item.id === job.model) || candidates[0])
+    const candidates = catalogForMode(config, job.mode); syncModelDefaults(candidates.find((item) => item.id === job.model) || candidates[0])
     window.setTimeout(() => {
       if (window.matchMedia('(max-width: 820px)').matches) document.querySelector('.video-composer')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       else promptTextareaRef.current?.focus()
@@ -1098,10 +1103,11 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
             <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small className={tokenVisualClass(selectedTokenKind)}>{shortModelName(selectedModel)} · {publicModelRate(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
             {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}</div>}
           </section>
-        </> : <div className="video-empty-models">{error || config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}</div>}
+        </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}</div>}
         </div>
-        {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p><button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
-        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}{polzaState === 'accepted' && accountId && polzaPurchases && <button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button>}</div>}
+        {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
+        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
+        {polzaState === 'accepted' && accountId && polzaPurchases && <div role="status"><button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
               {!loading && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Нет модели'}</b></button>}
       </aside>
 
