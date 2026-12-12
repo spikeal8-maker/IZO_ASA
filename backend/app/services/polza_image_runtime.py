@@ -20,7 +20,7 @@ from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageSta
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
 from .polza_catalog import PolzaCatalogError
-from .polza_image_quote import MODEL_ID, ImageQuote, quote_image
+from .polza_image_quote import MODEL_ID, ImageQuote, published_image_policy, quote_image
 
 LOG = logging.getLogger(__name__)
 
@@ -33,8 +33,7 @@ class Outcome:
     files: PolzaImageFiles | None = None
 
 
-def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, api_key: str) -> ImageQuote:
-    """Check user selection without network or financial side effects."""
+def _require_image_request(req, user_id: str, api_key: str) -> None:
     if user_id == "demo_user":
         raise PermissionError("POLZA_IMAGE_REQUIRES_PAID_BALANCE")
     validate_image_prompt(req.prompt)
@@ -54,10 +53,17 @@ def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, 
         PolzaImagePrivateTransport(api_key=api_key)
     except PolzaTransportError:
         raise PermissionError("POLZA_IMAGE_RELAY_OFFLINE") from None
-    user = conn.execute("SELECT plan FROM users WHERE id=?", (user_id,)).fetchone()
-    if not user:
+def _owner_plan(conn, user_id: str) -> str:
+    row = conn.execute("SELECT plan FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
         raise PermissionError("POLZA_IMAGE_PLAN_UNAVAILABLE")
-    result = replace(quote_image(conn, plan=str(user[0] or "").lower()), account_scope=user_id)
+    return str(row[0] or "").lower()
+
+
+def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, api_key: str) -> ImageQuote:
+    """Check user selection without network or financial side effects."""
+    _require_image_request(req, user_id, api_key)
+    result = replace(quote_image(conn, plan=_owner_plan(conn, user_id)), account_scope=user_id)
     if expected_quote is not None and expected_quote != result.fingerprint:
         raise PermissionError("POLZA_IMAGE_QUOTE_CHANGED")
     return result
@@ -186,6 +192,11 @@ async def app_ready_quote(error, key, connect, state, req, user_id: str,
                              state=state if use_health else None)
 
     await asyncio.to_thread(local_quote, use_health=False)
+    await _refresh_image_health(error, key, state)
+    return await asyncio.to_thread(local_quote, use_health=True)
+
+
+async def _refresh_image_health(error, key, state) -> None:
     await require_submit_ready(error, key)
     health = for_application(state)
 
@@ -196,7 +207,40 @@ async def app_ready_quote(error, key, connect, state, req, user_id: str,
         await asyncio.wait_for(health.refresh(current_key, check_polza_key), 2)
     except asyncio.TimeoutError:
         pass
-    return await asyncio.to_thread(local_quote, use_health=True)
+async def app_ready_offer(error, key, connect, state, req, user_id: str, tariff_config) -> dict[str, object]:
+    """Read-only offer for the current trusted account; another plan never grants a quote."""
+    def local_offer(use_health: bool):
+        with closing(connect()) as conn:
+            try:
+                _require_image_request(req, user_id, _key_or_empty(key))
+                plan = _owner_plan(conn, user_id)
+                plans = tuple(dict.fromkeys(published_image_policy(conn)["plans"]))
+                belongs = plan in plans
+                quote = quote_image(conn, plan=plan if belongs else plans[0])
+                if use_health and not _available(state, key, quote.supplier_rub):
+                    raise PermissionError("POLZA_IMAGE_FUNDS_UNVERIFIED")
+                if belongs:
+                    return public_quote(replace(quote, account_scope=user_id))
+                tariff_details = tariff_config(conn)
+                labels = {
+                    allowed: tariff_details[allowed]["title"].strip()
+                    for allowed in plans if allowed != "admin" and isinstance(tariff_details.get(allowed, {}).get("title"), str)
+                    and tariff_details[allowed]["title"].strip()
+                }
+                if not labels:
+                    raise PermissionError("POLZA_IMAGE_NO_PUBLIC_TARIFF")
+                return {"model": MODEL_ID, "availability": "plan_locked", "requiredPlans": list(labels),
+                        "requiredPlanLabels": labels, "unit": "image"}
+            except (PermissionError, ValueError, PolzaCatalogError) as exc:
+                if str(exc) in {"POLZA_MEDIA_PROMPT_INVALID", "POLZA_IMAGE_UNSUPPORTED_REQUEST"}:
+                    raise error(422, "POLZA_IMAGE_INVALID_REQUEST") from None
+                LOG.info("Polza image availability check rejected: %s", str(exc))
+                raise error(503, "IMAGE_GENERATION_UNAVAILABLE") from None
+
+    await asyncio.to_thread(local_offer, False)
+    await _refresh_image_health(error, key, state)
+    return await asyncio.to_thread(local_offer, True)
+
 
 def admission_billing(conn, req, user_id, expected_quote, *, quote, alternate, error):
     """Select the billing record and enforce the bound under the admission writer lock."""

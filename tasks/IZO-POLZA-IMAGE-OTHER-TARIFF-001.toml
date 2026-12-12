@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-OTHER-TARIFF-001"
+baseSha = "fe8a97bc066770017ad56ba65b891d1dd71f0931"
+goal = "Show a healthy published Polza Flux2 image offer to an ordinary user as a named locked tariff card when their current plan does not include it."
+userOutcome = "Users see which actual tariff unlocks a working model without being offered generation or charged, while unavailable offers stay hidden."
+beforeScenario = "Read-only quote returns the same 503 both for a healthy offer on another configured plan and for disabled or unfunded offers."
+afterScenario = "The quote-only path distinguishes verified tariff lock from outage, and phone and desktop link to the published tariff page without enabling purchase."
+nonGoals = [
+  "Do not publish offers, change plans, prices, eligibility, paid admission, provider settings, user credits, Docker configuration, or other sites.",
+]
+declaredFiles = [
+  "backend/main.py",
+  "backend/app/services/polza_image_quote.py",
+  "backend/app/services/polza_image_runtime.py",
+  "backend/test_polza_image_runtime.py",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-seedream-tariff-scenario.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-IMAGE-OTHER-TARIFF-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "architecture/**",
+  "infra/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 5
+maxChangedLines = 405
+acceptance = [
+  "Current tariff receives the unchanged owner-scoped quote. Healthy other valid public tariff returns only named plans and no quote, price or tokens.",
+  "Unpublished, expired catalogue, invalid key, low provider balance, unknown tariff or staff-only offer is not published to regular users; paid admission remains denied for locked users.",
+  "Phone and desktop link to /profile/tariffs without generation. A previous order can still be checked separately. Invalid lock payload never becomes a selectable offer.",
+]
+requiredEvidence = [
+  "Reproduced current 503 gap, actual no-network HTTP quote and ledger checks, shared browser suite with exact phone/desktop CTA, exact hosted checks and review.",
+]
+targetedTests = [
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_image_dispatch.py",
+  "backend/test_polza_image_policy_admin.py",
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "No growth to protected main.py: replace only the quote-only call line; helper scenario runs in the existing browser suite.",
+]
+forbiddenOperations = [
+  "Do not consume external provider credits, touch production DB/media or enable any offer during verification.",
+]
+rollbackBoundary = "Revert frontend and the backward-compatible read-only preview shape; existing paid admissions, credits and jobs remain intact."

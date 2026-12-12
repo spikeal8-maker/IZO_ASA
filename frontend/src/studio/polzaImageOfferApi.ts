@@ -5,17 +5,40 @@ const MODEL = 'polza:bytedance/seedream-4'
 const SHA = /^[a-f0-9]{64}$/
 const MONEY = /^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?$/
 export type PolzaQuote = { quote: string; priceRub: string; tokens: number }
+export type LockedPolzaOffer = { requiredPlans: string[]; requiredPlanLabels: Record<string, string> }
+const PUBLIC_PLANS = new Set(["mini", "plus", "pro", "business"])
+
+function parseLockedOffer(value: unknown): LockedPolzaOffer | null {
+  if (!value || typeof value !== 'object') return null
+  const row = value as Record<string, unknown>
+  const plans = row.requiredPlans
+  const labels = row.requiredPlanLabels
+  if (row.availability !== 'plan_locked' || row.model !== MODEL || row.unit !== 'image' ||
+      !Array.isArray(plans) || plans.length < 1 || plans.length > PUBLIC_PLANS.size ||
+      new Set(plans).size !== plans.length || !labels || typeof labels !== 'object' ||
+      'quote' in row || 'priceRub' in row || 'tokens' in row) return null
+  const named: Record<string, string> = {}
+  for (const plan of plans) {
+    if (typeof plan !== 'string' || !PUBLIC_PLANS.has(plan)) return null
+    const label = (labels as Record<string, unknown>)[plan]
+    if (typeof label !== 'string' || !label.trim() || label.trim().length > 100) return null
+    named[plan] = label.trim()
+  }
+  return { requiredPlans: plans, requiredPlanLabels: named }
+}
 export type ImageAttempt = { id: string; quote: string; promptHash: string }
 
 function body(prompt: string) {
   return JSON.stringify({ provider: 'polza', mode: 'text_to_image', modelProfile: MODEL, prompt, width: 1024, height: 1024 })
 }
 
-export async function fetchPolzaQuote(signal?: AbortSignal): Promise<PolzaQuote | null> {
+export async function fetchPolzaQuote(signal?: AbortSignal): Promise<PolzaQuote | LockedPolzaOffer | null> {
   const response = await apiFetch('/generate', { method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', 'X-IZO-Image-Quote-Only': '1' }, body: body('Quote preview') })
   if (!response.ok) return null
   const value = await response.json()
+  if (value?.availability === 'plan_locked') return parseLockedOffer(value)
+  if (value?.availability !== undefined) return null
   return value?.model === MODEL && value.unit === 'image' && typeof value.quote === 'string' && SHA.test(value.quote)
     && typeof value.priceRub === 'string' && MONEY.test(value.priceRub) && Number(value.priceRub) > 0
     && Number.isSafeInteger(value.tokens) && value.tokens >= 1 && value.tokens <= 10000

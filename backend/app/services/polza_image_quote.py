@@ -52,8 +52,7 @@ class ImageQuote:
         }
 
 
-def quote_image(conn: Connection, *, plan: str, now: datetime | None = None) -> ImageQuote:
-    """One explicit model, one unit, confirmed RUB; values are not trusted from a user request."""
+def published_image_policy(conn: Connection) -> dict[str, object]:
     row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (SETTINGS_KEY,)).fetchone()
     if not row:
         raise ValueError("POLZA_IMAGE_DISABLED")
@@ -67,7 +66,13 @@ def quote_image(conn: Connection, *, plan: str, now: datetime | None = None) -> 
     plans = policy["plans"]
     if not isinstance(plans, list) or not plans or len(plans) > len(PLANS) or any(type(p) is not str or p not in PLANS for p in plans):
         raise ValueError("POLZA_IMAGE_CONFIG_INVALID")
-    if plan not in plans:
+    return policy
+
+
+def quote_image(conn: Connection, *, plan: str, now: datetime | None = None) -> ImageQuote:
+    """One explicit model, one unit, confirmed RUB; values are not trusted from a user request."""
+    policy = published_image_policy(conn)
+    if plan not in policy["plans"]:
         raise ValueError("POLZA_IMAGE_PLAN_UNAVAILABLE")
     retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))
     supplier, revision, observed = supplier_image_quote(conn, now=now)

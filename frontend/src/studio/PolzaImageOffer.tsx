@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import type { GenerationContract } from '../runtimeContracts'
-import { fetchPolzaQuote, forgetPolzaAttempt, readPolzaAttempt, reservePolzaAttempt, submitPolzaImage, type PolzaQuote } from './polzaImageOfferApi'
+import { fetchPolzaQuote, forgetPolzaAttempt, readPolzaAttempt, reservePolzaAttempt, submitPolzaImage, type LockedPolzaOffer, type PolzaQuote } from './polzaImageOfferApi'
 
 type Props = {
   account: string
@@ -16,7 +16,9 @@ type Props = {
 const rub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 8 })
 
 export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout, ownerSignal }: Props): ReactElement | null {
-  const [quote, setQuote] = useState<PolzaQuote | null>(null)
+  const [offer, setOffer] = useState<PolzaQuote | LockedPolzaOffer | null>(null)
+  const quote = offer && 'quote' in offer ? offer : null
+  const locked = offer && 'requiredPlanLabels' in offer ? offer : null
   const [pending, setPending] = useState(false)
   const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
@@ -39,7 +41,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
       if (!controller.signal.aborted && !ownerSignal?.aborted) setPending(Boolean(readPolzaAttempt(account)))
     }).catch(() => undefined)
     void fetchPolzaQuote(controller.signal).then((value) => {
-      if (!controller.signal.aborted && !ownerSignal?.aborted) setQuote(value)
+      if (!controller.signal.aborted && !ownerSignal?.aborted) setOffer(value)
     }).catch(() => undefined)
     return () => controller.abort()
   }, [account, run, ownerSignal])
@@ -69,7 +71,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         forgetPolzaAttempt(account, attempt)
         setPending(false)
         if (result.state === 'price') {
-          setQuote(null)
+          setOffer(null)
           setRun((value) => value + 1)
           setNotice('Цена изменилась. Проверьте новую цену перед запуском.')
         } else if (result.state === 'invalid') {
@@ -85,9 +87,16 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
     }
   }
 
+  const lockedRow = locked ? <section className={layout === 'phone' ? 'phone-image-options' : 'form-section'} aria-label="Изображения через Пользу ИИ: другой тариф">
+    <a className={layout === 'phone' ? 'phone-image-locked-model' : 'studio-model-row locked'} href="/profile/tariffs">
+      <b>Flux2 · Польза ИИ</b><small>Доступна на тарифе: {locked.requiredPlans.map((plan) => locked.requiredPlanLabels[plan]).join(', ')} · Выбрать тариф</small>
+    </a>
+  </section> : null
+  if (locked && !pending && !notice) return lockedRow
   if (!quote && !pending && !notice) return null
-  return (
-    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label="Генерация изображений через Пользу ИИ">
+  return (<>
+    {lockedRow}
+    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label={locked ? "Проверка предыдущего запроса через Пользу ИИ" : "Генерация изображений через Пользу ИИ"}>
       <button className="pro-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         Изображения · Польза ИИ
       </button>
@@ -101,5 +110,5 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         {notice && <p role="status">{notice}</p>}
       </>}
     </section>
-  )
+  </>)
 }

@@ -150,7 +150,7 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     monkeypatch.setattr(main, "record_event_log", lambda *a, **k: None)
     monkeypatch.setattr(main, "get_tariff_config",
                         lambda *_: {name: {"allowed_resolutions": [main.resolution_id_for_size(1024, 1024)], "daily_tokens": 400,
-                                          "gallery_slots": 20} for name in main.PLAN_ORDER})
+                                          "gallery_slots": 20, "title": f"ИЗО {name}"} for name in main.PLAN_ORDER})
     monkeypatch.setattr(main, "queue", asyncio.Queue())
     monkeypatch.setattr(main, "polza_image_queue", asyncio.Queue())
     monkeypatch.setattr(main, "jobs", {})
@@ -190,6 +190,21 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     data = quote.json()
     assert data["priceRub"] == "4.01" and data["tokens"] == 9
     assert not fake.calls
+    with main.db() as conn:
+        conn.execute("UPDATE users SET plan='mini' WHERE id='owner'")
+    locked = client.post("/api/generate", json=payload, headers=preview)
+    assert locked.status_code == 200 and locked.json() == {
+        "model": MODEL_ID, "availability": "plan_locked", "requiredPlans": ["plus"],
+        "requiredPlanLabels": {"plus": "ИЗО plus"}, "unit": "image",
+    }
+    reject = client.post("/api/generate", json=payload, headers={
+        "Idempotency-Key": "tests-only-locked", "X-IZO-Image-Quote": data["quote"],
+    })
+    assert reject.status_code == 503
+    with main.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE user_id='owner'").fetchone()[0] == 0
+        conn.execute("UPDATE users SET plan='plus' WHERE id='owner'")
+    assert main.polza_image_queue.empty() and not fake.calls
     assert client.post("/api/generate", json=payload).status_code == 400
     headers = {"Idempotency-Key": "tests-only", "X-IZO-Image-Quote": data["quote"]}
     stale = client.post("/api/generate", json=payload, headers=headers | {"X-IZO-Image-Quote": "stale"})
