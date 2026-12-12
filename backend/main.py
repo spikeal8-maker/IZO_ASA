@@ -6574,7 +6574,7 @@ async def fetch_openrouter_key_status(force: bool = False) -> dict[str, Any]:
         and now - float(_openrouter_key_status_cache.get("ts") or 0)
         < OPENROUTER_KEY_STATUS_CACHE_TTL_SECONDS
     ):
-        return dict(cached)
+        return OPENROUTER_AVAILABILITY.attach(dict(cached))
     if not key:
         result = OPENROUTER_AVAILABILITY.attach({"configured": False, "ok": False, "error": "OPENROUTER_API_KEY не задан"})
         _openrouter_key_status_cache.update({"ts": now, "data": result, "keyMarker": key_marker})
@@ -16033,7 +16033,9 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
     trusted, plan, is_admin = viewer["trusted"], viewer["plan"], viewer["is_admin"]
     tariff_labels = {key: entry["title"] for key, entry in get_tariff_config().items()} if trusted is not None else {}
     read = lambda: video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog, seconds=38, verified_key=fetch_openrouter_key_status)
-    result, pending = await read_openrouter_picker_snapshot(request, read, _openrouter_picker_key_tag, slot="video", budget=40)
+    recover = lambda: video_presentation.optional_openrouter_catalog(lambda: fetch_openrouter_video_catalog(force=True), seconds=34, verified_key=lambda: openrouter_availability.recovery_key_observation(lambda: fetch_openrouter_key_status(force=True)))
+    probe = lambda: openrouter_availability.usable_media_catalogue(db, read=read, recover=recover, key_tag=_openrouter_picker_key_tag)
+    result, pending = await read_openrouter_picker_snapshot(request, probe, _openrouter_picker_key_tag, slot="video", budget=40)
     catalog = result if isinstance(result, list) else []
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)
     exchange = await fetch_usd_rub_rate() if catalog else {}
@@ -16713,7 +16715,9 @@ async def model_access(request: Request) -> dict[str, Any]:
     pricing = public_openrouter_pricing(exchange)
     priced = {m["id"] for m in pricing["models"] if any(f.get("supported") is not False and openrouter_availability.strict_nonnegative_price(f.get("tokens")) is not None for f in m.get("formats", []))}
     published = set(get_openrouter_config().get("published", []))
-    probe = lambda: image_model_publication.verified_image_cloud_rows(published, priced, get_key=fetch_openrouter_key_status, get_catalog=fetch_openrouter_image_capabilities, seconds=38)
+    read = lambda: image_model_publication.verified_image_cloud_rows(published, priced, get_key=fetch_openrouter_key_status, get_catalog=fetch_openrouter_image_capabilities, seconds=38)
+    recover = lambda: image_model_publication.verified_image_cloud_rows(published, priced, get_key=lambda: openrouter_availability.recovery_key_observation(lambda: fetch_openrouter_key_status(force=True)), get_catalog=lambda: fetch_openrouter_image_capabilities(force=True), seconds=34)
+    probe = lambda: openrouter_availability.usable_media_catalogue(db, read=read, recover=recover, key_tag=_openrouter_picker_key_tag)
     result, pending = await read_openrouter_picker_snapshot(request, probe, _openrouter_picker_key_tag, slot="image", budget=40) if published & priced else ([], False)
     catalog = [row for row in result if row["id"] in published & priced] if isinstance(result, list) else []
     return {"ok": True, "providerCataloguePending": pending, **public_model_access_for_plan(plan, catalog, verified_cloud_ids={row["id"] for row in catalog}), "openrouterPricing": pricing}

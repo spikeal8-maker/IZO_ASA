@@ -20,6 +20,7 @@ const locked={id:'locked-fixture-model',name:'Скрытая тестовая м
   supportedFrameImages:[],generateAudio:false,publicPricing:{fromTokens:3}}
 const planLocked={...locked,id:'fixture-plan-only-video',name:'Видео для Pro',requiredPlans:['pro'],requiredPlanLabels:{pro:'Creator Pro'}}
 const lockedImage={...locked,id:'locked-image-fixture-model',name:'Скрытая модель кадров'}
+const planLockedImage={...planLocked,id:'fixture-plan-image-video',name:'Pro image-to-video'}
 const updated={...quote,fingerprint:'b'.repeat(64),priceRub:'4.25',credits:9}
 const platform={ok:true,apiVersion:'v1',defaultRoute:'/phone/video',shell:{nativeReact:true,resumeJobs:true,offlineDrafts:true,notificationHost:true},
   contracts:{capabilities:'v1',jobs:'v1',media:'v1',billing:'v1'},workspaces:[{id:'video',label:'Video',shortLabel:'Video',route:'/phone/video',enabled:true,stage:'ready',navigation:'primary',operations:[]}]}
@@ -42,7 +43,7 @@ async function ready() {
   throw Error('Vite preview did not start')
 }
 
-async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, review=false, lockedMix=false, lockedImageMode=false}={}) {
+async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, review=false, lockedMix=false, lockedImageMode=false, verifiedLockedOnly=false}={}) {
   const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,phonePolls:0,off,stale,configBroken:false}
   await ctx.route('**/api/**', route=>{
     const req=route.request(), p=new URL(req.url()).pathname
@@ -52,7 +53,7 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
       ? route.fulfill({status:401,json:{detail:'guest'}}):route.fulfill({json:me})
     if(p==='/api/phone/v1/platform') return route.fulfill({json:platform})
     if(p==='/api/video/config' && state.configBroken) return route.fulfill({status:500,json:{detail:'fixture'}})
-    if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy,planLocked]:[legacy]):[],image_to_video:lockedImageMode?[lockedImage]:[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
+    if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy,planLocked]:[legacy]):[],image_to_video:lockedImageMode?(verifiedLockedOnly?[lockedImage,planLockedImage]:[lockedImage]):[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
     if(p==='/api/video/polza/offer') return state.off||guest?route.fulfill({status:503,json:{detail:'unavailable'}}):route.fulfill({json:state.stale==='updated'?updated:quote})
     if(p==='/api/video/polza/generate') {
       const body=req.postDataJSON(), key=req.headers()['idempotency-key']
@@ -235,7 +236,7 @@ async function actualTariffLink(browser, mobile) {
 async function desktopVisibilityScenario(browser) {
   const ctx=await browser.newContext({viewport:{width:1440,height:930}})
   try {
-    const state=await setup(ctx,{mixed:true,lockedMix:true,lockedImageMode:true,off:true})
+    const state=await setup(ctx,{mixed:true,lockedMix:true,lockedImageMode:true,verifiedLockedOnly:true,off:true})
     const p=await ctx.newPage()
     const advanced=p.locator('button.video-pro')
     const choices=p.locator('.video-model-list button')
@@ -248,7 +249,12 @@ async function desktopVisibilityScenario(browser) {
     assert.equal(await choices.count(),1)
     assert.equal(await choices.filter({hasText:locked.name}).count(),0)
     await tabs.nth(1).click()
-    await p.locator('.video-empty-models').waitFor()
+    const lockedOnly = p.locator('.video-empty-models')
+    await lockedOnly.waitFor()
+    const upgrade = lockedOnly.getByRole('link').filter({ hasText: planLockedImage.name })
+    assert.equal(await upgrade.count(), 1, 'a mode with only locked models must expose the tariff upgrade')
+    assert.equal(await upgrade.getAttribute('href'), '/profile/tariffs')
+    assert.equal(await lockedOnly.getByText(lockedImage.name).count(),0)
     assert.equal(await choices.count(),0)
     assert.equal(await buy.isDisabled(),true)
     await tabs.first().click()

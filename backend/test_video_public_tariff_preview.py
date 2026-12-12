@@ -85,7 +85,9 @@ def test_video_recovers_one_slow_healthy_probe_after_early_local_response(video_
 
         monkeypatch.setattr(main, "fetch_openrouter_key_status", key)
         transport = httpx.ASGITransport(app=main.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies=video_api.cookies) as client:
+        session = video_api.cookies.get("onenode_session")
+        assert session  # HTTPX and httpx2 cookie containers are not interchangeable.
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"onenode_session": session}) as client:
             first = (await client.get("/api/video/config")).json()
             assert first["providerCataloguePending"] is True
             assert not any(row["id"] == MODEL["id"] for row in first["modes"]["text_to_video"])
@@ -96,3 +98,40 @@ def test_video_recovers_one_slow_healthy_probe_after_early_local_response(video_
             assert supplier_calls == ["health"]
 
     asyncio.run(verify())
+
+
+def test_video_recovers_persisted_transient_after_verified_read_but_stays_hard_blocked(video_api, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app.services import openrouter_availability as availability
+
+    calls = []
+
+    async def key(force=False):
+        calls.append(("key", force))
+        with main.db() as conn:
+            return availability.attach_to_key_status(
+                {"configured": True, "ok": True, "credits": {"ok": True, "calculated_balance": 9}},
+                availability.load_snapshot(conn),
+            )
+
+    async def catalog(force=False):
+        calls.append(("catalog", force))
+        return [MODEL]
+
+    monkeypatch.setattr(main, "fetch_openrouter_key_status", key)
+    monkeypatch.setattr(main, "fetch_openrouter_video_catalog", catalog)
+    # First response represents a real 503 in the generation runtime, not a balance error.
+    failed_at = (datetime.now(timezone.utc) - timedelta(seconds=40)).isoformat()
+    with main.db() as conn:
+        availability.record_failure(conn, 503, now=failed_at)
+    configured = video_api.get("/api/video/config").json()
+    assert MODEL["id"] in {row["id"] for row in configured["modes"]["text_to_video"]}
+    assert calls == [("key", True), ("catalog", True)]
+    with main.db() as conn:
+        observed = availability.load_snapshot(conn)
+        assert observed["state"] == "metadata_ready" and not observed["ready"]
+        availability.record_failure(conn, 402, now=failed_at)
+    monkeypatch.setattr(main, "_openrouter_picker_key_tag", lambda: b"another-fixture-key")
+    hidden = video_api.get("/api/video/config").json()
+    assert MODEL["id"] not in {row["id"] for row in hidden["modes"]["text_to_video"]}
+    assert calls == [("key", True), ("catalog", True)]

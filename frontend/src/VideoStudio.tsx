@@ -324,6 +324,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       item.id !== POLZA_VIDEO && item.available !== false && visibility[candidateMode]?.[item.id] !== false
     ), [visibility])
   const lockedVideoModels = (config?.modes[mode] || []).filter((model) => model.available === false && studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
+  const lockedVideoLinks = lockedVideoModels.map((model) => <a className="video-tariff-locked" key={model.id} href="/profile/tariffs"><strong>{model.name}</strong><small>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</small></a>)
   const models = useMemo(() => {
     const regular = catalogForMode(config, mode)
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
@@ -1113,9 +1114,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
               </button>
             })}</div>
             <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small className={tokenVisualClass(selectedTokenKind)}>{shortModelName(selectedModel)} · {publicModelRate(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
-            {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}{lockedVideoModels.map((model) => <a className="video-tariff-locked" key={model.id} href="/profile/tariffs"><strong>{model.name}</strong><small>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</small></a>)}</div>}
+            {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}{lockedVideoLinks}</div>}
           </section>
-        </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}</div>}
+        </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
         {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}

@@ -132,7 +132,7 @@
       "kind": "ephemeral",
       "owner": "FastAPI app state for OpenRouter chat, image and video catalogue reads",
       "role": "Bounded read-only provider health, funds and modality catalogue probes; never starts generation",
-      "persistence": "App-local key digest and task result only; no durable writes, key or public wallet data",
+      "persistence": "App-local key digest and task result; transient recovery uses only the existing sanitized runtime availability row and bounded CAS lease; no credentials or public wallet data",
       "startup": "Lazy authenticated chat or image picker, or public video catalog; no image probe without enabled priced candidates",
       "recovery": "Bounded client catalogue retry; replaced or rotated digest never publishes old result",
       "watchdog": "One current task per modality per app; 32 second chat and 40 second media upstream deadlines; 2 second client wait, 15 second completed observation TTL; stale key tasks retired"

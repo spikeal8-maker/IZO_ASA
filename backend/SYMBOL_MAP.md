@@ -157,49 +157,49 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `/api/admin/config-ui/status-v2` | `admin_config_ui_status_v2` | 15035 | admin |
 | GET | `/api/admin/loras` | `admin_loras` | 15172 | admin |
 | GET | `/api/video/config` | `video_generation_config` | 16028 | public/optional/review |
-| POST | `/api/video/generate` | `generate_video` | 16112 | user |
-| POST | `/api/video/estimate` | `estimate_video` | 16194 | user |
-| GET | `/api/video/jobs/{job_id}` | `get_video_job` | 16368 | user |
-| GET | `/api/video/history` | `video_history` | 16426 | user |
-| GET | `/api/video/media/{job_id}` | `video_media` | 16448 | user |
-| POST | `/api/gallery/videos/{video_id}/favorite` | `gallery_video_favorite` | 16461 | user |
-| DELETE | `/api/gallery/videos/{video_id}` | `gallery_video_delete` | 16486 | user |
-| GET | `/api/model-access` | `model_access` | 16705 | user |
-| POST | `/api/admin/openrouter/test-generate` | `admin_openrouter_test_generate` | 16777 | admin |
-| GET | `/api/admin/models-page` | `admin_models_page` | 16877 | admin |
-| GET | `/api/admin/jobs` | `admin_jobs` | 16993 | admin |
-| POST | `/api/admin/limits` | `admin_limits` | 16999 | admin |
-| GET | `/api/feed` | `feed_list` | 17996 | public/optional/review |
-| POST | `/api/feed/publications` | `feed_publish` | 18376 | user |
-| GET | `/api/feed/publications/{publication_id}/status` | `feed_publication_status` | 18582 | user |
-| PATCH | `/api/feed/publications/{publication_id}` | `update_own_feed_publication` | 18614 | user |
-| POST | `/api/feed/publications/{publication_id}/like` | `feed_like` | 18677 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/like` | `feed_unlike` | 18682 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/save` | `feed_save` | 18687 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/save` | `feed_unsave` | 18692 | public/optional/review |
-| POST | `/api/feed/events` | `feed_engagement_event` | 18711 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/view` | `feed_publication_view` | 18768 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/dislike` | `feed_dislike` | 18814 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/dislike` | `feed_undislike` | 18819 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/hide` | `feed_hide` | 18824 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/hide` | `feed_unhide` | 18829 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/report` | `feed_report` | 18834 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/use-as` | `feed_publication_use_as` | 18839 | user |
-| POST | `/api/feed/authors/{author_id}/follow` | `feed_follow_author` | 18875 | user |
-| DELETE | `/api/feed/authors/{author_id}/follow` | `feed_unfollow_author` | 18896 | user |
-| GET | `/api/feed/authors/{author_id}/publications` | `feed_author_publications` | 18907 | public/optional/review |
-| POST | `/api/feed/following/read` | `feed_following_mark_read` | 18953 | user |
-| GET | `/api/feed/challenges` | `feed_challenges` | 18969 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/recreate` | `feed_recreate_mark` | 18994 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/remix/start` | `feed_remix_start` | 19010 | user |
-| GET | `/api/admin/feed/moderation` | `admin_feed_moderation_queue` | 19041 | admin |
-| GET | `/api/admin/feed/publications/{publication_id}/media` | `admin_feed_moderation_media` | 19071 | admin |
-| POST | `/api/admin/feed/publications/{publication_id}/moderate` | `admin_moderate_feed_publication` | 19090 | admin |
-| POST | `/api/admin/feed/publications/{publication_id}/delete-v2` | `admin_delete_feed_publication_v2` | 19165 | admin |
-| DELETE | `/api/feed/publications/{publication_id}` | `delete_own_feed_publication` | 19247 | user |
-| GET | `/api/feed/media/{publication_id}` | `feed_media` | 19338 | public/optional/review |
-| GET | `/api/feed/video/{publication_id}` | `feed_video_media` | 19359 | public/optional/review |
-| GET | `/api/feed/publications/{publication_id}/download` | `feed_publication_download` | 19391 | public/optional/review |
+| POST | `/api/video/generate` | `generate_video` | 16114 | user |
+| POST | `/api/video/estimate` | `estimate_video` | 16196 | user |
+| GET | `/api/video/jobs/{job_id}` | `get_video_job` | 16370 | user |
+| GET | `/api/video/history` | `video_history` | 16428 | user |
+| GET | `/api/video/media/{job_id}` | `video_media` | 16450 | user |
+| POST | `/api/gallery/videos/{video_id}/favorite` | `gallery_video_favorite` | 16463 | user |
+| DELETE | `/api/gallery/videos/{video_id}` | `gallery_video_delete` | 16488 | user |
+| GET | `/api/model-access` | `model_access` | 16707 | user |
+| POST | `/api/admin/openrouter/test-generate` | `admin_openrouter_test_generate` | 16781 | admin |
+| GET | `/api/admin/models-page` | `admin_models_page` | 16881 | admin |
+| GET | `/api/admin/jobs` | `admin_jobs` | 16997 | admin |
+| POST | `/api/admin/limits` | `admin_limits` | 17003 | admin |
+| GET | `/api/feed` | `feed_list` | 18000 | public/optional/review |
+| POST | `/api/feed/publications` | `feed_publish` | 18380 | user |
+| GET | `/api/feed/publications/{publication_id}/status` | `feed_publication_status` | 18586 | user |
+| PATCH | `/api/feed/publications/{publication_id}` | `update_own_feed_publication` | 18618 | user |
+| POST | `/api/feed/publications/{publication_id}/like` | `feed_like` | 18681 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/like` | `feed_unlike` | 18686 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/save` | `feed_save` | 18691 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/save` | `feed_unsave` | 18696 | public/optional/review |
+| POST | `/api/feed/events` | `feed_engagement_event` | 18715 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/view` | `feed_publication_view` | 18772 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/dislike` | `feed_dislike` | 18818 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/dislike` | `feed_undislike` | 18823 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/hide` | `feed_hide` | 18828 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/hide` | `feed_unhide` | 18833 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/report` | `feed_report` | 18838 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/use-as` | `feed_publication_use_as` | 18843 | user |
+| POST | `/api/feed/authors/{author_id}/follow` | `feed_follow_author` | 18879 | user |
+| DELETE | `/api/feed/authors/{author_id}/follow` | `feed_unfollow_author` | 18900 | user |
+| GET | `/api/feed/authors/{author_id}/publications` | `feed_author_publications` | 18911 | public/optional/review |
+| POST | `/api/feed/following/read` | `feed_following_mark_read` | 18957 | user |
+| GET | `/api/feed/challenges` | `feed_challenges` | 18973 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/recreate` | `feed_recreate_mark` | 18998 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/remix/start` | `feed_remix_start` | 19014 | user |
+| GET | `/api/admin/feed/moderation` | `admin_feed_moderation_queue` | 19045 | admin |
+| GET | `/api/admin/feed/publications/{publication_id}/media` | `admin_feed_moderation_media` | 19075 | admin |
+| POST | `/api/admin/feed/publications/{publication_id}/moderate` | `admin_moderate_feed_publication` | 19094 | admin |
+| POST | `/api/admin/feed/publications/{publication_id}/delete-v2` | `admin_delete_feed_publication_v2` | 19169 | admin |
+| DELETE | `/api/feed/publications/{publication_id}` | `delete_own_feed_publication` | 19251 | user |
+| GET | `/api/feed/media/{publication_id}` | `feed_media` | 19342 | public/optional/review |
+| GET | `/api/feed/video/{publication_id}` | `feed_video_media` | 19363 | public/optional/review |
+| GET | `/api/feed/publications/{publication_id}/download` | `feed_publication_download` | 19395 | public/optional/review |
 | GET | `/openrouter/status` | `openrouter_status` | 102 | public/optional/review |
 | GET | `/openrouter/catalog/status-v2` | `openrouter_catalog_status` | 112 | public/optional/review |
 | POST | `/openrouter/catalog/refresh-v2` | `openrouter_catalog_refresh` | 117 | public/optional/review |
@@ -369,8 +369,8 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | `OpenRouterResult` | 1656–1665 |
 | `TelegramAuthError` | 1713–1718 |
 | `MaxAuthError` | 1768–1773 |
-| `FeedAssetInfo` | 17037–17047 |
-| `FeedVideoAssetInfo` | 17051–17063 |
+| `FeedAssetInfo` | 17041–17051 |
+| `FeedVideoAssetInfo` | 17055–17067 |
 
 ## Functions
 
@@ -962,97 +962,97 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | `_release_video_finalization` | function | 15995–16005 |
 | `_download_video_result` | async function | 16006–16022 |
 | `_openrouter_picker_key_tag` | function | 16023–16024 |
-| `video_generation_config` | async function | 16028–16092 |
-| `_generate_local_ltx_video` | async function | 16093–16110 |
-| `generate_video` | async function | 16112–16192 |
-| `estimate_video` | async function | 16194–16224 |
-| `_refresh_video_job` | async function | 16225–16365 |
-| `get_video_job` | async function | 16368–16375 |
-| `_backfill_completed_video_gallery` | function | 16378–16422 |
-| `video_history` | async function | 16426–16444 |
-| `video_media` | async function | 16448–16457 |
-| `gallery_video_favorite` | async function | 16461–16482 |
-| `gallery_video_delete` | async function | 16486–16507 |
-| `openrouter_video_usage_stats` | function | 16510–16511 |
-| `normalize_openrouter_config` | function | 16521–16527 |
-| `get_openrouter_config` | function | 16530–16531 |
-| `tariff_model_counts` | function | 16534–16580 |
-| `tariff_config_with_model_counts` | function | 16583–16591 |
-| `filter_openrouter_config_by_capabilities` | function | 16594–16620 |
-| `openrouter_model_allowed` | function | 16623–16624 |
-| `openrouter_quality_model` | function | 16627–16635 |
-| `_public_model_option` | function | 16649–16685 |
-| `public_model_access_for_plan` | function | 16688–16701 |
-| `model_access` | async function | 16705–16719 |
-| `admin_openrouter_test_generate` | async function | 16777–16845 |
-| `default_routes` | function | 16848–16873 |
-| `admin_models_page` | async function | 16877–16989 |
-| `admin_jobs` | async function | 16993–16995 |
-| `admin_limits` | async function | 16999–17002 |
-| `_feed_orientation` | function | 17066–17071 |
-| `_feed_source_label` | function | 17074–17090 |
-| `_feed_source_type` | function | 17093–17099 |
-| `_save_feed_variant` | function | 17102–17110 |
-| `create_feed_assets` | function | 17113–17140 |
-| `_feed_ffmpeg_executable` | function | 17143–17152 |
-| `_run_feed_ffmpeg` | function | 17155–17169 |
-| `create_feed_video_assets` | function | 17172–17248 |
-| `_feed_media_name` | function | 17251–17260 |
-| `_feed_author_name` | function | 17263–17275 |
-| `_feed_author_profile` | function | 17278–17316 |
-| `_feed_author_profile_payload` | function | 17319–17349 |
-| `_feed_author_profiles` | function | 17352–17416 |
-| `_feed_challenge_payload` | function | 17419–17446 |
-| `_feed_source_history_payload` | function | 17449–17456 |
-| `_feed_generation_snapshot` | function | 17459–17472 |
-| `backfill_feed_generation_snapshots` | function | 17475–17496 |
-| `_feed_aspect_ratio` | function | 17499–17505 |
-| `_feed_payload_context` | function | 17508–17576 |
-| `_feed_item_payload` | function | 17579–17740 |
-| `_feed_optional_viewer` | function | 17743–17749 |
-| `_feed_viewer_key` | function | 17770–17781 |
-| `_encode_feed_cursor` | function | 17784–17788 |
-| `_decode_feed_cursor` | function | 17791–17809 |
-| `_feed_subscription_unread_count` | function | 17812–17834 |
-| `_feed_cursor_for_row` | function | 17837–17856 |
-| `_feed_list_rows` | function | 17859–17992 |
-| `feed_list` | async function | 17996–18049 |
-| `_feed_video_publication_status_payload` | function | 18052–18064 |
-| `_prepare_feed_video_publication` | function | 18067–18151 |
-| `feed_video_publication_worker` | async function | 18154–18165 |
-| `start_feed_video_publication_worker` | function | 18168–18189 |
-| `stop_feed_video_publication_worker` | async function | 18192–18215 |
-| `enqueue_feed_video_publication` | async function | 18218–18227 |
-| `_publish_feed_video` | async function | 18230–18372 |
-| `feed_publish` | async function | 18376–18578 |
-| `feed_publication_status` | async function | 18582–18610 |
-| `update_own_feed_publication` | async function | 18614–18649 |
-| `_feed_reaction_toggle` | function | 18652–18673 |
-| `feed_like` | async function | 18677–18678 |
-| `feed_unlike` | async function | 18682–18683 |
-| `feed_save` | async function | 18687–18688 |
-| `feed_unsave` | async function | 18692–18693 |
-| `_feed_engagement_context` | function | 18696–18707 |
-| `feed_engagement_event` | async function | 18711–18764 |
-| `feed_publication_view` | async function | 18768–18810 |
-| `feed_dislike` | async function | 18814–18815 |
-| `feed_undislike` | async function | 18819–18820 |
-| `feed_hide` | async function | 18824–18825 |
-| `feed_unhide` | async function | 18829–18830 |
-| `feed_report` | async function | 18834–18835 |
-| `feed_publication_use_as` | async function | 18839–18871 |
-| `feed_follow_author` | async function | 18875–18892 |
-| `feed_unfollow_author` | async function | 18896–18903 |
-| `feed_author_publications` | async function | 18907–18949 |
-| `feed_following_mark_read` | async function | 18953–18965 |
-| `feed_challenges` | async function | 18969–18990 |
-| `feed_recreate_mark` | async function | 18994–19006 |
-| `feed_remix_start` | async function | 19010–19037 |
-| `admin_feed_moderation_queue` | async function | 19041–19067 |
-| `admin_feed_moderation_media` | async function | 19071–19086 |
-| `admin_moderate_feed_publication` | async function | 19090–19161 |
-| `admin_delete_feed_publication_v2` | async function | 19165–19243 |
-| `delete_own_feed_publication` | async function | 19247–19334 |
-| `feed_media` | async function | 19338–19355 |
-| `feed_video_media` | async function | 19359–19387 |
-| `feed_publication_download` | async function | 19391–19465 |
+| `video_generation_config` | async function | 16028–16094 |
+| `_generate_local_ltx_video` | async function | 16095–16112 |
+| `generate_video` | async function | 16114–16194 |
+| `estimate_video` | async function | 16196–16226 |
+| `_refresh_video_job` | async function | 16227–16367 |
+| `get_video_job` | async function | 16370–16377 |
+| `_backfill_completed_video_gallery` | function | 16380–16424 |
+| `video_history` | async function | 16428–16446 |
+| `video_media` | async function | 16450–16459 |
+| `gallery_video_favorite` | async function | 16463–16484 |
+| `gallery_video_delete` | async function | 16488–16509 |
+| `openrouter_video_usage_stats` | function | 16512–16513 |
+| `normalize_openrouter_config` | function | 16523–16529 |
+| `get_openrouter_config` | function | 16532–16533 |
+| `tariff_model_counts` | function | 16536–16582 |
+| `tariff_config_with_model_counts` | function | 16585–16593 |
+| `filter_openrouter_config_by_capabilities` | function | 16596–16622 |
+| `openrouter_model_allowed` | function | 16625–16626 |
+| `openrouter_quality_model` | function | 16629–16637 |
+| `_public_model_option` | function | 16651–16687 |
+| `public_model_access_for_plan` | function | 16690–16703 |
+| `model_access` | async function | 16707–16723 |
+| `admin_openrouter_test_generate` | async function | 16781–16849 |
+| `default_routes` | function | 16852–16877 |
+| `admin_models_page` | async function | 16881–16993 |
+| `admin_jobs` | async function | 16997–16999 |
+| `admin_limits` | async function | 17003–17006 |
+| `_feed_orientation` | function | 17070–17075 |
+| `_feed_source_label` | function | 17078–17094 |
+| `_feed_source_type` | function | 17097–17103 |
+| `_save_feed_variant` | function | 17106–17114 |
+| `create_feed_assets` | function | 17117–17144 |
+| `_feed_ffmpeg_executable` | function | 17147–17156 |
+| `_run_feed_ffmpeg` | function | 17159–17173 |
+| `create_feed_video_assets` | function | 17176–17252 |
+| `_feed_media_name` | function | 17255–17264 |
+| `_feed_author_name` | function | 17267–17279 |
+| `_feed_author_profile` | function | 17282–17320 |
+| `_feed_author_profile_payload` | function | 17323–17353 |
+| `_feed_author_profiles` | function | 17356–17420 |
+| `_feed_challenge_payload` | function | 17423–17450 |
+| `_feed_source_history_payload` | function | 17453–17460 |
+| `_feed_generation_snapshot` | function | 17463–17476 |
+| `backfill_feed_generation_snapshots` | function | 17479–17500 |
+| `_feed_aspect_ratio` | function | 17503–17509 |
+| `_feed_payload_context` | function | 17512–17580 |
+| `_feed_item_payload` | function | 17583–17744 |
+| `_feed_optional_viewer` | function | 17747–17753 |
+| `_feed_viewer_key` | function | 17774–17785 |
+| `_encode_feed_cursor` | function | 17788–17792 |
+| `_decode_feed_cursor` | function | 17795–17813 |
+| `_feed_subscription_unread_count` | function | 17816–17838 |
+| `_feed_cursor_for_row` | function | 17841–17860 |
+| `_feed_list_rows` | function | 17863–17996 |
+| `feed_list` | async function | 18000–18053 |
+| `_feed_video_publication_status_payload` | function | 18056–18068 |
+| `_prepare_feed_video_publication` | function | 18071–18155 |
+| `feed_video_publication_worker` | async function | 18158–18169 |
+| `start_feed_video_publication_worker` | function | 18172–18193 |
+| `stop_feed_video_publication_worker` | async function | 18196–18219 |
+| `enqueue_feed_video_publication` | async function | 18222–18231 |
+| `_publish_feed_video` | async function | 18234–18376 |
+| `feed_publish` | async function | 18380–18582 |
+| `feed_publication_status` | async function | 18586–18614 |
+| `update_own_feed_publication` | async function | 18618–18653 |
+| `_feed_reaction_toggle` | function | 18656–18677 |
+| `feed_like` | async function | 18681–18682 |
+| `feed_unlike` | async function | 18686–18687 |
+| `feed_save` | async function | 18691–18692 |
+| `feed_unsave` | async function | 18696–18697 |
+| `_feed_engagement_context` | function | 18700–18711 |
+| `feed_engagement_event` | async function | 18715–18768 |
+| `feed_publication_view` | async function | 18772–18814 |
+| `feed_dislike` | async function | 18818–18819 |
+| `feed_undislike` | async function | 18823–18824 |
+| `feed_hide` | async function | 18828–18829 |
+| `feed_unhide` | async function | 18833–18834 |
+| `feed_report` | async function | 18838–18839 |
+| `feed_publication_use_as` | async function | 18843–18875 |
+| `feed_follow_author` | async function | 18879–18896 |
+| `feed_unfollow_author` | async function | 18900–18907 |
+| `feed_author_publications` | async function | 18911–18953 |
+| `feed_following_mark_read` | async function | 18957–18969 |
+| `feed_challenges` | async function | 18973–18994 |
+| `feed_recreate_mark` | async function | 18998–19010 |
+| `feed_remix_start` | async function | 19014–19041 |
+| `admin_feed_moderation_queue` | async function | 19045–19071 |
+| `admin_feed_moderation_media` | async function | 19075–19090 |
+| `admin_moderate_feed_publication` | async function | 19094–19165 |
+| `admin_delete_feed_publication_v2` | async function | 19169–19247 |
+| `delete_own_feed_publication` | async function | 19251–19338 |
+| `feed_media` | async function | 19342–19359 |
+| `feed_video_media` | async function | 19363–19391 |
+| `feed_publication_download` | async function | 19395–19469 |
