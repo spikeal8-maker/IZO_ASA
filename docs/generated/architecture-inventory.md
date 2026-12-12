@@ -30,7 +30,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | ID | Kind | Owner | Persistence | Recovery | Watchdog |
 |---|---|---|---|---|---|
-| openrouter-tariff-picker-key-check | ephemeral | FastAPI app state for phone_chat OpenRouter tariff models | App-local key digest and task result only; no durable writes, key or public wallet data | Bounded client catalogue retry; replaced or rotated digest never publishes old result | One current task per app; 32 second upstream deadline, 2 second client wait, 15 second completed observation TTL; stale key task retired |
+| openrouter-tariff-picker-key-check | ephemeral | FastAPI app state for OpenRouter chat, image and video catalogue reads | App-local key digest and task result only; no durable writes, key or public wallet data | Bounded client catalogue retry; replaced or rotated digest never publishes old result | One current task per modality per app; 32 second chat and 40 second media upstream deadlines; 2 second client wait, 15 second completed observation TTL; stale key tasks retired |
 | polza-account-health-probe | ephemeral | backend.app.integrations.polza_health.ProviderHealth | In-memory status and last confirmed same-key balances only; no durable task, credentials or raw response body | No restart recovery; refresh after short TTL, discard late old-key results and let a new check establish status | One deduplicated current probe and at most one obsolete in flight; vendor probe deadline 18 seconds; client wait may end early |
 | generation-consumer | worker | backend.app.services.application_lifespan.GenerationConsumerOwner | SQLite jobs and admission receipts plus an in-process asyncio queue | Transactional generation_recovery, excluding sealed historical jobs and settling new trial reservations | Single owned task; lifespan cancels and awaits it before shutdown; repeated starts are bounded |
 | generation-consumer-compatibility | worker | backend.app.services.generation_queue | SQLite jobs plus an in-process asyncio queue | backend.app.services.generation_recovery | Caller owns the compatibility task |
@@ -162,7 +162,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | Path | Owner | Category | Protected | Non-growth | Current | Maximum | Remaining |
 |---|---|---|---|---|---:|---:|---:|
-| `backend/main.py` | backend-composition | backend-hotspot | true | true | 19510 | 19582 | 72 |
+| `backend/main.py` | backend-composition | backend-hotspot | true | true | 19465 | 19582 | 117 |
 | `backend/static/feed/index.html` | feed-static | static-ui-hotspot | true | true | 2124 | 2200 | 76 |
 | `backend/test_feed_v2.py` | feed-tests | test-hotspot | true | true | 2346 | 2600 | 254 |
 | `frontend/src/LegacyApp.tsx` | frontend-legacy | frontend-legacy-hotspot | true | true | 3600 | 3700 | 100 |

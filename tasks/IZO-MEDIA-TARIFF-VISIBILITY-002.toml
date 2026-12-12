@@ -1,0 +1,93 @@
+manifestVersion = 1
+id = "IZO-MEDIA-TARIFF-VISIBILITY-002"
+baseSha = "132e29288c94650ddddb34f1b5debe23a1d0b101"
+goal = "Separate selectable paid media models from healthy tariff-locked previews across image, video and the chat media picker."
+userOutcome = "Users see named upgrades in grey and can open tariff selection without selecting or purchasing a model; genuinely unavailable models stay hidden."
+beforeScenario = "Image and video menus hide models from every other subscription and can confuse provider failure with a valid upgrade."
+afterScenario = "Menus show one correct distinction with live provider checks, explicit configured plan labels, CTA navigation, and immutable existing eligibility and history."
+nonGoals = [
+  "No keys, generation, sale activation, payment, database migration, room/host or tariff changes.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "frontend/src/studio/useStudioState.ts",
+  "backend/SYMBOL_MAP.md",
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/services/image_model_publication.py",
+  "backend/app/services/openrouter_availability.py",
+  "backend/app/services/video_presentation.py",
+  "backend/app/services/video_pricing.py",
+  "backend/main.py",
+  "backend/test_account_sync_models_tokens.py",
+  "backend/test_image_public_tariff_preview.py",
+  "backend/test_video_generation_api.py",
+  "backend/test_video_public_tariff_preview.py",
+  "backend/test_support/video_generation.py",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/src/phone/features/image/api.ts",
+  "frontend/src/phone/features/image/phoneImage.css",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/phone/features/video/api.ts",
+  "frontend/src/phone/features/video/phoneVideo.css",
+  "frontend/src/profileSupport.ts",
+  "frontend/src/videoStudio.css",
+  "tasks/IZO-MEDIA-TARIFF-VISIBILITY-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+  "architecture/contract.json",
+]
+domain = "chat"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 19
+maxChangedLines = 1250
+acceptance = [
+  "Healthy published paid image and video models not in the active tariff are visible with only actual configured public plan names and a tariff-page link.",
+  "No admission, billing, auto-select or saved selector mutation from locked choices; valid selections, local modes and existing job history remain.",
+  "Unknown/missing provider, wallet, price or ordinary public plan returns no upgrade item; no new Polza video sale or payment.",
+  "Share bounded provider readiness. A slow cold supplier recovers photo and video without reload, without hiding working local choices or dispatching a request.",
+]
+requiredEvidence = [
+  "Exact focused backend fixtures plus desktop and native browser CTA/absence/no-dispatch for images and video, desktop chat model categories and existing synthetic paid/replay cases.",
+]
+targetedTests = [
+  "backend/test_phone_chat_catalog_availability.py",
+  "backend/test_image_public_tariff_preview.py",
+  "backend/test_openrouter_capabilities.py",
+  "backend/test_account_sync_models_tokens.py",
+  "backend/test_video_public_tariff_preview.py",
+  "backend/test_video_generation_api.py",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-polza-video-purchase.mjs",
+]
+fileGrowthExpectations = [
+  "Only existing composition and public catalogue boundaries in backend/main.py, no net source growth.",
+]
+forbiddenOperations = [
+  "No actual charge, key transfer, changes to plan settings, publicly enabling routes or deployment before approved acceptance.",
+]
+rollbackBoundary = "Revert deployment artifact/code only; no data schema or settings changes."

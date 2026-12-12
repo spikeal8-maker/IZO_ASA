@@ -1,3 +1,4 @@
+import { recoverProviderCatalogue } from '../../../profileSupport'
 import { phoneFetch } from '../../core/http.ts'
 import { waitForPhoneJob, type PhoneJob } from '../../core/jobs.ts'
 
@@ -9,6 +10,9 @@ export type PhoneImageModel = {
   modelProfile: string
   tokenHint: number
   supportedResolutionIds: string[]
+  available?: boolean
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
 }
 
 export type PhoneImageMode = 'text_to_image' | 'image_to_image' | 'edit' | 'paint' | 'inpaint' | 'outpaint' | 'remove_background'
@@ -21,8 +25,13 @@ export type PhoneGalleryImage = {
   height: number
 }
 
-export async function loadImageModels(signal?: AbortSignal): Promise<{ plan: string; modes: Record<string, { models: PhoneImageModel[]; presets: { fast?: string } }> }> {
-  return phoneFetch('/api/model-access', { signal })
+export type PhoneImageCatalogue = { plan: string; providerCataloguePending?: boolean; modes: Record<string, { models: PhoneImageModel[]; publishedModels?: PhoneImageModel[]; presets: { fast?: string } }> }
+
+export async function loadImageModels(signal?: AbortSignal, onRecovery?: (value: PhoneImageCatalogue) => void): Promise<PhoneImageCatalogue> {
+  const read = () => phoneFetch<PhoneImageCatalogue>('/api/model-access', { signal })
+  const catalogue = await read()
+  if (onRecovery) void recoverProviderCatalogue(catalogue, read, onRecovery, signal)
+  return catalogue
 }
 
 export async function startPhoneImage(input: {

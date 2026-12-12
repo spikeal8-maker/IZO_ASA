@@ -1,3 +1,4 @@
+import { recoverProviderCatalogue } from '../../../profileSupport'
 import { phoneFetch } from '../../core/http.ts'
 import { waitForPhoneJob, type PhoneJob } from '../../core/jobs.ts'
 
@@ -13,9 +14,11 @@ export type PhoneVideoModel = {
   generateAudio: boolean | null
   available?: boolean
   unavailableReason?: string
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
   publicPricing?: { fromTokens?: number | null }
 }
-export type PhoneVideoConfig = { modes: Record<PhoneVideoMode, PhoneVideoModel[]>; videoSlots: number; feedPublicationEnabled?: boolean }
+export type PhoneVideoConfig = { modes: Record<PhoneVideoMode, PhoneVideoModel[]>; videoSlots: number; feedPublicationEnabled?: boolean; providerCataloguePending?: boolean }
 export type PhoneVideoHistoryItem = {
   id: string; mode: PhoneVideoMode; status: string; progress: number; prompt: string; createdAt: string; completedAt?: string | null
   model?: string; publicModelLabel?: string; duration?: number; resolution?: string; aspectRatio?: string; tokenCost?: number
@@ -24,8 +27,11 @@ export type PhoneVideoHistoryItem = {
 export type PhoneVideoGalleryFrame = { id: string; url: string; thumbnailUrl: string; width: number; height: number }
 export type PhoneVideoRequest = { mode: PhoneVideoMode; model: string; prompt: string; duration: number; resolution: string; aspectRatio: string; generateAudio: boolean; firstFrame?: string | null; lastFrame?: string | null; references?: string[] }
 
-export async function loadPhoneVideoConfig(signal?: AbortSignal): Promise<PhoneVideoConfig> {
-  return phoneFetch('/api/video/config', { signal })
+export async function loadPhoneVideoConfig(signal?: AbortSignal, onRecovery?: (value: PhoneVideoConfig) => void): Promise<PhoneVideoConfig> {
+  const read = () => phoneFetch<PhoneVideoConfig>('/api/video/config', { signal })
+  const catalogue = await read()
+  if (onRecovery) void recoverProviderCatalogue(catalogue, read, onRecovery, signal)
+  return catalogue
 }
 
 export async function estimatePhoneVideo(input: PhoneVideoRequest, signal?: AbortSignal): Promise<{ chargedTokens: number }> {

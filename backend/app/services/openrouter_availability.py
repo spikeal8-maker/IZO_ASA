@@ -33,6 +33,19 @@ def strict_nonnegative_price(value: Any) -> float | None:
     return None
 
 
+def confirmed_spendable_key(status: Any) -> bool:
+    if not isinstance(status, dict) or status.get("ok") is not True or status.get("configured") is not True:
+        return False
+    runtime = status.get("availability")
+    if isinstance(runtime, dict) and runtime.get("state") in BLOCKING_STATES | {SERVICE_ERROR_STATE}:
+        return False
+    wallet, key = status.get("credits"), status.get("data")
+    funds = strict_nonnegative_price(wallet.get("calculated_balance")) if isinstance(wallet, dict) and wallet.get("ok") is True else None
+    limit = key.get("limit_remaining") if isinstance(key, dict) else None
+    left = strict_nonnegative_price(limit)
+    return funds is not None and funds > 0 and (limit is None or (left is not None and left > 0))
+
+
 def _priced_rows(rows: Any) -> dict[str, tuple[dict[str, Any], float, float]]:
     priced = {}
     for row in rows if isinstance(rows, list) else ():

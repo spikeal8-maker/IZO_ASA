@@ -782,29 +782,36 @@ _OPENROUTER_PICKER_PROBE_SECONDS = 32.0
 _OPENROUTER_PICKER_FRESH_SECONDS = 15.0
 
 
-async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies) -> tuple[bool, bool]:
-    """Share one bounded app-owned balance read and never publish an old key's result."""
-    if deps.openrouter_picker_key_status is None:
-        return False, False
+async def read_openrouter_picker_snapshot(
+    request: Request,
+    reader: Callable[[], Awaitable[Any]],
+    key_tag: Callable[[], bytes] | None,
+    *,
+    slot: Literal["chat", "image", "video"] = "chat",
+    budget: float | None = None,
+) -> tuple[Any, bool]:
+    """Collect a bounded snapshot without cancelling it at the UI deadline."""
+    state_key = {"chat": "izo_openrouter_picker_flight",
+                 "image": "izo_openrouter_image_flight", "video": "izo_openrouter_video_flight"}[slot]
 
     async def current_tag() -> bytes:
         try:
-            return await asyncio.to_thread(deps.openrouter_picker_key_tag) if deps.openrouter_picker_key_tag else b"fixture"
+            return await asyncio.to_thread(key_tag) if key_tag else b"fixture"
         except Exception:
             return b""
 
     async def _read_openrouter_picker_key() -> tuple[Any, float]:
         try:
-            status = await asyncio.wait_for(deps.openrouter_picker_key_status(), _OPENROUTER_PICKER_PROBE_SECONDS)
+            status = await asyncio.wait_for(reader(), _OPENROUTER_PICKER_PROBE_SECONDS if budget is None else budget)
         except Exception:
             status = {}
         return status, time.monotonic()
 
     tag = await current_tag()
     if not tag:
-        return False, False
+        return None, False
     state = request.app.state
-    flight = getattr(state, "izo_openrouter_picker_flight", None)
+    flight = getattr(state, state_key, None)
     if flight is not None and flight[0] == tag and flight[1].done():
         if flight[1].cancelled() or time.monotonic() - flight[1].result()[1] >= _OPENROUTER_PICKER_FRESH_SECONDS:
             flight = None
@@ -812,27 +819,29 @@ async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies
         if flight is not None and flight[0] != tag and not flight[1].done():
             flight[1].cancel()
         task = asyncio.create_task(_read_openrouter_picker_key())
-        state.izo_openrouter_picker_flight = (tag, task)
+        setattr(state, state_key, (tag, task))
     else:
         task = flight[1]
     try:
         status, _completed_at = await asyncio.wait_for(asyncio.shield(task), OPENROUTER_PICKER_WAIT_SECONDS)
     except TimeoutError:
-        return False, True
+        return None, True
     except asyncio.CancelledError:
         if task.cancelled():
-            return False, True
+            return None, True
         raise
     if await current_tag() != tag:
-        return False, True
-    key_data = status.get("data") if isinstance(status, dict) else None
-    credits = status.get("credits") if isinstance(status, dict) else None
-    limit = key_data.get("limit_remaining") if isinstance(key_data, dict) else None
-    left = openrouter_availability.strict_nonnegative_price(limit)
-    funds = openrouter_availability.strict_nonnegative_price(credits.get("calculated_balance")) if isinstance(credits, dict) and credits.get("ok") is True else None
-    ready = (isinstance(status, dict) and status.get("ok") is True and status.get("configured") is True
-             and (limit is None or (left is not None and left > 0)) and funds is not None and funds > 0)
-    return ready, False
+        return None, True
+    return status, False
+
+
+async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies) -> tuple[bool, bool]:
+    if deps.openrouter_picker_key_status is None:
+        return False, False
+    status, pending = await read_openrouter_picker_snapshot(
+        request, deps.openrouter_picker_key_status, deps.openrouter_picker_key_tag,
+    )
+    return openrouter_availability.confirmed_spendable_key(status), pending
 
 
 async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> tuple[str, bool]:

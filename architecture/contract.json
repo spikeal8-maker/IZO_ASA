@@ -130,12 +130,12 @@
       "call_source": "backend/app/api/routers/phone_chat.py",
       "target": "_read_openrouter_picker_key",
       "kind": "ephemeral",
-      "owner": "FastAPI app state for phone_chat OpenRouter tariff models",
-      "role": "One read-only provider account health and funds check; never starts generation",
+      "owner": "FastAPI app state for OpenRouter chat, image and video catalogue reads",
+      "role": "Bounded read-only provider health, funds and modality catalogue probes; never starts generation",
       "persistence": "App-local key digest and task result only; no durable writes, key or public wallet data",
-      "startup": "Lazy authenticated chat catalog with verified priced models on another tariff",
+      "startup": "Lazy authenticated chat or image picker, or public video catalog; no image probe without enabled priced candidates",
       "recovery": "Bounded client catalogue retry; replaced or rotated digest never publishes old result",
-      "watchdog": "One current task per app; 32 second upstream deadline, 2 second client wait, 15 second completed observation TTL; stale key task retired"
+      "watchdog": "One current task per modality per app; 32 second chat and 40 second media upstream deadlines; 2 second client wait, 15 second completed observation TTL; stale key tasks retired"
     },
     {
       "id": "polza-account-health-probe",

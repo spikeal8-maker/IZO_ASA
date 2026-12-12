@@ -8,6 +8,7 @@ import {
   DEFAULT_TARIFFS,
   normalizeModelAccess,
   normalizeTariffs,
+  recoverProviderCatalogue,
   type ModelModeKey,
   type TariffConfig,
   type TariffKey,
@@ -71,17 +72,22 @@ export function useStudioBackendData(me: MeV2 | null): StudioBackendData {
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    apiFetch('/model-access')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled && data?.ok) {
-          setModelAccess(normalizeModelAccess(data, (me?.account?.plan || 'mini') as TariffKey))
-          if (data.openrouterPricing) setOpenrouterPricing(pricingMapFromPayload(data.openrouterPricing))
-        }
-      })
-      .catch(() => undefined)
-    return () => { cancelled = true }
+    const controller = new AbortController()
+    const read = async () => {
+      const response = await apiFetch('/model-access', { signal: controller.signal })
+      if (!response.ok) throw new Error('Unconfirmed catalogue')
+      return response.json()
+    }
+    const apply = (data: Awaited<ReturnType<typeof read>>) => {
+      if (controller.signal.aborted || !data?.ok) return
+      setModelAccess(normalizeModelAccess(data, (me?.account?.plan || 'mini') as TariffKey))
+      if (data.openrouterPricing) setOpenrouterPricing(pricingMapFromPayload(data.openrouterPricing))
+    }
+    void read().then((data) => {
+      apply(data)
+      if (data?.ok) void recoverProviderCatalogue(data, read, apply, controller.signal)
+    }).catch(() => undefined)
+    return () => controller.abort()
   }, [me?.account?.plan])
 
   return { modelsPayload, tariffs, tariffsState, tokenRub, modelAccess, openrouterPricing }
