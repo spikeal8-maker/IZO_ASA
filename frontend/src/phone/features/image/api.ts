@@ -1,4 +1,4 @@
-import { recoverProviderCatalogue } from '../../../profileSupport'
+import { recoverProviderCatalogue } from '../../../profileSupport.ts'
 import { phoneFetch } from '../../core/http.ts'
 import { waitForPhoneJob, type PhoneJob } from '../../core/jobs.ts'
 

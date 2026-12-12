@@ -1,4 +1,4 @@
-import { IMAGE_RESOLUTIONS, normalizeResolutionIds, resolutionLabel } from './resolutionPolicy'
+import { IMAGE_RESOLUTIONS, normalizeResolutionIds, resolutionLabel } from './resolutionPolicy.ts'
 
 export type TariffKey = 'free' | 'mini' | 'plus' | 'pro' | 'business'
 export type QualityPreset = 'fast' | 'standard' | 'max'

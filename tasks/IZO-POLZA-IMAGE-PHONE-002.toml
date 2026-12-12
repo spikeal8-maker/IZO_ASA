@@ -1,0 +1,62 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-PHONE-002"
+baseSha = "e96cfb01b754f822a763cab77c1352da5ba944ae"
+goal = "Ship the existing eligible Polza image offer on the native phone, correcting both reviewed public-branding and initial-identity data-loss findings."
+userOutcome = "On the phone, see Flux2, confirm the verified price explicitly, keep drafts during initial sign-in status loading, and see the result and history."
+beforeScenario = "Current production has no native phone offer. The held candidate used a supplier SKU publicly and remounted the image workspace during the first identity response."
+afterScenario = "Only the public Flux2 label appears. A delayed initial trusted identity does not recreate the workspace, while real account transitions isolate state. The same browser flow offers qualified paid generation and no automatic purchase."
+nonGoals = [
+  "Do not publish offers, touch pricing or users, change auth/billing backend, or merge the old patch as-is.",
+]
+declaredFiles = [
+  "frontend/src/phone/PhoneApp.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/src/phone/features/image/api.ts",
+  "frontend/src/profileSupport.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-phone-image-initial-identity-scenario.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-IMAGE-PHONE-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "architecture/**",
+  "backend/**",
+]
+protectedFilesTouched = [
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 520
+acceptance = [
+  "Eligible desktop/phone offer uses public Flux2 label; internal supplier identifier remains untouched.",
+  "Delayed initial account resolution never replaces typed drafts, drawing, or active local workspace; actual owner changes still isolate old callbacks and state.",
+  "Only explicit confirmation may create a job, ambiguous retries reuse the same request, and native history and tariff navigation behave as before.",
+]
+requiredEvidence = [
+  "Both former review findings reproduced, exact test patch and browser proof, pinned stage, CI and exact independent review.",
+]
+targetedTests = [
+  "frontend/phoneContracts.test.ts",
+  "frontend/phoneCore.test.ts",
+  "frontend/phoneImage.test.ts",
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "Keep bounded native components; import the new delayed-identity case into the existing browser suite.",
+]
+forbiddenOperations = [
+  "Never call real providers, modify production offers or change real credit/price settings during tests.",
+]
+rollbackBoundary = "Revert frontend static release only. Durable admitted jobs and provider policies remain unchanged."
