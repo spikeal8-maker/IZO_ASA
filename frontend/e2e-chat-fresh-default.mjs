@@ -61,7 +61,8 @@ async function waitForUrl(url, timeoutMs = 60000) {
 function catalogModels(state) {
   return [
     { id: OLD_DEFAULT, name: OLD_DEFAULT_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: !state.lockOld },
-    { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false },
+    { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false, requiredPlans: ['pro'], requiredPlanLabels: { pro: 'Pro Studio' } },
+    { id: 'qa:removed', name: 'QA Removed Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Removed Chat', contextChars: 60000, available: false },
     { id: FRESH_QWEN, name: FRESH_QWEN_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Локальный Qwen', contextChars: 60000, available: true },
   ]
 }
@@ -136,7 +137,9 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   await modelButton.click()
   const choices = page.locator(mobile ? '.phone-chat-model-sheet button' : '.model-item')
   await choices.filter({ hasText: FRESH_QWEN_NAME }).first().waitFor()
-  assert(await choices.filter({ hasText: 'QA Locked Chat' }).count() === 0, 'locked model should be absent, not a disabled option')
+  const locked = choices.filter({ hasText: 'QA Locked Chat' })
+  assert(await locked.count() === 1 && await locked.isEnabled() && (await locked.innerText()).includes('Pro Studio'), 'tariff locked row must offer the actual plan')
+  assert(await choices.filter({ hasText: 'QA Removed Chat' }).count() === 0, 'unhealthy locked-looking row leaked without a published plan')
   await (mobile ? page.locator('.phone-chat-model-sheet header button') : page.getByRole('button', { name: 'Закрыть', exact: true })).click()
   const getsAtLoad = state.modelGets
 
@@ -183,6 +186,10 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   assert(await sendButton.isDisabled(), 'old conversation with unavailable model still permits dispatch')
   await composer.press('Enter')
   assert(state.sends.length === 1 && state.patches.length === 0, 'unavailable old model triggered a request or changed the saved selection')
+  await modelButton.click()
+  await page.route('**/profile/tariffs', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Тарифы</h1>' }))
+  await Promise.all([page.waitForURL('**/profile/tariffs'), locked.click()])
+  assert(state.sends.length === 1 && state.patches.length === 0 && state.creates.length === 1, 'tariff CTA executed an application mutation')
   assert(pageErrors.length === 0, `${label}: page errors: ${pageErrors.join('; ')}`)
   await context.close()
 }

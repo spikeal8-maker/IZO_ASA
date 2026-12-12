@@ -272,6 +272,25 @@ def test_polza_denied_plan_never_reaches_openrouter(tmp_path) -> None:
     assert openrouter_calls[0] == 0  # No OpenRouter call.
 
 
+def test_healthy_polza_for_another_public_plan_is_locked_without_admission(tmp_path) -> None:
+    path = tmp_path / "polza_tariff_locked.sqlite3"
+    _database(path)
+    _seed_polza_setup(path)
+    fake = _FakePolzaState()
+    with _connect(path)() as conn:
+        raw = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (polza_text_route.POLZA_RETAIL_SETTINGS_KEY,)).fetchone()[0]
+        rules = json.loads(raw)
+        rules[POLZA_MODEL_ID]["plans"] = ["pro", "admin"]
+        conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (json.dumps(rules), polza_text_route.POLZA_RETAIL_SETTINGS_KEY))
+    with TestClient(_app(_deps(path, fake_state=fake))) as client:
+        listing = client.get("/api/phone/chat/models").json()
+        paid = next(row for row in listing["models"] if row["id"] == POLZA_MODEL_ID)
+        assert paid["available"] is False and paid["requiredPlans"] == ["pro"]
+        assert listing["defaultModel"] != POLZA_MODEL_ID
+        assert client.post("/api/phone/chat", json=_payload("healthy-locked-1")).status_code == 400
+    assert fake.send_count == 0
+
+
 def test_polza_no_admin_bypass_admin_not_in_plans_denied(tmp_path) -> None:
     """Admin plan without explicit grant in the retail entry is denied."""
     path = tmp_path / "polza_admin_denied.sqlite3"

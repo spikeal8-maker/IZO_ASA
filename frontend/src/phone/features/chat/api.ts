@@ -54,6 +54,8 @@ export type PhoneChatModel = {
   retailPerMillionProductTokens?: number
   available?: boolean
   unavailableReason?: string
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
   usageBased?: boolean
   priceGuidance?: string
 }

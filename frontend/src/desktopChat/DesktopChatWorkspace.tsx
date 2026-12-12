@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCircle, Mic, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Send, Share2, Sparkles, Sun, Trash2, Video, Volume2, X } from 'lucide-react'
 
 import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
+import { chatUpgradePlanLabel } from '../phone/features/chat/format.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
 import { loadImageModels, type PhoneImageModel } from '../phone/features/image/api.ts'
 import { loadPhoneVideoConfig, type PhoneVideoModel } from '../phone/features/video/api.ts'
@@ -196,7 +197,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   }, [threadQuery, threads])
   const visibleModels = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('ru')
-    return models.filter((model) => model.available !== false
+    return models.filter((model) => (model.available !== false || chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
       && (!query || `${model.name} ${model.description || ''}`.toLocaleLowerCase('ru').includes(query)))
   }, [modelQuery, models])
   const visibleImageModels = useMemo(() => {
@@ -1255,13 +1256,13 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               {modelCategory === 'chat' ? (
                 visibleModels.length ? (
                   visibleModels.map((model) => (
-                    <button type="button" key={model.id} disabled={model.available === false} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => void chooseModel(model)}>
+                    <button type="button" key={model.id} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseModel(model)}>
                       <span className="dc-model-icon model-item-icon">
                         <Sparkles />
                       </span>
                       <span className="model-item-copy">
                         <b>{model.name}</b>
-                        <small>{model.available === false ? model.unavailableReason : model.description}</small>
+                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
                       </span>
                       <TokenPrice model={model} />
                       {model.id === modelId && <Check />}

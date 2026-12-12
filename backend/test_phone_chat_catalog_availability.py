@@ -101,12 +101,38 @@ def test_get_catalog_exception_row_absent(tmp_path) -> None:
     assert next((item for item in body["models"] if item["id"] == PAID_MODEL_ID), None) is None
     assert next(item for item in body["models"] if item["id"] == LOCAL_MODEL_ID)
 
-def test_get_wrong_tariff_row_absent(tmp_path) -> None:
+def test_get_wrong_tariff_row_visible_but_send_still_denied(tmp_path, monkeypatch) -> None:
     async def catalog():
         return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0, "contextLength": 128000}]
-    with TestClient(_app(_deps(tmp_path, catalog, tier="pro"))) as client:
+    from app.api.routers import phone_chat
+    provider_calls = []
+    monkeypatch.setattr(phone_chat, "route_phone_chat", _counting_route(provider_calls))
+    deps = _deps(tmp_path, catalog, tier="pro")
+    async def key_status():
+        return {"configured": True, "ok": True, "credits": {"ok": True, "calculated_balance": 2.0}}
+    object.__setattr__(deps, "openrouter_picker_key_status", key_status)
+    object.__setattr__(deps, "public_tariff_settings", lambda: {"pro": {"title": "Pro Studio"}})
+    with TestClient(_app(deps)) as client:
         body = client.get("/api/phone/chat/models").json()
-    assert next((item for item in body["models"] if item["id"] == PAID_MODEL_ID), None) is None
+        rejected = client.post("/api/phone/chat", json=_payload("locked-model-attempt"))
+    paid = next(item for item in body["models"] if item["id"] == PAID_MODEL_ID)
+    assert paid["available"] is False and paid["requiredPlans"] == ["pro"] and paid["requiredPlanLabels"] == {"pro": "Pro Studio"}
+    assert body["defaultModel"] == LOCAL_MODEL_ID and rejected.status_code == 400
+    assert "недоступна на вашем тарифе" in rejected.json()["detail"]
+    assert provider_calls == []
+
+@pytest.mark.parametrize("key_ok,funds,limit", [(False, 4, None), (True, 0, None), (True, None, None), (True, 4, 0), (True, 4, -1), (True, 4, True)])
+def test_tariff_locked_row_with_unconfirmed_supplier_is_hidden(tmp_path, key_ok, funds, limit):
+    async def catalog():
+        return [{"id": PAID_MODEL_ID, "inputPerMillionUsd": 1.0, "outputPerMillionUsd": 2.0}]
+    async def key_status():
+        return {"configured": True, "ok": key_ok, "data": {"limit_remaining": limit}, "credits": {"ok": True, "calculated_balance": funds}}
+    deps = _deps(tmp_path, catalog, tier="pro")
+    object.__setattr__(deps, "openrouter_picker_key_status", key_status)
+    with TestClient(_app(deps)) as client:
+        models = client.get("/api/phone/chat/models").json()["models"]
+    assert all(row["id"] != PAID_MODEL_ID for row in models)
+
 
 @pytest.mark.parametrize("input_price,output_price", [(0, 0), (0.5, 1.5), (1.0, 2.0)], ids=["zero", "positive", "standard"])
 def test_get_valid_price_row_present(tmp_path, input_price, output_price) -> None:
@@ -124,7 +150,7 @@ def test_get_no_catalog_fetch_without_eligible_id(tmp_path) -> None:
     async def counting_catalog():
         fetches[0] += 1
         return []
-    deps = _deps(tmp_path, counting_catalog, tier="pro", default_model=LOCAL_MODEL_ID)
+    deps = _deps(tmp_path, counting_catalog, tier="admin", default_model=LOCAL_MODEL_ID)
     with TestClient(_app(deps)) as client:
         body = client.get("/api/phone/chat/models").json()
     assert fetches[0] == 0
