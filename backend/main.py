@@ -16042,7 +16042,7 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
     exchange_rate = openrouter_availability.strict_nonnegative_price(exchange.get("rate")) or None
     economy = openrouter_economy_settings()
     pricing_history = video_pricing.load_actual_pricing_samples(db, safe_json_load)
-    runtime_settings = _saved_setting("config_ui_runtime"); local_video_enabled = LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False; local_video_profile = str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3")
+    local_video_enabled, local_video_profile = await ltx_video.public_catalog_admission(client=ltx_video.ComfyLtxClient(LOCAL_LTX_COMFYUI_BASE_URL, COMFYUI_TIMEOUT_SECONDS), workflow_path=LOCAL_LTX_WORKFLOW_API_PATH, server_enabled=LOCAL_LTX_ENABLED, settings=_saved_setting("config_ui_runtime"))
     modes: dict[str, list[dict[str, Any]]] = {}
     for mode in OPENROUTER_VIDEO_MODES:
         modes[mode] = ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile)
@@ -16074,7 +16074,7 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
                     else len((((config.get("access") or {}).get(mode) or {}).get(plan)) or []) + len(ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile))
                 ),
                 "reason": (
-                    "В админке не включены модели для этого режима."
+                    "Нет доступных моделей для этого режима."
                     if not (config.get("enabled") or {}).get(mode) and not ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile)
                     else ""
                     if trusted is None and modes[mode]
@@ -16120,13 +16120,10 @@ async def generate_video(req: VideoGenerateRequest, request: Request) -> dict[st
         user = conn.execute("SELECT plan, role FROM users WHERE id = ?", (user_id,)).fetchone()
     plan = str(_row_get(user, "plan") or "free").lower(); is_admin = str(_row_get(user, "role") or "") == "admin"
     runtime_settings = _saved_setting("config_ui_runtime"); local = ltx_video.resolve_catalog_model(req.model, req.mode, enabled=LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False, profile_model_id=str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3"))
+    if req.model.startswith(ltx_video.LOCAL_LTX_MODEL_PREFIX) and local is None:
+        raise HTTPException(503, ltx_video.local_readiness_reason("disabled"))
     if local is not None:
-        _local_model, profile = local
-        return await _generate_local_ltx_video(
-            req,
-            user_id=user_id,
-            profile=profile,
-        )
+        return await _generate_local_ltx_video(req, user_id=user_id, profile=local[1])
     catalog = await fetch_openrouter_video_catalog()
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)
     model = next((item for item in video_pricing.allowed_models(catalog, config, req.mode, plan, is_admin) if item.get("id") == req.model), None)
@@ -16201,6 +16198,7 @@ async def estimate_video(req: VideoGenerateRequest, request: Request) -> dict[st
         user = conn.execute("SELECT plan, role FROM users WHERE id = ?", (user_id,)).fetchone()
     plan = str(_row_get(user, "plan") or "free").lower(); is_admin = str(_row_get(user, "role") or "") == "admin"
     runtime_settings = _saved_setting("config_ui_runtime"); local = ltx_video.resolve_catalog_model(req.model, req.mode, enabled=LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False, profile_model_id=str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3"))
+    if req.model.startswith(ltx_video.LOCAL_LTX_MODEL_PREFIX) and local is None: raise HTTPException(503, ltx_video.local_readiness_reason("disabled"))
     if local is not None:
         model, profile = local
         if req.duration not in model["supportedDurations"]:
@@ -16211,6 +16209,8 @@ async def estimate_video(req: VideoGenerateRequest, request: Request) -> dict[st
             raise HTTPException(422, "Локальный LTX сейчас работает в формате 16:9.")
         if req.generateAudio:
             raise HTTPException(422, "Локальный LTX пока работает без генерации звука.")
+        ready, reason = await ltx_video.local_public_readiness(client=ltx_video.ComfyLtxClient(LOCAL_LTX_COMFYUI_BASE_URL, COMFYUI_TIMEOUT_SECONDS), workflow_path=LOCAL_LTX_WORKFLOW_API_PATH, profile=profile, flags_enabled=True)
+        if not ready: raise HTTPException(503, ltx_video.local_readiness_reason(reason))
         return ltx_video.estimate_local_ltx_billing(profile, duration=req.duration)
     catalog = await fetch_openrouter_video_catalog()
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)

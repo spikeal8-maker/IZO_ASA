@@ -9,6 +9,7 @@ from .profiles import (
     resolve_catalog_model,
     resolve_local_ltx_profile,
 )
+from .public_readiness import local_public_readiness, local_readiness_reason, public_catalog_admission
 from .workflow import LtxWorkflowError, build_ltx_prompt
 from .orchestration import (
     LocalLtxRequestError,
@@ -29,6 +30,9 @@ __all__ = [
     "catalog_for_mode",
     "estimate_local_ltx_billing",
     "local_ltx_catalog",
+    "local_public_readiness",
+    "local_readiness_reason",
+    "public_catalog_admission",
     "local_ltx_catalog_for_profile",
     "resolve_catalog_model",
     "resolve_local_ltx_profile",
