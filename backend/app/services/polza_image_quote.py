@@ -34,10 +34,13 @@ class ImageQuote:
     tokens: int
     catalog_revision: int
     observed_at: str
+    account_scope: str | None = None
 
     @property
     def fingerprint(self) -> str:
         data = self.ledger_snapshot() | {"tokens": self.tokens}
+        if self.account_scope is not None:
+            data["account_scope_v1"] = self.account_scope
         return sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
     def ledger_snapshot(self) -> dict[str, object]:

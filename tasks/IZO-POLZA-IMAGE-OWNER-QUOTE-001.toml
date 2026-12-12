@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-OWNER-QUOTE-001"
+baseSha = "a57b67a392995ad7e8fdd0a4e27568a589e030c0"
+goal = "Bind a confirmed Polza image quote to the authenticated owner before extending it to the native phone interface."
+userOutcome = "Switching accounts cannot carry a previous account's image quote into a new purchase."
+beforeScenario = "Identical retail inputs produce one economic fingerprint for every account on the same permitted plan."
+afterScenario = "The public admission quote includes a stable account-specific scope in its fingerprint, without persisting/exposing the scope in billing metadata."
+nonGoals = [
+  "Do not enable image sales, change prices or plans, make a paid request, adjust async dispatch or edit the phone UI in this slice.",
+]
+declaredFiles = [
+  "backend/app/services/polza_image_quote.py",
+  "backend/app/services/polza_image_runtime.py",
+  "backend/test_polza_image_quote.py",
+  "docs/generated/architecture-inventory.json",
+  "tasks/IZO-POLZA-IMAGE-OWNER-QUOTE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "frontend/**",
+  "architecture/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 155
+acceptance = [
+  "One fixed quote obtains a distinct fingerprint for two synthetic eligible owners; the same owner remains stable.",
+  "Admin economic quote, prices, token rounding, usage metadata and the accepted job receipt path are unchanged.",
+  "No public visibility, budget or payment change and no call to the provider in verification.",
+]
+requiredEvidence = [
+  "Current read-only fingerprint contract red, fixed focused tests and fake dispatch/wallet tests, independent exact CI and stage.",
+]
+targetedTests = [
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_policy_admin.py",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_image_dispatch.py",
+]
+fileGrowthExpectations = [
+  "One field and a minimal scoped quote fingerprint/admission binding; generated evidence only where required.",
+]
+forbiddenOperations = [
+  "Do not mutate live provider settings, user credits, data or tariffs; do not broaden supported models.",
+]
+rollbackBoundary = "Revert quote scope code only; IZO admitted replays and ledger metadata are unaffected."

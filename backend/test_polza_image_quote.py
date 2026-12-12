@@ -47,3 +47,33 @@ def test_exact_native_rub_quote_rounds_credit_at_end():
 def test_preflight_fails_closed(opts,plan,code):
     with pytest.raises(ValueError,match=code):
         quote_image(db(**opts),plan=plan,now=NOW)
+
+def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import polza_image_runtime as runtime
+
+    conn = db(observed=datetime.now(timezone.utc))
+    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, 'plus')", [("fixture-a",), ("fixture-b",)])
+    env = {"IZO_POLZA_IMAGE_ADMISSION_ENABLED": "1", runtime.SOCKET_ENV: runtime.SOCKET_PATH}
+    monkeypatch.setattr(runtime, "os", SimpleNamespace(
+        getenv=env.get, stat=lambda _: SimpleNamespace(st_mode=0o140000),
+    ))
+    monkeypatch.setattr(runtime, "PolzaImagePrivateTransport", lambda **_: object())
+    req = SimpleNamespace(mode="text_to_image", modelProfile=MODEL_ID, prompt="A synthetic image prompt",
+                          width=1024, height=1024, inputImage1=None, inputImage2=None, inputImages=[],
+                          maskImage=None, outpaintMask=None, canvas=None, outpaint=None,
+                          loras=[], negativePrompt="")
+    def preview(owner, expected=None):
+        return runtime.admission_preflight(conn, req=req, user_id=owner, expected_quote=expected,
+                                           api_key="fixture_only")
+
+    a, b = preview("fixture-a"), preview("fixture-b")
+    assert a.fingerprint != b.fingerprint
+    assert a.ledger_snapshot() == b.ledger_snapshot() == quote_image(conn, plan="plus").ledger_snapshot()
+    assert a.tokens == b.tokens == 9
+    assert preview("fixture-a", a.fingerprint).fingerprint == a.fingerprint
+    assert preview("fixture-b", b.fingerprint).fingerprint == b.fingerprint
+    with pytest.raises(PermissionError, match="POLZA_IMAGE_QUOTE_CHANGED"):
+        preview("fixture-b", a.fingerprint)
+    assert a.fingerprint != quote_image(conn, plan="plus").fingerprint
