@@ -1,0 +1,50 @@
+manifestVersion = 1
+id = "TEST-BOOTSTRAP-FAST-003"
+baseSha = "96971545b734a756304043820b6a99f47560b133"
+goal = "Remove real optional ComfyUI socket waits from the slow Windows platform and database bootstrap test."
+userOutcome = "Routine verification returns quicker while exercising the same bootstrap routes and assertions."
+beforeScenario = "One focused bootstrap test waits about twenty seconds for a nonexistent optional ComfyUI instance on Windows."
+afterScenario = "A deterministic stub supplies only optional catalog metadata; the real product routes, SQLite setup, identity mapping and public status still run."
+nonGoals = [
+  "Do not edit product code, test selection, workflow, provider or deploy settings.",
+]
+declaredFiles = [
+  "backend/test_api.py",
+  "tasks/TEST-BOOTSTRAP-FAST-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "backend/main.py",
+  "backend/app/**",
+  "frontend/**",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 75
+acceptance = [
+  "Preserve exact original assertions and test identity; exercise real bootstrap and platforms HTTP handlers.",
+  "Keep separate ComfyUI payload test unchanged; exercise provider transport failure contracts independently.",
+  "Pinned Windows A/B with same configuration and unchanged outcome; legacy file does not grow.",
+]
+requiredEvidence = [
+  "Exact source diff, focused verification, measured timing, scope and hygiene.",
+]
+targetedTests = [
+  "backend/test_api.py",
+  "backend/test_public_status_redaction.py",
+]
+fileGrowthExpectations = [
+  "No net legacy test file growth in lines or bytes.",
+]
+forbiddenOperations = [
+  "No live provider, production account, data, container, billing or workflow mutation.",
+]
+rollbackBoundary = "Revert test-only commit; no application state or release changes."
