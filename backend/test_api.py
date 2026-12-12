@@ -508,30 +508,28 @@ def test_translate_presets_webhooks_and_admin(monkeypatch) -> None:
     assert "local_flux_klein" in summary["availableModels"]
 
 
-def test_stage1_bootstrap_platforms_and_database_are_ready() -> None:
+def test_stage1_bootstrap_platforms_and_database_are_ready(monkeypatch) -> None:
+    async def offline_comfy(): return {}
+    for lookup in ("get_flux_klein_config", "get_comfyui_models", "get_flux_bgremoval_models"):
+        monkeypatch.setattr(main, lookup, offline_comfy)
     with TestClient(main.app) as client:
         web = client.post("/api/app/bootstrap", json={"platform": "web", "language": "ru"}).json()
-        telegram = client.post(
-            "/api/app/bootstrap",
-            json={"platform": "telegram", "userId": "42", "username": "tg_user", "firstName": "Tg", "language": "ru"},
-        ).json()
-        max_app = client.post(
-            "/api/app/bootstrap",
-            json={"platform": "max", "userId": "99", "username": "max_user", "firstName": "Max", "language": "ru"},
-        ).json()
+        telegram, max_app = (
+            client.post("/api/app/bootstrap", json={"platform": platform, "userId": user_id,
+                        "username": user, "firstName": first, "language": "ru"}).json()
+            for platform, user_id, user, first in (("telegram", "42", "tg_user", "Tg"), ("max", "99", "max_user", "Max"))
+        )
         platforms = client.get("/api/platforms").json()
 
     assert web["ok"] is True
     assert web["features"]["database"] is True
-    # Telegram bootstrap without server-validated initData now degrades to a web
-    # identity (real Telegram identity is covered by test_auth_telegram_v2.py).
+    # Telegram without validated initData remains a web identity.
     assert telegram["user"]["id"] == "web_42"
     assert max_app["user"]["id"] == "max_99"
     assert platforms["web"]["ready"] is True
     assert platforms["telegram"]["ready"] is True
     assert platforms["max"]["ready"] is True
-    # SEC-DIAG-001: database location/existence is operator data and must not
-    # appear on the anonymous platforms payload.
+    # Anonymous platform readiness cannot expose the database.
     assert "database" not in platforms
 
 
