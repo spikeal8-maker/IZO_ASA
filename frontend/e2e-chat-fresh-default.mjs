@@ -61,7 +61,8 @@ async function waitForUrl(url, timeoutMs = 60000) {
 function catalogModels(state) {
   return [
     { id: OLD_DEFAULT, name: OLD_DEFAULT_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: !state.lockOld },
-    { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false },
+    { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false, requiredPlans: ['pro'], requiredPlanLabels: { pro: 'Pro Studio' } },
+    { id: 'qa:removed', name: 'QA Removed Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Removed Chat', contextChars: 60000, available: false },
     { id: FRESH_QWEN, name: FRESH_QWEN_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Локальный Qwen', contextChars: 60000, available: true },
   ]
 }
@@ -84,8 +85,11 @@ function installMocks(page, state) {
         return route.fulfill(json({detail:'fixture transport outage'},503))
       }
       const models = catalogModels(state)
-      if (state.cold && state.releaseHealth) models.push({id:'polza:qa/chat',name:'QA Recovered Polza',provider:'polza',available:true,
-        tokenCost:1,tokenKind:'main',description:'Fixture only',contextChars:12000})
+      if (state.cold && state.releaseHealth) models.push(state.openRouterLock
+        ? {id:'qa/recovered-openrouter',name:'QA Recovered OpenRouter',provider:'api',available:false,requiredPlans:['pro'],requiredPlanLabels:{pro:'Recovery Pro'},
+           tokenCost:1,tokenKind:'main',description:'Fixture only',contextChars:12000}
+        : {id:'polza:qa/chat',name:'QA Recovered Polza',provider:'polza',available:true,
+           tokenCost:1,tokenKind:'main',description:'Fixture only',contextChars:12000})
       return route.fulfill(json({ ok:true,defaultModel:state.defaultModel,models,modelsPending:state.cold && !state.releaseHealth }))
     }
     if (url.pathname === '/api/phone/chat/threads' && method === 'GET') return route.fulfill(json({ ok: true, threads: [OLD_THREAD] }))
@@ -136,7 +140,9 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   await modelButton.click()
   const choices = page.locator(mobile ? '.phone-chat-model-sheet button' : '.model-item')
   await choices.filter({ hasText: FRESH_QWEN_NAME }).first().waitFor()
-  assert(await choices.filter({ hasText: 'QA Locked Chat' }).count() === 0, 'locked model should be absent, not a disabled option')
+  const locked = choices.filter({ hasText: 'QA Locked Chat' })
+  assert(await locked.count() === 1 && await locked.isEnabled() && (await locked.innerText()).includes('Pro Studio'), 'tariff locked row must offer the actual plan')
+  assert(await choices.filter({ hasText: 'QA Removed Chat' }).count() === 0, 'unhealthy locked-looking row leaked without a published plan')
   await (mobile ? page.locator('.phone-chat-model-sheet header button') : page.getByRole('button', { name: 'Закрыть', exact: true })).click()
   const getsAtLoad = state.modelGets
 
@@ -183,13 +189,18 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   assert(await sendButton.isDisabled(), 'old conversation with unavailable model still permits dispatch')
   await composer.press('Enter')
   assert(state.sends.length === 1 && state.patches.length === 0, 'unavailable old model triggered a request or changed the saved selection')
+  await modelButton.click()
+  await page.route('**/profile/tariffs', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Тарифы</h1>' }))
+  await Promise.all([page.waitForURL('**/profile/tariffs'), locked.click()])
+  assert(state.sends.length === 1 && state.patches.length === 0 && state.creates.length === 1, 'tariff CTA executed an application mutation')
   assert(pageErrors.length === 0, `${label}: page errors: ${pageErrors.join('; ')}`)
   await context.close()
 }
 
-async function runColdScenario(browser, mobile, newThread = false) {
+async function runColdScenario(browser, mobile, newThread = false, openRouterLock = false) {
+  const recoveredName = openRouterLock ? 'QA Recovered OpenRouter' : 'QA Recovered Polza'
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900}})
-  const state={cold:true,releaseHealth:false,defaultModel:OLD_DEFAULT,modelGets:0,creates:[],sends:[],patches:[]}
+  const state={cold:true,openRouterLock,releaseHealth:false,defaultModel:OLD_DEFAULT,modelGets:0,creates:[],sends:[],patches:[]}
   await installMocks(page,state)
   await page.goto(webOrigin+(mobile?'/phone/chat':'/chat'))
   await page.getByText(OLD_MESSAGE_TEXT).first().waitFor()
@@ -198,7 +209,7 @@ async function runColdScenario(browser, mobile, newThread = false) {
   await button.click()
   const choices=page.locator(mobile?'.phone-chat-model-sheet button':'.model-item')
   await choices.filter({hasText:FRESH_QWEN_NAME}).first().waitFor()
-  assert(await choices.filter({hasText:'QA Recovered Polza'}).count()===0, 'Unconfirmed offer leaked')
+  assert(await choices.filter({hasText:recoveredName}).count()===0, 'Unconfirmed offer leaked')
   if (newThread) {
     await (mobile ? page.locator('.phone-chat-model-sheet header button') : page.getByRole('button',{name:'Закрыть',exact:true})).click()
     await (mobile ? page.getByRole('button',{name:'Новый чат'}) : page.locator('.dc-new-chat')).click()
@@ -207,7 +218,8 @@ async function runColdScenario(browser, mobile, newThread = false) {
   }
   state.transientAfterReady=newThread
   state.releaseHealth=true
-  await choices.filter({hasText:'QA Recovered Polza'}).first().waitFor({timeout:15000})
+  await choices.filter({hasText:recoveredName}).first().waitFor({timeout:15000})
+  if (openRouterLock) assert((await choices.filter({hasText:recoveredName}).first().innerText()).includes('Recovery Pro'), 'Recovered tariff title missing')
   assert(state.modelGets>1&&state.creates.length===(newThread?1:0)&&state.sends.length===0&&state.patches.length===0,
     'Auto-recovery reloaded chat, sent a request or changed saved model')
   await page.close()
@@ -233,6 +245,8 @@ try {
   await runColdScenario(browser,false)
   await runColdScenario(browser,true)
   await runColdScenario(browser,false,true)
+  await runColdScenario(browser,false,false,true)
+  await runColdScenario(browser,true,false,true)
   console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)

@@ -54,6 +54,8 @@ export type PhoneChatModel = {
   retailPerMillionProductTokens?: number
   available?: boolean
   unavailableReason?: string
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
   usageBased?: boolean
   priceGuidance?: string
 }
@@ -97,7 +99,7 @@ const chatCatalog = (data: ChatCatalogResponse): ChatCatalog => ({
 
 async function whenChatCatalogSettles(signal: AbortSignal, publish: (catalog: ChatCatalog) => void) {
   // A bounded, explicit pending state is the only reason for rechecking.
-  for (const delay of [1_000, 2_500, 4_000, 5_000]) {
+  for (const delay of [1_000, 2_500, 4_000, 5_000, 8_000, 10_000]) {
     const cancelled = await new Promise<boolean>((resolve) => {
       if (signal.aborted) { resolve(true); return }
       const finish = (aborted: boolean) => {

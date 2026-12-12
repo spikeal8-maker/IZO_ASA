@@ -140,6 +140,9 @@ class PhoneChatDependencies:
     # None keeps the pre-recovery behavior for callers without the seam.
     openrouter_key_status: Callable[[], Any] | None = None
     openrouter_recovery_catalog: Callable[[], Any] | None = None
+    openrouter_picker_key_status: Callable[[], Any] | None = None
+    openrouter_picker_key_tag: Callable[[], bytes] | None = None
+    public_tariff_settings: Callable[[], dict[str, Any]] | None = None
     # Polza paid-text seams: the key reader and the transport seam. Tests inject
     # a fixture transport; production reads the secret store and the private socket.
     polza_api_key: Callable[[], str] | None = None
@@ -774,6 +777,59 @@ async def route_phone_chat(
     return reply, payload, provider, model, public_model_id, token_cost, token_kind
 
 
+OPENROUTER_PICKER_WAIT_SECONDS = 2.0
+_OPENROUTER_PICKER_PROBE_SECONDS = 32.0
+
+
+async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies) -> tuple[bool, bool]:
+    """Share one bounded app-owned balance read and never publish an old key's result."""
+    if deps.openrouter_picker_key_status is None:
+        return False, False
+
+    async def current_tag() -> bytes:
+        try:
+            return await asyncio.to_thread(deps.openrouter_picker_key_tag) if deps.openrouter_picker_key_tag else b"fixture"
+        except Exception:
+            return b""
+
+    async def _read_openrouter_picker_key() -> Any:
+        try:
+            return await asyncio.wait_for(deps.openrouter_picker_key_status(), _OPENROUTER_PICKER_PROBE_SECONDS)
+        except Exception:
+            return {}
+
+    tag = await current_tag()
+    if not tag:
+        return False, False
+    state = request.app.state
+    flight = getattr(state, "izo_openrouter_picker_flight", None)
+    if flight is None or flight[0] != tag or flight[1].done():
+        if flight is not None and flight[0] != tag and not flight[1].done():
+            flight[1].cancel()
+        task = asyncio.create_task(_read_openrouter_picker_key())
+        state.izo_openrouter_picker_flight = (tag, task)
+    else:
+        task = flight[1]
+    try:
+        status = await asyncio.wait_for(asyncio.shield(task), OPENROUTER_PICKER_WAIT_SECONDS)
+    except TimeoutError:
+        return False, True
+    except asyncio.CancelledError:
+        if task.cancelled():
+            return False, True
+        raise
+    if await current_tag() != tag:
+        return False, True
+    key_data = status.get("data") if isinstance(status, dict) else None
+    credits = status.get("credits") if isinstance(status, dict) else None
+    limit = key_data.get("limit_remaining") if isinstance(key_data, dict) else None
+    left = openrouter_availability.strict_nonnegative_price(limit)
+    funds = openrouter_availability.strict_nonnegative_price(credits.get("calculated_balance")) if isinstance(credits, dict) and credits.get("ok") is True else None
+    ready = (isinstance(status, dict) and status.get("ok") is True and status.get("configured") is True
+             and (limit is None or (left is not None and left > 0)) and funds is not None and funds > 0)
+    return ready, False
+
+
 async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> tuple[str, bool]:
     health = for_application(request.app.state)
 
@@ -1072,14 +1128,24 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
         usd_rub = float(exchange.get("rate") or 0)
         token_rub = max(0.01, float(economy.get("tokenRub") or 5))
 
-        eligible = {model_id for model_id in allowed_api & enabled_api
-                    if not polza_text_route.polza_is_provider(model_id)} if config.get("enabled") is not False else set()
+        customer_plans = ("free", "mini", "plus", "pro", "business")
+        plans_by_model = {
+            model_id: [tier for tier in customer_plans if model_id in tier_access.get(tier, [])]
+            for model_id in enabled_api
+        }
+        eligible = {model_id for model_id in enabled_api
+                    if (model_id in allowed_api or plans_by_model[model_id])
+                    and not polza_text_route.polza_is_provider(model_id)} if config.get("enabled") is not False else set()
         priced = await openrouter_availability.usable_text_prices(
             deps.openrouter_text_models, deps.connect_db,
             fetch_key_status=deps.openrouter_key_status, fetch_fresh_catalog=deps.openrouter_recovery_catalog,
         ) if eligible else {}
+        locked_openrouter_ready, models_pending = (False, False)
+        if priced.keys() & (eligible - allowed_api):
+            locked_openrouter_ready, models_pending = await _openrouter_picker_ready(request, deps)
         for model_id in dict.fromkeys(str(value) for value in config.get("enabledApiModels", [])):
-            if model_id not in eligible or model_id not in priced:
+            if (model_id not in eligible or model_id not in priced
+                    or (model_id not in allowed_api and not locked_openrouter_ready)):
                 continue
             if config.get("usageBillingEnabled", True) and (usd_rub <= 0 or not math.isfinite(usd_rub)):
                 continue
@@ -1106,7 +1172,8 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "description": "Оплата по фактическому объёму ответа",
                 "usageBased": bool(config.get("usageBillingEnabled", True)),
                 "priceGuidance": "Цена зависит от истории, изображений и длины ответа; максимум резервируется заранее, остаток возвращается.",
-                "available": True,
+                "available": model_id in allowed_api,
+                **({"requiredPlans": plans_by_model[model_id]} if model_id not in allowed_api else {}),
                 "unavailableReason": "",
                 "contextLength": int(item.get("contextLength") or 0),
                 "inputPerMillionUsd": input_price,
@@ -1117,14 +1184,20 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
                 "economics": pricing,
                 "contextChars": min(int(config.get("contextChars") or 60000), max(4000, int(item.get("contextLength") or 15000) * 4)),
             })
-        models_pending = False
         if deps.connect_db is not None and deps.polza_api_key is not None and config.get("enabled") is not False:
             with deps.connect_db() as conn:
-                polza_models = polza_text_route.polza_chat_models(conn, plan)
+                polza_models = polza_text_route.polza_chat_models(conn, plan, customer_plans=customer_plans)
             if polza_models:
-                ready_key, models_pending = await _healthy_polza_key(request, deps)
+                ready_key, pending_polza = await _healthy_polza_key(request, deps)
+                models_pending = models_pending or pending_polza
                 if ready_key:
                     models.extend(polza_models)
+        if deps.public_tariff_settings is not None and any(item.get("requiredPlans") for item in models):
+            tariff_settings = await asyncio.to_thread(deps.public_tariff_settings)
+            for item in models:
+                required = item.get("requiredPlans", [])
+                if required:
+                    item["requiredPlanLabels"] = {plan: str(tariff_settings.get(plan, {}).get("title") or "").strip()[:40] for plan in required}
         default_model = str(config.get("defaultModel") or chat_model_defaults.LOCAL_CHAT_ALIAS)
         available_ids = {str(item["id"]) for item in models if item.get("available", True)}
         if default_model not in available_ids:

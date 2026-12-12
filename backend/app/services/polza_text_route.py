@@ -108,16 +108,25 @@ def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str,
     return {"entry": entry, "catalog_row": catalog_row, "quote": quote}
 
 
-def polza_chat_models(conn: sqlite3.Connection, plan: str) -> list[dict[str, Any]]:
+def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     try:
         state = polza_catalog.catalog_state(conn)
         rows = state["rows"] if state["lastError"] is None else []
     except polza_catalog.PolzaCatalogError:
         return []
+    try:
+        _revision, rules = polza_retail_admin.read_retail(conn) if customer_plans else (None, {})
+    except polza_retail_admin.PolzaRetailAdminError:
+        rules = {}
     models = []
     for row in rows:
         model_id = row["id"]
-        result = polza_entitlement(conn, model_id, plan, row=row)
+        rule = rules.get(model_id, {})
+        required_plans = [value for value in customer_plans if value in rule.get("plans", [])]
+        if required_plans and rule.get("enabled") is not True:
+            continue
+        locked = bool(required_plans and plan not in rule.get("plans", []))
+        result = polza_entitlement(conn, model_id, required_plans[0] if locked else plan, row=row)
         if result is None:
             continue
         entry, quote = result["entry"], result["quote"]
@@ -125,7 +134,8 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str) -> list[dict[str, Any
         output_credits = quote.retail_out_rub / quote.credit_rub
         guide = (f"{input_credits:.8g} осн. / 1 млн входных; {output_credits:.8g} осн. / 1 млн выходных. "
                  f"Бюджет ввода: {min(quote.max_input_tokens, 60_000)}, включая UTF-8 и служебные данные.")
-        models.append({"id": model_id, "name": row["name"], "provider": "polza", "available": True,
+        models.append({"id": model_id, "name": row["name"], "provider": "polza", "available": not locked,
+                       **({"requiredPlans": required_plans} if locked else {}),
                        "usageBased": True, "tokenKind": "main", "contextLength": min(quote.max_input_tokens, 60_000),
                        "contextChars": max(0, (min(quote.max_input_tokens, 60_000) - 32) // 4),
                        "inputPerMillionProductTokens": input_credits, "outputPerMillionProductTokens": output_credits,
