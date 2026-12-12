@@ -176,8 +176,12 @@ export default function PhoneApp() {
   const [offline, setOffline] = useState(!navigator.onLine)
   const [menuOpen, setMenuOpen] = useState(false)
   const [activeJobs, setActiveJobs] = useState<PhoneJob[]>([])
+  const meRevision = useRef(0)
+  const resolvedOwner = useRef<string | null | undefined>(undefined)
+  const [imageWorkspaceVersion, setImageWorkspaceVersion] = useState(0)
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const revision = ++meRevision.current
     setLoading(true)
     setError(null)
     try {
@@ -186,8 +190,22 @@ export default function PhoneApp() {
       sessionStorage.setItem(MANIFEST_CACHE_KEY, JSON.stringify(platform))
       setOffline(false)
       fetch('/api/me-v2', { credentials: 'include', headers: { Accept: 'application/json' } })
-        .then(async (response) => response.ok ? response.json() as Promise<MePayload> : null)
-        .then((payload) => { if (payload) setMe(payload) })
+        .then(async (response) => {
+          if (response.status === 401 || response.status === 403) return null
+          return response.ok ? response.json() as Promise<MePayload> : undefined
+        })
+        .then((payload) => {
+          if (signal?.aborted || revision !== meRevision.current || payload === undefined) return
+          const nextOwner = payload?.internal_user_id || null
+          // The first resolution only enables account-scoped offers. Actual
+          // account transitions discard the previous workspace and handoff.
+          if (resolvedOwner.current !== undefined && resolvedOwner.current !== nextOwner) {
+            try { sessionStorage.removeItem('izo.phone.image.prompt') } catch { /* Storage may be unavailable. */ }
+            setImageWorkspaceVersion((version) => version + 1)
+          }
+          resolvedOwner.current = nextOwner
+          setMe(payload)
+        })
         .catch(() => undefined)
       loadPhoneJobs(true, signal).then(setActiveJobs).catch(() => undefined)
     } catch (caught) {
@@ -273,7 +291,7 @@ export default function PhoneApp() {
       {error && manifest && !offline && <div className="phone-warning" role="status">Не удалось обновить настройки <button type="button" onClick={() => void refresh()}>Повторить</button></div>}
 
       <div className="phone-content">
-        {current?.id === 'image' ? <PhoneImageWorkspace offline={offline} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
+        {current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
           <section className="phone-not-found"><h1>Такого раздела нет</h1><button type="button" onClick={() => navigate(manifest.defaultRoute, true)}>Открыть картинки</button></section>
         )}
       </div>

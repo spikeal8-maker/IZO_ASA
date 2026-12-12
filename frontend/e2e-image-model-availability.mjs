@@ -5,6 +5,7 @@ import process from 'node:process'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
+import { verifyInitialPhoneImageIdentity } from './e2e-phone-image-initial-identity-scenario.mjs'
 
 const webPort = Number(process.env.E2E_IMAGE_AVAILABILITY_WEB_PORT || 5248)
 const webOrigin = `http://127.0.0.1:${webPort}`
@@ -48,7 +49,7 @@ function installMocks(page, state) {
     if (!url.pathname.startsWith('/api/')) return route.continue()
     const method = route.request().method()
     if (url.pathname === '/api/auth/bootstrap-v2') return route.fulfill(json({ installation_id: 'fresh-default', anonymous_id: 'fresh-default' }))
-    if (url.pathname === '/api/me-v2' || url.pathname === '/api/auth/session/refresh-v2') return route.fulfill(json({ internal_user_id: 'fresh-default', profile: { display_name: 'Тестовый пользователь' }, account: { role: 'user', plan: 'mini', token_balance: 20, daily_tokens_limit: 25, daily_tokens_remaining: 24, social_verification: { social_verification_pending: true, trial_generations_remaining: 4, trial_generation_limit: 5 } } }))
+    if (url.pathname === '/api/me-v2' || url.pathname === '/api/auth/session/refresh-v2') return route.fulfill(json({ internal_user_id: state.owner || 'fresh-default', profile: { display_name: state.owner || 'Тестовый пользователь' }, account: { role: 'user', plan: 'mini', token_balance: 20, daily_tokens_limit: 25, daily_tokens_remaining: 24, social_verification: { social_verification_pending: true, trial_generations_remaining: 4, trial_generation_limit: 5 } } }))
     if (url.pathname === '/api/auth/capabilities-v2') return route.fulfill(json({ password_login_available: true }))
     if (url.pathname === '/api/phone/v1/platform') return route.fulfill(json(platform))
     if (url.pathname === '/api/phone/v1/jobs') return route.fulfill(json({ ok: true, items: [] }))
@@ -57,7 +58,7 @@ function installMocks(page, state) {
       const local={id:'server:local_flux_klein',label:'QA Allowed Image',provider:'comfyui',modelProfile:'local_flux_klein',tokenHint:1,supportedResolutionIds:['sq-hd']}
       const locked={id:'qa/locked-image',label:'QA Locked Image',provider:'openrouter',modelProfile:'qa/locked-image',tokenHint:9,supportedResolutionIds:['sq-hd'],available:false,requiredPlans:['pro'],requiredPlanLabels:{pro:'Pro Studio'}}
       const unhealthy={...locked,id:'qa/unhealthy',label:'QA Unhealthy',requiredPlans:[]}
-      const row={label:'QA Images',models:state.mobile?[]:[local],publishedModels:state.mobile?[locked,unhealthy]:[local,locked,unhealthy],presets:{fast:local.id}}
+      const row={label:'QA Images',models:state.mobile && !state.localEnabled?[]:[local],publishedModels:state.mobile?[locked,unhealthy]:[local,locked,unhealthy],presets:{fast:local.id}}
       if (state.cold && state.modelGets === 1) {
         return route.fulfill(json({ok:true,plan:'mini',providerCataloguePending:true,modes:{text_to_image:{...row,publishedModels:[local],id:'text_to_image'}}}))
       }
@@ -77,6 +78,43 @@ function installMocks(page, state) {
         return route.fulfill(json({ modes: { text_to_video: [available] }, videoSlots: 1, providerCataloguePending: true }))
       }
       return route.fulfill(json({ modes: { text_to_video: [available, locked, hidden] }, videoSlots: 1 }))
+    }
+    if (url.pathname === '/api/phone/v1/jobs/qa-local-image') {
+      state.localJobs=(state.localJobs||0)+1
+      return route.fulfill(json({job:{id:'qa-local-image',modality:'image',status:'completed',progress:100,terminal:true,result:{type:'image',id:'qa-local-result',url:'/phone-preview-placeholder.jpg'}}}))
+    }
+    if (url.pathname === '/api/phone/v1/jobs/qa-paid-image') {
+      state.jobs=(state.jobs||0)+1
+      return route.fulfill(json({job:{id:'qa-paid-image', modality:'image', status:'completed', progress:100, terminal:true,result:{type:'image',id:'qa-image-result',url:'/phone-preview-placeholder.jpg'}}}))
+    }
+    if (url.pathname === '/api/gallery/items' && state.reservations===1) return route.fulfill(json({items:[{id:'qa-image-result',url:'/phone-preview-placeholder.jpg',width:1024,height:1024}]}))
+    if (url.pathname === '/api/generate' && method === 'POST' && !route.request().headers()['x-izo-image-quote-only']) {
+      const body=route.request().postDataJSON()
+      if (body.provider==='comfyui' && state.localEnabled) {
+        state.localDispatches=(state.localDispatches||0)+1
+        await new Promise(resolve=>setTimeout(resolve,300))
+        return route.fulfill(json({id:'qa-local-image',status:'queued'}))
+      }
+      if (body.provider==='polza' && state.paidFixture) {
+        state.dispatches++
+        const requestId=route.request().headers()['idempotency-key']
+        assert(requestId && requestId.startsWith('pza-') && body.width===1024 && body.height===1024, 'expected explicit fixed image contract')
+        assert(route.request().headers()['x-izo-image-quote']==='a'.repeat(64), 'missing bound quote')
+        state.seen=state.seen||[]
+        state.seen.push(requestId)
+        if (state.seen.length===1) {
+          state.reservations=1
+          return route.fulfill({...json({detail:'Unconfirmed fixture'}),status:503})
+        }
+        assert(state.seen[0]===requestId,'retry changed id; could create second charge')
+        return route.fulfill(json({id:'qa-paid-image',status:'queued'}))
+      }
+    }
+    if (url.pathname === '/api/generate' && method === 'POST' && route.request().headers()['x-izo-image-quote-only']==='1') {
+      if (!state.paidFixture) return route.fulfill({...json({detail:'Unavailable'}),status:503})
+      state.quotes = (state.quotes || 0) + 1
+      if (state.unavailable) return route.fulfill({...json({detail:'Unavailable'}),status:503})
+      return route.fulfill(json({ model:'polza:bytedance/seedream-4', unit:'image', quote:'a'.repeat(64), priceRub:'3.00', tokens:5 }))
     }
     if (method !== 'GET' && /(?:^\/api\/generate$|\/api\/video\/generate|\/api\/phone\/chat)/.test(url.pathname)) state.dispatches++
     return route.fulfill(json({ok:true,items:[]}))
@@ -144,6 +182,126 @@ async function runChatMediaScenario(browser) {
   } finally { await page.close() }
 }
 
+async function eligibleOfferVisibility(browser,mobile) {
+  const page=await browser.newPage({viewport:mobile?{width:320,height:740}:{width:1400,height:900}})
+  const state={mobile,paidFixture:true,modelGets:0,dispatches:0,quotes:0}
+  await installMocks(page,state)
+  try {
+    await page.goto(webOrigin+(mobile?'/phone/image':'/#text-to-image'), {waitUntil:'networkidle'})
+    await page.locator('section[aria-label="Генерация изображений через Пользу ИИ"]').waitFor({timeout:8000})
+    const offer=page.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
+    const count=await offer.count()
+    if (mobile) {
+      const button=await offer.getByRole('button').boundingBox()
+      assert(button && button.height>=44 && button.x>=0 && button.x+button.width<=320,'narrow phone offer must fit with a 44px tap target')
+    }
+    assert(state.dispatches===0,'baseline visibility generated an image')
+    console.log(`ELIGIBLE_OFFER_OK ${mobile?'phone':'desktop'} panel=${count} quoteOnly=${state.quotes} submit=${state.dispatches}`)
+    return count
+  } finally { await page.close() }
+}
+
+async function runPolzaPhoneScenario(browser) {
+  const [desktop,phone]=await Promise.all([eligibleOfferVisibility(browser,false),eligibleOfferVisibility(browser,true)])
+  const tab=await browser.newPage({viewport:{width:390,height:844}})
+  const state={mobile:true,paidFixture:true,dispatches:0,quotes:0,modelGets:0}
+  await installMocks(tab,state)
+  await tab.goto(webOrigin+'/phone/image',{waitUntil:'networkidle'})
+  const fill=tab.locator('.phone-image-prompt textarea')
+  const panel=tab.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
+  await panel.getByRole('button',{name:'Изображения · Польза ИИ'}).click()
+  assert(/Flux2.*₽/.test(await panel.innerText()) && !(await panel.innerText()).includes('Seedream 4'), 'public branding or verified price incorrect')
+  await fill.fill('bad\nprompt')
+  await panel.getByRole('button',{name:'Создать через Пользу ИИ'}).click()
+  await panel.getByRole('status').waitFor()
+  assert(state.dispatches===0,'invalid description submitted')
+  await fill.fill('Лесная сова')
+  await panel.getByRole('button',{name:'Создать через Пользу ИИ'}).click()
+  await panel.getByRole('button',{name:'Проверить тот же запрос'}).waitFor()
+  await panel.getByRole('button',{name:'Проверить тот же запрос'}).click()
+  await tab.getByAltText('Результат генерации',{exact:true}).waitFor()
+  assert(state.dispatches===2 && state.reservations===1 && state.jobs===1,'wrong retry, reservation or job result')
+  await tab.reload({waitUntil:'networkidle'})
+  await tab.getByAltText('Открыть изображение из истории').waitFor()
+  assert(state.dispatches===2,'reloading dispatched a generation')
+  console.log('PHONE_RETRY_OK one synthetic reservation, same key, rendered result, history after reload, zero real spend')
+  await tab.close()
+  const down=await browser.newPage({viewport:{width:390,height:844}})
+  const blocked={mobile:true,paidFixture:true,dispatches:0,quotes:0,modelGets:0,unavailable:true}
+  await installMocks(down,blocked)
+  await down.goto(webOrigin+'/phone/image',{waitUntil:'networkidle'})
+  assert(blocked.quotes>0 && blocked.dispatches===0 && await down.locator('section[aria-label="Генерация изображений через Пользу ИИ"]').count()===0,'unavailable provider must be hidden')
+  await down.close()
+  const changing=await browser.newPage({viewport:{width:390,height:844}})
+  const switched={mobile:true,paidFixture:true,dispatches:0,quotes:0,modelGets:0}
+  await installMocks(changing,switched)
+  await changing.addInitScript(() => {
+    const real=crypto.subtle.digest.bind(crypto.subtle)
+    crypto.subtle.digest=(...args)=>new Promise((resolve,reject)=>{
+      window.finishHash=()=>real(...args).then(resolve,reject)
+    })
+  })
+  await changing.goto(webOrigin+'/phone/image',{waitUntil:'networkidle'})
+  const changingPanel=changing.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
+  await changingPanel.getByRole('button',{name:'Изображения · Польза ИИ'}).click()
+  await changing.locator('.phone-image-prompt textarea').fill('Лесная сова')
+  await changingPanel.getByRole('button',{name:'Создать через Пользу ИИ'}).click()
+  await changing.waitForFunction(()=>typeof window.finishHash==='function')
+  assert(await changing.getByRole('button',{name:'Нарисовать',exact:true}).isDisabled(),'editing tab must not change in-flight paid request')
+  await changing.evaluate(()=>{history.pushState({},'','/phone/chat'); window.dispatchEvent(new PopStateEvent('popstate'))})
+  await changing.locator('[data-phone-workspace="image"]').waitFor({state:'detached'})
+  await changing.evaluate(()=>window.finishHash())
+  await changing.waitForTimeout(300)
+  assert(switched.dispatches===0 && await changing.evaluate(()=>Object.keys(sessionStorage).every(key=>!key.startsWith('izo:polza-image:attempt:'))),'unmounted confirmation caused POST or kept unsubmitted attempt')
+  await changing.close()
+  console.log('PHONE_NAVIGATION_OK interrupted hash did not write or submit; paid mode switch locked')
+  const owner=await browser.newPage({viewport:{width:390,height:844}})
+  const accounts={mobile:true,paidFixture:true,dispatches:0,quotes:0,modelGets:0,owner:'owner-a'}
+  await installMocks(owner,accounts)
+  await owner.addInitScript(() => {
+    const real=crypto.subtle.digest.bind(crypto.subtle)
+    crypto.subtle.digest=(...args)=>new Promise((resolve,reject)=>{
+      window.finishHash=()=>real(...args).then(resolve,reject)
+    })
+  })
+  await owner.goto(webOrigin+'/phone/image',{waitUntil:'networkidle'})
+  const ownerPanel=owner.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
+  await ownerPanel.getByRole('button',{name:'Изображения · Польза ИИ'}).click()
+  await owner.locator('.phone-image-prompt textarea').fill('Лесная сова')
+  await ownerPanel.getByRole('button',{name:'Создать через Пользу ИИ'}).click()
+  await owner.waitForFunction(()=>typeof window.finishHash==='function')
+  const previousQuotes=accounts.quotes
+  accounts.owner='owner-b'
+  await owner.evaluate(()=>window.dispatchEvent(new Event('online')))
+  await owner.waitForResponse(resp=>resp.url().endsWith('/api/generate') && resp.request().headers()['x-izo-image-quote-only']==='1')
+  await owner.locator('.phone-image-prompt textarea').waitFor()
+  assert(await owner.locator('.phone-image-prompt textarea').inputValue()==='', 'old account prompt survived switch')
+  await owner.evaluate(()=>window.finishHash())
+  await owner.waitForTimeout(300)
+  assert(accounts.quotes>previousQuotes && accounts.dispatches===0 && await owner.evaluate(()=>Object.keys(sessionStorage).every(key=>!key.startsWith('izo:polza-image:attempt:'))),'switched account caused stale POST or unsubmitted attempt')
+  await owner.close()
+  console.log('PHONE_OWNER_OK old account unmounted and queued request never submitted')
+  const local=await browser.newPage({viewport:{width:390,height:844}})
+  const localState={mobile:true,paidFixture:true,dispatches:0,quotes:0,modelGets:0,localEnabled:true}
+  await installMocks(local,localState)
+  await local.goto(webOrigin+'/phone/image',{waitUntil:'networkidle'})
+  const localPanel=local.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
+  const localSubmit=local.locator('.phone-image-prompt:not(.phone-image-paid) button')
+  const card=local.getByRole('link',{name:/QA Locked Image/})
+  assert((await card.innerText()).includes('Pro Studio') && await card.getAttribute('href') === '/profile/tariffs','configured locked tariff cue or CTA lost')
+  assert(await local.getByText('QA Unhealthy',{exact:true}).count()===0,'unhealthy model visible')
+  await localPanel.getByRole('button',{name:'Изображения · Польза ИИ'}).click()
+  await local.locator('.phone-image-prompt textarea').fill('Лесная сова')
+  await localSubmit.click()
+  const paidSubmit=localPanel.getByRole('button',{name:'Создать через Пользу ИИ'})
+  assert(await paidSubmit.isDisabled(),'local and paid sends allowed concurrently')
+  await local.getByAltText('Результат генерации',{exact:true}).waitFor()
+  assert(localState.localDispatches===1 && localState.localJobs===1 && localState.dispatches===0,'existing Comfy workflow changed or paid fallback ran')
+  await local.close()
+  console.log('PHONE_LOCAL_OK local Comfy result and real tariff CTA preserved; no concurrent paid dispatch')
+  assert(desktop===1 && phone===1,'eligible panel must be present in both browsers')
+}
+
 // Vite binds to localhost only.
 const windows = process.platform === 'win32'
 const web = spawn(process.execPath, [
@@ -163,6 +321,8 @@ try {
   counts.push(await runScenario(browser, { label: 'desktop', viewport: { width: 1440, height: 900 }, path: '/chat', mobile: false }))
   counts.push(await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true }))
   await runChatMediaScenario(browser)
+  await runPolzaPhoneScenario(browser)
+  await verifyInitialPhoneImageIdentity(browser,{webOrigin,installMocks,assert})
   console.log('IMAGE_DESKTOP_LOCKED_AND_PHONE_EMPTY_ENABLED '+counts.join(','))
   assert(counts.every(count => count === 0), 'Unavailable image model or no-catalog action is visible')
 } finally {

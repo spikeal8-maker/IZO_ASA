@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import PolzaImageOffer from '../../../studio/PolzaImageOffer'
+import type { GenerationContract } from '../../../runtimeContracts'
+import { waitForPhoneJob } from '../../core/jobs.ts'
 import { Brush, Check, Download, Eraser, ImagePlus, Layers3, Pencil, Send, Share2, Sparkles, Trash2, Undo2, Video, X } from 'lucide-react'
 
 import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel } from '../../../stylePresets.ts'
@@ -74,7 +77,7 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   return <div className="phone-image-viewer" role="dialog" aria-modal="true" aria-label="Просмотр изображения"><button type="button" aria-label="Закрыть" onClick={onClose}><X /></button><span>{scaleLabel}%</span><img ref={imageRef} src={src} alt="Результат крупным планом" draggable={false} onDoubleClick={toggle} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); if (pointers.current.size === 2) { const [a, b] = [...pointers.current.values()]; transform.current.pinchDistance = Math.hypot(a.x - b.x, a.y - b.y); transform.current.pinchScale = transform.current.scale } }} onPointerMove={(event) => { const previous = pointers.current.get(event.pointerId); if (!previous) return; pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY }); if (pointers.current.size >= 2) { const [a, b] = [...pointers.current.values()]; transform.current.scale = Math.max(1, Math.min(5, transform.current.pinchScale * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, transform.current.pinchDistance))) } else if (transform.current.scale > 1) { transform.current.x += event.clientX - previous.x; transform.current.y += event.clientY - previous.y } apply() }} onPointerUp={(event) => pointers.current.delete(event.pointerId)} onPointerCancel={(event) => pointers.current.delete(event.pointerId)} /></div>
 }
 
-export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
+export default function PhoneImageWorkspace({ offline, accountId }: { offline: boolean; accountId?: string }) {
   const [tab, setTab] = useState<'describe' | 'edit' | 'draw'>('describe')
   const [prompt, setPrompt] = useState(() => sessionStorage.getItem('izo.phone.image.prompt') || '')
   const [ratio, setRatio] = useState<Ratio>('1:1')
@@ -93,6 +96,14 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
   const [resultId, setResultId] = useState('')
   const [progress, setProgress] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [paidBusy, setPaidBusy] = useState(false)
+  const activeRequest = useRef<'local' | 'paid' | null>(null)
+  const lifetime = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    const controller = new AbortController()
+    lifetime.current = controller
+    return () => controller.abort()
+  }, [])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [viewer, setViewer] = useState(false)
@@ -139,8 +150,23 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
   const tierAvailable = (value: Tier) => !!model && (!model.supportedResolutionIds?.length || model.supportedResolutionIds.includes(sizes[ratio][value][0]))
   const style = I2I_STYLES.find((item) => item.id === styleId)
 
+  const acceptPaidImage = async (job: GenerationContract) => {
+    const signal = lifetime.current?.signal
+    if (!signal || signal.aborted) return
+    setError(''); setNotice(''); setResult(''); setResultId(''); setProgress(8)
+    try {
+      const completed = await waitForPhoneJob(job.id, { signal, onChange: (snapshot) => { if (!signal.aborted) setProgress(snapshot.progress) } })
+      if (signal.aborted) return
+      if (completed.modality !== 'image' || completed.status !== 'completed' || !completed.result?.url) throw new Error(completed.message || 'Изображение не создано.')
+      setResult(completed.result.url); setResultId(completed.result.id || ''); setProgress(100)
+      void loadPhoneGallery(signal).then((items) => { if (!signal.aborted) setHistory(items) }).catch(() => undefined)
+    } catch (caught) {
+      if (!signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось получить результат. Проверьте историю.')
+    }
+  }
+
   const generate = async () => {
-    if (!model) return
+    if (!model || activeRequest.current) return
     const mode = editorMode()
     const promptRequired = mode !== 'remove_background' && mode !== 'outpaint'
     if ((promptRequired && !prompt.trim()) || busy || offline) { if (promptRequired && !prompt.trim()) setError('Опишите, что нужно создать или изменить.'); return }
@@ -150,6 +176,7 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
     if (mode === 'inpaint' && !mask) { setError('Закрасьте область, которую нужно изменить.'); return }
     if (mode === 'outpaint' && !Object.values(outpaint).some((value) => value > 0)) { setError('Задайте поле расширения.'); return }
     if (editorTool === 'face' && !faceLora) { setError('Модуль лица временно недоступен. Попробуйте ещё раз позже.'); return }
+    activeRequest.current = 'local'
     try {
       setBusy(true); setError(''); setNotice(''); setResult(''); setResultId(''); setProgress(8)
       const suffix = style ? (mode === 'text_to_image' ? style.stylePrompt : style.transformPrompt) : ''
@@ -162,23 +189,40 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
       setResult(job.result.url); setResultId(job.result.id || ''); setProgress(100)
       void loadPhoneGallery().then(setHistory).catch(() => undefined)
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Генерация временно недоступна.') }
-    finally { setBusy(false) }
+    finally { activeRequest.current = null; setBusy(false) }
   }
 
   return <section className="phone-image" data-phone-workspace="image">
-    <nav className="phone-image-tabs"><button className={tab === 'describe' ? 'active' : ''} type="button" onClick={() => setTab('describe')}><Sparkles />По описанию</button><button className={tab === 'edit' ? 'active' : ''} type="button" onClick={() => setTab('edit')}><Layers3 />Изменить</button><button className={tab === 'draw' ? 'active' : ''} type="button" onClick={() => setTab('draw')}><Pencil />Нарисовать</button></nav>
+    <nav className="phone-image-tabs"><button className={tab === 'describe' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('describe') }}><Sparkles />По описанию</button><button className={tab === 'edit' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('edit') }}><Layers3 />Изменить</button><button className={tab === 'draw' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('draw') }}><Pencil />Нарисовать</button></nav>
     <div className="phone-image-scroll">
       <div className="phone-image-preview">
         {result ? <><img src={result} alt="Результат генерации" onDoubleClick={() => setViewer(true)} /><button className="dismiss" type="button" aria-label="Освободить предпросмотр" onClick={() => { setResult(''); setResultId('') }}><X /></button><div className="actions"><a href={result} download="izo-asa-image.png" aria-label="Скачать"><Download /></a><button type="button" aria-label="Поделиться" onClick={() => { const url = new URL(result, location.origin).toString(); if (navigator.share) void navigator.share({ title: 'ИЗО АСА', url }); else void navigator.clipboard?.writeText(url) }}><Share2 /></button><button type="button" aria-label="Оживить" onClick={() => { sessionStorage.setItem('izo.phone.video.source', result); window.location.assign('/phone/video') }}><Video /></button><button type="button" aria-label="В ленту" disabled={!resultId} onClick={() => { if (!resultId) return; setNotice(''); void publishPhoneImage(resultId, prompt.split(/[.!?\n]/)[0] || 'Новая работа').then((payload) => setNotice(payload.moderation === 'pending_review' ? 'Работа отправлена на проверку.' : 'Работа опубликована в ленте.')).catch((caught) => setError(caught instanceof Error ? caught.message : 'Не удалось опубликовать работу.')) }}><Send /></button></div></> : tab === 'draw' ? <SketchCanvas ratio={ratio} onChange={sketchChange} /> : tab === 'edit' && sources.length ? <div className="phone-image-sources">{sources.map((source, index) => <span key={`${source.slice(-20)}-${index}`}><img src={source} alt={`Исходное изображение ${index + 1}`} /><button type="button" aria-label="Убрать изображение" onClick={() => setSources((value) => value.filter((_, itemIndex) => itemIndex !== index))}><X /></button></span>)}{sources.length < 4 && <button type="button" onClick={() => fileRef.current?.click()}><ImagePlus />Добавить</button>}</div> : <><img className="placeholder" src="/phone-preview-placeholder.jpg" alt="" /><div className="empty"><Sparkles /><b>{tab === 'edit' ? 'Измените или совместите' : 'Создайте первое изображение'}</b><span>{tab === 'edit' ? 'Добавьте до четырёх изображений' : 'Результат полностью поместится здесь'}</span>{tab === 'edit' && <button type="button" onClick={() => fileRef.current?.click()}>Выбрать изображения</button>}</div></>}
-        {busy && <div className="phone-image-busy"><i style={{ width: `${Math.max(8, progress)}%` }} /><b>Создаём изображение</b><span>{Math.round(progress)}%</span></div>}
+        {(busy || paidBusy) && <div className="phone-image-busy"><i style={{ width: `${Math.max(8, progress)}%` }} /><b>Создаём изображение</b><span>{Math.round(progress)}%</span></div>}
       </div>
 
       <input ref={fileRef} hidden multiple type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { try { const added = await Promise.all(Array.from(event.target.files || []).slice(0, 4 - sources.length).map(fileToPhoneImage)); setSources((value) => [...value, ...added].slice(0, 4)); setTab('edit') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } event.target.value = '' }} />
       {tab === 'edit' && <PhoneImageEditor tool={editorTool} setTool={setEditorTool} source={sources[0]} faceStrength={faceStrength} setFaceStrength={setFaceStrength} mask={mask} setMask={setMask} outpaint={outpaint} setOutpaint={setOutpaint} />}
-      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => setPrompt(event.target.value)} /><button type="button" disabled={!model || busy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button></div>
+      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => setPrompt(event.target.value)} /><button type="button" disabled={!model || busy || paidBusy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button></div>
       {error && <div className="phone-image-error">{error}<button type="button" aria-label="Закрыть" onClick={() => setError('')}><X /></button></div>}
       {notice && <div className="phone-image-notice">{notice}<button type="button" aria-label="Закрыть уведомление" onClick={() => setNotice('')}><X /></button></div>}
 
+      {tab === 'describe' && (!offline || paidBusy) && accountId && <PolzaImageOffer
+        key={accountId}
+        account={accountId}
+        layout="phone"
+        prompt={prompt}
+        disabled={busy || offline}
+        tryAcquire={() => {
+          if (offline || activeRequest.current || lifetime.current?.signal.aborted) return false
+          activeRequest.current = 'paid'
+          return true
+        }}
+        onBusy={(value) => {
+          if (!value && activeRequest.current === 'paid') activeRequest.current = null
+          if (!lifetime.current?.signal.aborted) setPaidBusy(value)
+        }}
+        onAccepted={acceptPaidImage}
+      />}
       <section className="phone-image-options"><h2>Формат и качество</h2><div className="phone-image-ratios">{(['1:1', '9:16', '16:9', '3:2'] as Ratio[]).map((value) => <button className={ratio === value ? 'active' : ''} type="button" key={value} onClick={() => setRatio(value)}>{value}</button>)}</div><div className="phone-image-tiers">{(['SD', 'HD', 'Full HD', '4K'] as Tier[]).map((value) => <button className={tier === value ? 'active' : ''} disabled={!tierAvailable(value)} type="button" key={value} onClick={() => setTier(value)}><b>{value === 'Full HD' ? 'FHD' : value}</b><small>{sizes[ratio][value][1]}×{sizes[ratio][value][2]}</small></button>)}</div>
         <label>Модель<select disabled={!model} value={model?.id || ''} onChange={(event) => setModelId(event.target.value)}>{models.length ? models.map((item) => <option value={item.id} key={item.id}>{item.label} · {item.tokenHint} ток.</option>) : <option value="">Нет моделей</option>}</select><small>{!model ? '' : model.provider === 'comfyui' ? 'Базовая модель ИЗО АСА на этом сервере' : 'Расширенная модель для особых задач'}</small></label>
         {catalog?.mode === activeMode && catalog.locked.map((entry) => <a className="phone-image-locked-model" key={entry.id} href="/profile/tariffs"><b>{entry.label}</b><small>{studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)}</small></a>)}

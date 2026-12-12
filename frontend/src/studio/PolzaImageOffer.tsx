@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import type { GenerationContract } from '../runtimeContracts'
 import { fetchPolzaQuote, forgetPolzaAttempt, readPolzaAttempt, reservePolzaAttempt, submitPolzaImage, type PolzaQuote } from './polzaImageOfferApi'
 
@@ -7,12 +7,14 @@ type Props = {
   prompt: string
   disabled: boolean
   onBusy: (busy: boolean) => void
-  onAccepted: (job: GenerationContract) => void
+  onAccepted: (job: GenerationContract) => void | Promise<void>
+  tryAcquire?: () => boolean
+  layout?: 'phone'
 }
 
 const rub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 8 })
 
-export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted }: Props): ReactElement | null {
+export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout }: Props): ReactElement | null {
   const [quote, setQuote] = useState<PolzaQuote | null>(null)
   const [pending, setPending] = useState(false)
   const [open, setOpen] = useState(false)
@@ -20,6 +22,12 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
   const [run, setRun] = useState(0)
+  const scope = useRef<AbortController | null>(null)
+  useLayoutEffect(() => {
+    const controller = new AbortController()
+    scope.current = controller
+    return () => controller.abort()
+  }, [account])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -33,23 +41,28 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
   }, [account, run])
 
   async function submit() {
-    if (sending.current || disabled || !prompt.trim()) return
+    const signal = scope.current?.signal
+    if (!signal || signal.aborted || sending.current || disabled || !prompt.trim()) return
     const text = prompt.trim()
+    if (text.length > 1200 || /[\r\n]/.test(text)) { setNotice('Опишите изображение одной строкой, до 1200 символов.'); return }
+    if (tryAcquire && !tryAcquire()) return
     sending.current = true
     setBusy(true)
     onBusy(true)
     setNotice('')
     try {
-      const attempt = await reservePolzaAttempt(account, text, quote)
+      const attempt = await reservePolzaAttempt(account, text, quote, signal)
+      if (signal.aborted) return
       if (!attempt) { setNotice('Верните исходное описание, чтобы проверить тот же запрос без новой оплаты.'); return }
       setPending(true)
       const result = await submitPolzaImage(text, attempt)
+      if (signal.aborted) return
       if (result.state === 'accepted' && result.job) {
-        forgetPolzaAttempt(account)
+        forgetPolzaAttempt(account, attempt)
         setPending(false)
-        onAccepted(result.job)
+        await onAccepted(result.job)
       } else if (result.state === 'price' || result.state === 'balance' || result.state === 'invalid') {
-        forgetPolzaAttempt(account)
+        forgetPolzaAttempt(account, attempt)
         setPending(false)
         if (result.state === 'price') {
           setQuote(null)
@@ -60,22 +73,22 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         } else setNotice('Недостаточно токенов на основном балансе.')
       } else setNotice('Не получено подтверждение. Проверьте этот же запрос, не запускайте новый.')
     } catch {
-      setNotice('Не удалось подтвердить запрос. Проверьте его повторно с тем же описанием.')
+      if (!signal.aborted) setNotice('Не удалось подтвердить запрос. Проверьте его повторно с тем же описанием.')
     } finally {
       sending.current = false
-      setBusy(false)
+      if (!signal.aborted) setBusy(false)
       onBusy(false)
     }
   }
 
   if (!quote && !pending && !notice) return null
   return (
-    <section className="form-section" aria-label="Генерация изображений через Пользу ИИ">
+    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label="Генерация изображений через Пользу ИИ">
       <button className="pro-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         Изображения · Польза ИИ
       </button>
       {open && <>
-        {quote && <p>Одно квадратное изображение 1:1: {rub.format(Number(quote.priceRub))} · {quote.tokens} ток. с основного баланса.</p>}
+        {quote && <p>Flux2 · Одно изображение 1:1: {rub.format(Number(quote.priceRub))} · {quote.tokens} ток. с основного баланса.</p>}
         {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
         <button className="pro-button" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
           {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать через Пользу ИИ'}
