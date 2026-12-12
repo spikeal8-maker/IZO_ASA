@@ -84,6 +84,10 @@ try {
       // 1. Title + sync status + tabs above the fold; no manual model-ID input anywhere.
       await page.getByRole('heading', { name: 'Каталог моделей и цен Polza AI' }).waitFor()
       await page.getByText('Каталог обновлён:').first().waitFor()
+      assert.equal(await page.getByLabel('Целевая маржа, процентов').inputValue(), '40')
+      const tabsPosition = await page.locator('nav.polza-tabs').boundingBox()
+      assert.ok(tabsPosition && tabsPosition.y < viewport.height * 0.6, 'catalogue tabs pushed below the initial viewport')
+      assert.equal(await page.locator('.polza-health').getAttribute('open'), null, 'wallet details initially collapsed')
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).waitFor()
@@ -108,6 +112,16 @@ try {
       await row.getByText('вход 7.50 ₽/млн').first().waitFor()
       await row.getByText('выход 22.50 ₽/млн').first().waitFor()
       await row.getByText('подтверждена').waitFor()
+      await row.getByText('вход: 12.5', { exact: true }).waitFor()
+      assert.equal(await row.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), true)
+      await row.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
+      const toggled = page.locator('.polza-retail-editor')
+      await toggled.waitFor()
+      assert.equal(await toggled.getByRole('checkbox', { name: 'Включено в ИЗОчат' }).isChecked(), false)
+      assert.equal(putBodies.length, 0)
+      page.once('dialog', (dialog) => void dialog.accept())
+      await toggled.getByRole('button', { name: 'Отмена' }).click()
+      await toggled.waitFor({ state: 'detached' })
       const header = page.getByRole('columnheader', { name: 'Активный доступ', exact: true })
       const headerShape = await header.evaluate((cell) => ({
         width: cell.getBoundingClientRect().width,
@@ -121,7 +135,10 @@ try {
       const sttRow = page.locator('tr', { hasText: 'acme/stt' })
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
       await sttRow.getByText('₽ за минуту распознавания: 1.25').waitFor()
+      assert.equal(await matrix.getByRole('columnheader', { name: /Проект: вход/ }).count(), 0, 'media tabs must not reserve space for text-token price inputs')
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).click()
+      await page.getByRole('heading', { name: 'Видео через Пользу ИИ' }).waitFor()
+      assert.equal(await page.getByRole('heading', { name: 'Изображения через Пользу ИИ' }).count(), 0)
       await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.5').waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Все/ }).click()
       await page.locator('tr', { hasText: 'acme/bare' }).getByText('цена не подтверждена').waitFor()
@@ -202,6 +219,7 @@ try {
       assert.equal(await inputField.inputValue(), '13.10')
       assert.equal(await outputField.inputValue(), '36.7466928', 'untouched direction keeps its saved project price')
       assert.equal(await editor.getByRole('checkbox', { name: 'Включено в ИЗОчат' }).isChecked(), true)
+      page.once('dialog', (dialog) => void dialog.accept())
       await page.locator('tr', { hasText: 'acme/chat-b' }).getByRole('button', { name: 'изменить доступ' }).click()
       await editor.getByText(/Доступ в ИЗОчат.*Chat B/).waitFor()
       assert.equal(await inputField.inputValue(), '', 'switching models clears the previous model form')
@@ -209,11 +227,11 @@ try {
       assert.equal(await editor.getByRole('checkbox', { name: 'Включено в ИЗОчат' }).isChecked(), false)
       await editor.getByRole('button', { name: 'Отмена' }).click()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
-      await page.locator('tr', { hasText: 'acme/stt' }).getByText('недоступно').waitFor()
+      await page.locator('tr', { hasText: 'acme/stt' }).getByText('Только каталог').waitFor()
 
       // 8. Mobile: bounded table with its own horizontal scroll at 390px.
       if (viewport.width <= 480) {
-        assert.equal(await page.locator('.polza-table').evaluate((el) => el.scrollWidth > el.clientWidth), true, 'mobile table must scroll horizontally')
+        assert.equal(await matrix.locator('.polza-table').evaluate((el) => el.scrollWidth > el.clientWidth), true, 'mobile table must scroll horizontally')
       }
       assert.equal(paidCalls, 0, `${label}: no paid calls`)
       await page.close()

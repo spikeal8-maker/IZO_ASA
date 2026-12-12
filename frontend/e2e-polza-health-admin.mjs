@@ -35,8 +35,9 @@ try {
     })
     await page.goto(origin+'/admin/models/polza')
     const panel=page.locator('.polza-health')
+    await panel.locator('summary').click()
     if (variant==='zero') {
-      await panel.getByText('Нет доступных средств', {exact:false}).waitFor()
+      await panel.getByText('Нет доступных средств', {exact:true}).waitFor()
       await panel.getByText('Без лимита',{exact:true}).waitFor()
       assert.equal(await panel.locator('tr').filter({hasText:'Доступно к трате'}).locator('td').innerText(),'0 ₽')
     } else if (variant==='stale') {
