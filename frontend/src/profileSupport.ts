@@ -49,9 +49,22 @@ export type ModelOption = {
   releasedAt?: number | null
   supportedResolutionIds?: string[]
   generation?: ModelGenerationContract
+  available?: boolean
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
 }
 
 export const tariffKeys: TariffKey[] = ['free', 'mini', 'plus', 'pro', 'business']
+export function hasStudioUpgrade(model: ModelOption): boolean {
+  return model.available === false && Boolean(studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
+}
+
+export function studioUpgradePlanLabel(plans?: string[], labels?: Record<string, string>): string {
+  const valid = Array.isArray(plans) ? plans.filter((id): id is TariffKey => tariffKeys.includes(id as TariffKey)) : []
+  const names = valid.map((id) => labels?.[id]?.trim() || DEFAULT_TARIFFS[id].title)
+  return names.length ? `Доступна на тарифе: ${names.join(', ')} · Выбрать тариф` : ''
+}
+
 export const qualityPresets: QualityPreset[] = ['fast', 'standard', 'max']
 export const qualityPresetLabels: Record<QualityPreset, string> = {
   fast: 'Быстро',
@@ -344,6 +357,9 @@ export function normalizeModelAccess(input: unknown, fallbackPlan: TariffKey = '
         releasedAt: typeof item.releasedAt === 'number' && item.releasedAt > 0 ? item.releasedAt : null,
         supportedResolutionIds: normalizeResolutionIds(item.supportedResolutionIds, fallback.supportedResolutionIds || fullResolutions),
         generation,
+        available: item.available,
+        requiredPlans: Array.isArray(item.requiredPlans) ? item.requiredPlans : undefined,
+        requiredPlanLabels: item.requiredPlanLabels,
       }
     })
     const models = normalizeOptions(rawModels)

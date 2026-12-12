@@ -13,6 +13,8 @@ export type PhoneVideoModel = {
   generateAudio: boolean | null
   available?: boolean
   unavailableReason?: string
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
   publicPricing?: { fromTokens?: number | null }
 }
 export type PhoneVideoConfig = { modes: Record<PhoneVideoMode, PhoneVideoModel[]>; videoSlots: number; feedPublicationEnabled?: boolean }

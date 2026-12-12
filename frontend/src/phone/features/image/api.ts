@@ -9,6 +9,9 @@ export type PhoneImageModel = {
   modelProfile: string
   tokenHint: number
   supportedResolutionIds: string[]
+  available?: boolean
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
 }
 
 export type PhoneImageMode = 'text_to_image' | 'image_to_image' | 'edit' | 'paint' | 'inpaint' | 'outpaint' | 'remove_background'
@@ -21,7 +24,7 @@ export type PhoneGalleryImage = {
   height: number
 }
 
-export async function loadImageModels(signal?: AbortSignal): Promise<{ plan: string; modes: Record<string, { models: PhoneImageModel[]; presets: { fast?: string } }> }> {
+export async function loadImageModels(signal?: AbortSignal): Promise<{ plan: string; modes: Record<string, { models: PhoneImageModel[]; publishedModels?: PhoneImageModel[]; presets: { fast?: string } }> }> {
   return phoneFetch('/api/model-access', { signal })
 }
 

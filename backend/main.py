@@ -16079,10 +16079,11 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
         storage_state_for_user=video_storage.storage_state, row_get=_row_get,
     )
     trusted, plan, is_admin = viewer["trusted"], viewer["plan"], viewer["is_admin"]
-    catalog = await video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog)
+    tariff_labels = {key: entry["title"] for key, entry in get_tariff_config().items()} if trusted is not None else {}
+    catalog = await video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog, verified_key=fetch_openrouter_key_status)
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)
     exchange = await fetch_usd_rub_rate() if catalog else {}
-    exchange_rate = exchange.get("rate") if isinstance(exchange.get("rate"), (int, float)) else None
+    exchange_rate = openrouter_availability.strict_nonnegative_price(exchange.get("rate")) or None
     economy = openrouter_economy_settings()
     pricing_history = video_pricing.load_actual_pricing_samples(db, safe_json_load)
     runtime_settings = _saved_setting("config_ui_runtime"); local_video_enabled = LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False; local_video_profile = str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3")
@@ -16090,20 +16091,16 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
     for mode in OPENROUTER_VIDEO_MODES:
         modes[mode] = ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile)
         visible_models = (
-            video_pricing.visible_models(catalog, config, mode, plan, is_admin)
+            video_pricing.visible_models(catalog, config, mode, plan, is_admin, public_plan_labels=tariff_labels, locked_preview_supplier_ready=True)
             if trusted is not None
             else video_pricing.public_preview_models(catalog, config, mode)
         )
-        for model in visible_models:
-            public_model = dict(model)
-            public_model["publicPricing"] = _video_model_public_pricing(
-                model,
-                mode,
-                rate=float(exchange_rate) if exchange_rate is not None else None,
-                economy=economy,
-                pricing_history=pricing_history,
-            )
-            modes[mode].append(public_model)
+        modes[mode].extend(video_presentation.verified_priced_previews(
+            visible_models,
+            lambda model: _video_model_public_pricing(
+                model, mode, rate=exchange_rate, economy=economy, pricing_history=pricing_history,
+            ),
+        ))
     return {
         "modes": modes,
         "plan": plan,
@@ -16733,15 +16730,15 @@ def _public_model_option(model_id: str, capability: dict[str, Any] | None = None
     }
 
 
-def public_model_access_for_plan(plan: str, capability_catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    if plan not in PLAN_ORDER:
-        plan = "mini"
+def public_model_access_for_plan(plan: str, capability_catalog: list[dict[str, Any]] | None = None, *, verified_cloud_ids: set[str] | None = None) -> dict[str, Any]:
+    tariffs = get_tariff_config()
+    plan = plan if plan in PLAN_ORDER else "mini"
     return image_model_publication.public_access_for_plan(
         plan,
         valid_plans=PLAN_ORDER,
-        tariff=get_tariff_config()[plan],
+        tariff=tariffs[plan],
         config=get_openrouter_config(),
-        capability_catalog=capability_catalog,
+        capability_catalog=capability_catalog, verified_cloud_ids=verified_cloud_ids, tariff_titles={k: str(v.get("title") or "") for k, v in tariffs.items()},
         mode_labels=PUBLIC_MODEL_MODE_LABELS,
         quality_presets=QUALITY_PRESETS,
         option_builder=_public_model_option,
@@ -16757,11 +16754,11 @@ async def model_access(request: Request) -> dict[str, Any]:
         if row is None and trusted["legacy_user_id"]:
             row = conn.execute("SELECT plan FROM users WHERE id = ?", (trusted["legacy_user_id"],)).fetchone()
     plan = str(row["plan"] if row else "mini").lower()
-    try:
-        capability_catalog = await fetch_openrouter_image_capabilities()
-    except Exception:
-        capability_catalog = []
-    return {"ok": True, **public_model_access_for_plan(plan, capability_catalog), "openrouterPricing": public_openrouter_pricing(await fetch_usd_rub_rate())}
+    exchange = await fetch_usd_rub_rate()
+    pricing = public_openrouter_pricing(exchange)
+    priced = {m["id"] for m in pricing["models"] if any(f.get("supported") is not False and openrouter_availability.strict_nonnegative_price(f.get("tokens")) is not None for f in m.get("formats", []))}
+    catalog = await image_model_publication.verified_image_cloud_rows(set(get_openrouter_config().get("published", [])), priced, get_key=fetch_openrouter_key_status, get_catalog=fetch_openrouter_image_capabilities)
+    return {"ok": True, **public_model_access_for_plan(plan, catalog, verified_cloud_ids={row["id"] for row in catalog}), "openrouterPricing": pricing}
 
 app.include_router(create_admin_operations_router(AdminOperationsDependencies(
     db=db,

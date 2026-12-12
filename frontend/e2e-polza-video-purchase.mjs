@@ -18,6 +18,7 @@ const legacy={id:'legacy-fixture-video',name:'Обычное тестовое в
 const locked={id:'locked-fixture-model',name:'Скрытая тестовая модель',provider:'openrouter',available:false,unavailableReason:'Скрытая модель не должна отображаться.',
   supportedDurations:[4],supportedResolutions:['480p'],supportedAspectRatios:['16:9'],
   supportedFrameImages:[],generateAudio:false,publicPricing:{fromTokens:3}}
+const planLocked={...locked,id:'fixture-plan-only-video',name:'Видео для Pro',requiredPlans:['pro'],requiredPlanLabels:{pro:'Creator Pro'}}
 const lockedImage={...locked,id:'locked-image-fixture-model',name:'Скрытая модель кадров'}
 const updated={...quote,fingerprint:'b'.repeat(64),priceRub:'4.25',credits:9}
 const platform={ok:true,apiVersion:'v1',defaultRoute:'/phone/video',shell:{nativeReact:true,resumeJobs:true,offlineDrafts:true,notificationHost:true},
@@ -51,7 +52,7 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
       ? route.fulfill({status:401,json:{detail:'guest'}}):route.fulfill({json:me})
     if(p==='/api/phone/v1/platform') return route.fulfill({json:platform})
     if(p==='/api/video/config' && state.configBroken) return route.fulfill({status:500,json:{detail:'fixture'}})
-    if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy]:[legacy]):[],image_to_video:lockedImageMode?[lockedImage]:[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
+    if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy,planLocked]:[legacy]):[],image_to_video:lockedImageMode?[lockedImage]:[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
     if(p==='/api/video/polza/offer') return state.off||guest?route.fulfill({status:503,json:{detail:'unavailable'}}):route.fulfill({json:state.stale==='updated'?updated:quote})
     if(p==='/api/video/polza/generate') {
       const body=req.postDataJSON(), key=req.headers()['idempotency-key']
@@ -214,6 +215,23 @@ async function visibilityScenario(browser) {
   await ctx.close()
 }
 
+async function actualTariffLink(browser, mobile) {
+  const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1440,height:930},isMobile:mobile,hasTouch:mobile})
+  try {
+    const state=await setup(ctx,{mixed:true,lockedMix:true,off:true})
+    const p=await ctx.newPage()
+    await p.goto(base+(mobile?'/phone/video':'/video'),{waitUntil:'domcontentloaded'})
+    if(!mobile) await p.locator('button.video-pro').click()
+    const locked=p.getByRole('link',{name:/Видео для Pro.*Creator Pro/})
+    await locked.waitFor()
+    assert.equal(await p.getByText('Скрытая тестовая модель').count(),0)
+    if(mobile) assert.equal(await p.locator('.phone-video-model select').inputValue(),legacy.id)
+    await p.route('**/profile/tariffs', route=>route.fulfill({contentType:'text/html',body:'<h1>Тарифы</h1>'}))
+    await Promise.all([p.waitForURL('**/profile/tariffs'),locked.click()])
+    assert.equal(state.oldRouteCalls+state.requests.length+state.debits.size,0)
+  } finally {await ctx.close()}
+}
+
 async function desktopVisibilityScenario(browser) {
   const ctx=await browser.newContext({viewport:{width:1440,height:930}})
   try {
@@ -265,6 +283,8 @@ try {
     await reviewScenario(browser,true)
     await visibilityScenario(browser)
     await desktopVisibilityScenario(browser)
+    await actualTariffLink(browser, false)
+    await actualTariffLink(browser, true)
     const off=await browser.newContext()
     const blocked=await setup(off,{off:true})
     const pg=await off.newPage()

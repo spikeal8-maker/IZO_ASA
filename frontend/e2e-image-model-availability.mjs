@@ -55,11 +55,23 @@ function installMocks(page, state) {
     if (url.pathname === '/api/model-access') {
       state.modelGets++
       const local={id:'server:local_flux_klein',label:'QA Allowed Image',provider:'comfyui',modelProfile:'local_flux_klein',tokenHint:1,supportedResolutionIds:['sq-hd']}
-      const locked={id:'qa/locked-image',label:'QA Locked Image',provider:'openrouter',modelProfile:'qa/locked-image',tokenHint:9,supportedResolutionIds:['sq-hd']}
-      const row={label:'QA Images',models:state.mobile?[]:[local],publishedModels:state.mobile?[locked]:[local,locked],presets:{fast:local.id}}
+      const locked={id:'qa/locked-image',label:'QA Locked Image',provider:'openrouter',modelProfile:'qa/locked-image',tokenHint:9,supportedResolutionIds:['sq-hd'],available:false,requiredPlans:['pro'],requiredPlanLabels:{pro:'Pro Studio'}}
+      const unhealthy={...locked,id:'qa/unhealthy',label:'QA Unhealthy',requiredPlans:[]}
+      const row={label:'QA Images',models:state.mobile?[]:[local],publishedModels:state.mobile?[locked,unhealthy]:[local,locked,unhealthy],presets:{fast:local.id}}
       return route.fulfill(json({ok:true,plan:'mini',modes:{text_to_image:{...row,id:'text_to_image'}}}))
     }
-    if (method === 'POST' && url.pathname.includes('generate')) state.dispatches++
+    if (url.pathname === '/api/phone/chat/models') {
+      const row = { id: 'local:izo-chat', name: '\u0418\u0417\u041e \u0427\u0430\u0442', provider: 'local', available: true, tokenCost: 0, tokenKind: 'free', description: 'QA chat', contextChars: 60000 }
+      return route.fulfill(json({ ok: true, defaultModel: row.id, models: [row] }))
+    }
+    if (url.pathname === '/api/phone/chat/threads') return route.fulfill(json({ ok: true, threads: [] }))
+    if (url.pathname === '/api/video/config') {
+      const available = { id: 'qa/video', name: 'QA Allowed Video', provider: 'openrouter', available: true, publicPricing: { fromTokens: 3 } }
+      const locked = { ...available, id: 'qa/video-plus', name: 'QA Locked Video', available: false, requiredPlans: ['plus'], requiredPlanLabels: { plus: 'Studio Plus' } }
+      const hidden = { ...locked, id: 'qa/outage', name: 'QA Unhealthy Video', requiredPlans: [] }
+      return route.fulfill(json({ modes: { text_to_video: [available, locked, hidden] }, videoSlots: 1 }))
+    }
+    if (method !== 'GET' && /(?:^\/api\/generate$|\/api\/video\/generate|\/api\/phone\/chat)/.test(url.pathname)) state.dispatches++
     return route.fulfill(json({ok:true,items:[]}))
   })
 }
@@ -74,15 +86,51 @@ async function runScenario(browser, { viewport, mobile }) {
     if (!mobile) {
       await page.locator('.quality-pro-toggle').click()
       await page.locator('.studio-model-row').filter({hasText:'QA Allowed Image'}).waitFor({timeout:10000})
-      return await page.locator('.studio-model-row').filter({hasText:'QA Locked Image'}).count()
+      const locked=page.locator('.studio-model-row').filter({hasText:'QA Locked Image'})
+      assert((await locked.innerText()).includes('Pro Studio'), 'desktop actual tariff name missing')
+      assert(await page.getByText('QA Unhealthy').count()===0, 'unhealthy paid row visible on desktop')
+      await page.route('**/profile/tariffs', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Тарифы</h1>' }))
+      const before = state.dispatches
+      await Promise.all([page.waitForURL('**/profile/tariffs'), locked.click()])
+      return state.dispatches - before
     }
     await page.locator('.phone-image-options select').waitFor({timeout:10000})
     await page.locator('.phone-image-prompt textarea').fill('fixture only')
     assert(state.modelGets > 0, 'Phone mock catalogue not requested')
     await page.locator('.phone-image-prompt button').dispatchEvent('click')
     assert(state.dispatches === 0, 'Empty image catalogue attempted a paid or free dispatch')
-    return Number(!(await page.locator('.phone-image-prompt button').isDisabled()))
+    assert(await page.locator('.phone-image-prompt button').isDisabled(), 'locked phone model became selectable')
+    const locked=page.getByRole('link',{name:/QA Locked Image.*Pro Studio/})
+    assert(await page.getByText('QA Unhealthy').count()===0, 'unhealthy paid row visible on phone')
+    await page.route('**/profile/tariffs', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Тарифы</h1>' }))
+    await Promise.all([page.waitForURL('**/profile/tariffs'), locked.click()])
+    return state.dispatches
   } finally { await context.close() }
+}
+
+async function runChatMediaScenario(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  try {
+    const state = { mobile: false, modelGets: 0, dispatches: 0 }
+    await installMocks(page, state)
+    await page.route('**/profile/tariffs', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Tariffs</h1>' }))
+    await page.goto(webOrigin + '/chat', { waitUntil: 'networkidle' })
+    const picker = page.getByRole('dialog', { name: '\u0412\u044b\u0431\u043e\u0440 \u043c\u043e\u0434\u0435\u043b\u0438' })
+    const scenarios = [
+      ['\u0418\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435', 'QA Allowed Image', /QA Locked Image.*Pro Studio/, 'QA Unhealthy'],
+      ['\u0412\u0438\u0434\u0435\u043e', 'QA Allowed Video', /QA Locked Video.*Studio Plus/, 'QA Unhealthy Video'],
+    ]
+    for (const [tab, allowed, locked, hidden] of scenarios) {
+      await page.getByRole('button', { name: '\u0418\u0417\u041e \u0427\u0430\u0442', exact: true }).last().click()
+      await picker.getByRole('button', { name: tab, exact: true }).click()
+      await picker.getByText(allowed, { exact: true }).waitFor()
+      assert(await picker.getByText(hidden, { exact: true }).count() === 0, 'unhealthy provider leaked into chat')
+      await Promise.all([page.waitForURL('**/profile/tariffs'), picker.getByRole('button', { name: locked }).click()])
+      await page.goto(webOrigin + '/chat', { waitUntil: 'networkidle' })
+    }
+    assert(state.dispatches === 0, 'tariff CTA dispatched a chat or generation action')
+    console.log('CHAT_MEDIA_TARIFF_CTA_OK')
+  } finally { await page.close() }
 }
 
 // Vite binds to localhost only.
@@ -103,6 +151,7 @@ try {
   browser = await chromium.launch({ headless: true })
   counts.push(await runScenario(browser, { label: 'desktop', viewport: { width: 1440, height: 900 }, path: '/chat', mobile: false }))
   counts.push(await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true }))
+  await runChatMediaScenario(browser)
   console.log('IMAGE_DESKTOP_LOCKED_AND_PHONE_EMPTY_ENABLED '+counts.join(','))
   assert(counts.every(count => count === 0), 'Unavailable image model or no-catalog action is visible')
 } finally {

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from . import polza_video_review as video_review
+from . import openrouter_availability, polza_video_review as video_review
 
 from typing import Any, Callable
 
@@ -12,13 +12,40 @@ import httpx
 from ..integrations.openrouter import OpenRouterVideoRequestError, openrouter_video_public_error
 
 
-async def optional_openrouter_catalog(fetch: Callable, *, seconds: float = 4) -> list:
+async def optional_openrouter_catalog(fetch: Callable, *, seconds: float = 4, verified_key: Callable | None = None) -> list:
     """An unavailable optional provider must not hide owned media or local models."""
     try:
         async with asyncio.timeout(seconds):
+            if verified_key is not None and not openrouter_availability.confirmed_spendable_key(await verified_key()):
+                return []
             return await fetch()
-    except (TimeoutError, httpx.HTTPError, ValueError):
+    except (TimeoutError, httpx.HTTPError, OSError, TypeError, ValueError):
         return []
+
+
+def verified_priced_previews(
+    models: list[dict[str, Any]],
+    price: Callable[[dict[str, Any]], dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Require supplier prices for upgrades; keep existing selectable estimates."""
+    previews: list[dict[str, Any]] = []
+    for model in models:
+        examples = [
+            row for row in price(model)["examples"]
+            if openrouter_availability.strict_nonnegative_price(row["tokens"]) is not None
+            and (model.get("available") is not False
+                 or row["pricingSource"] in {"catalog", "catalog_with_actual_history_floor"})
+        ]
+        if examples:
+            previews.append({
+                **model,
+                "publicPricing": {
+                    "fromTokens": min(row["tokens"] for row in examples),
+                    "examples": examples,
+                    "estimated": any(row["pricingSource"] != "catalog" for row in examples),
+                },
+            })
+    return previews
 
 
 def config_viewer_context(

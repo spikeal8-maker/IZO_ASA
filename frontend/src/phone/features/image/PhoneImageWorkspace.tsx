@@ -5,6 +5,7 @@ import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel } from '../../../stylePreset
 import { faceStrengthPrompt } from '../../../studio/studioHelpers.ts'
 import { comfySafeGenerationSize, outpaintRequestSizeFromSource } from '../../../studio/studioImageProcessing.ts'
 import { phoneTokenClass } from '../../core/billing.ts'
+import { studioUpgradePlanLabel } from '../../../profileSupport'
 import { fileToPhoneImage, loadFaceLora, loadImageModels, loadPhoneGallery, publishPhoneImage, startPhoneImage, type PhoneGalleryImage, type PhoneImageMode, type PhoneImageModel } from './api.ts'
 import PhoneImageEditor, { type PhoneEditorTool, type PhoneOutpaint } from './PhoneImageEditor.tsx'
 import './phoneImage.css'
@@ -86,7 +87,7 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
   const [faceStrength, setFaceStrength] = useState(75)
   const [faceLora, setFaceLora] = useState<{ id: string; triggerWord?: string } | null>(null)
   const [outpaint, setOutpaint] = useState<PhoneOutpaint>({ left: 0, right: 256, top: 0, bottom: 0 })
-  const [catalog, setCatalog] = useState<{ mode: PhoneImageMode; models: PhoneImageModel[] } | null>(null)
+  const [catalog, setCatalog] = useState<{ mode: PhoneImageMode; models: PhoneImageModel[]; locked: PhoneImageModel[] } | null>(null)
   const [modelId, setModelId] = useState('server:local_flux_klein')
   const [result, setResult] = useState('')
   const [resultId, setResultId] = useState('')
@@ -107,7 +108,8 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
       if (controller.signal.aborted) return
       const row = access.modes?.[activeMode]
       const values = Array.isArray(row?.models) ? row.models : []
-      setCatalog({ mode: activeMode, models: values })
+      const locked = (Array.isArray(row?.publishedModels) ? row.publishedModels : []).filter((entry) => entry.available === false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels))
+      setCatalog({ mode: activeMode, models: values, locked })
       const preferred = values.find((item) => item.id === row?.presets?.fast)
       setModelId((current) => values.some((item) => item.id === current) ? current : preferred?.id || values[0]?.id || '')
     }).catch((caught) => {
@@ -178,6 +180,7 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
 
       <section className="phone-image-options"><h2>Формат и качество</h2><div className="phone-image-ratios">{(['1:1', '9:16', '16:9', '3:2'] as Ratio[]).map((value) => <button className={ratio === value ? 'active' : ''} type="button" key={value} onClick={() => setRatio(value)}>{value}</button>)}</div><div className="phone-image-tiers">{(['SD', 'HD', 'Full HD', '4K'] as Tier[]).map((value) => <button className={tier === value ? 'active' : ''} disabled={!tierAvailable(value)} type="button" key={value} onClick={() => setTier(value)}><b>{value === 'Full HD' ? 'FHD' : value}</b><small>{sizes[ratio][value][1]}×{sizes[ratio][value][2]}</small></button>)}</div>
         <label>Модель<select disabled={!model} value={model?.id || ''} onChange={(event) => setModelId(event.target.value)}>{models.length ? models.map((item) => <option value={item.id} key={item.id}>{item.label} · {item.tokenHint} ток.</option>) : <option value="">Нет моделей</option>}</select><small>{!model ? '' : model.provider === 'comfyui' ? 'Базовая модель ИЗО АСА на этом сервере' : 'Расширенная модель для особых задач'}</small></label>
+        {catalog?.mode === activeMode && catalog.locked.map((entry) => <a className="phone-image-locked-model" key={entry.id} href="/profile/tariffs"><b>{entry.label}</b><small>{studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)}</small></a>)}
       </section>
 
       <section className="phone-image-styles"><h2>Стиль</h2><div><button className={!styleId ? 'active none' : 'none'} type="button" onClick={() => setStyleId('')}><Check /><span>Нет</span></button>{I2I_STYLES.map((item) => <button className={styleId === item.id ? 'active' : ''} type="button" key={item.id} onClick={() => setStyleId(item.id)}><img src={item.preview.female} alt="" /><span>{styleShortLabel(item, 'ru')}</span></button>)}</div></section>

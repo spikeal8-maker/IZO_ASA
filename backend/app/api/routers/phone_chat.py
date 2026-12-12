@@ -825,14 +825,7 @@ async def _openrouter_picker_ready(request: Request, deps: PhoneChatDependencies
         raise
     if await current_tag() != tag:
         return False, True
-    key_data = status.get("data") if isinstance(status, dict) else None
-    credits = status.get("credits") if isinstance(status, dict) else None
-    limit = key_data.get("limit_remaining") if isinstance(key_data, dict) else None
-    left = openrouter_availability.strict_nonnegative_price(limit)
-    funds = openrouter_availability.strict_nonnegative_price(credits.get("calculated_balance")) if isinstance(credits, dict) and credits.get("ok") is True else None
-    ready = (isinstance(status, dict) and status.get("ok") is True and status.get("configured") is True
-             and (limit is None or (left is not None and left > 0)) and funds is not None and funds > 0)
-    return ready, False
+    return openrouter_availability.confirmed_spendable_key(status), False
 
 
 async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> tuple[str, bool]:

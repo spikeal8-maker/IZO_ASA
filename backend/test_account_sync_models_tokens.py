@@ -21,9 +21,12 @@ def temp_db(tmp_path, monkeypatch):
     main._save_setting("exchange_usd_rub", {"rate": 80.0, "currency": "USD", "base": "RUB", "source": "test-fixture", "sourceUrl": "test://exchange", "sourceDate": now.date().isoformat(), "fetchedAt": now.isoformat(), "fetched_date": now.date().isoformat(), "fallback": False})
     async def fake_capabilities(*_args, **_kwargs):
         return [
-            {"id": "black-forest-labs/flux.2-pro", "modes": ["text_to_image"], "supportedResolutionIds": ["sq-hd"], "maxInputReferences": 2},
-            {"id": "black-forest-labs/flux.2-max", "modes": ["text_to_image"], "supportedResolutionIds": ["sq-hd"], "maxInputReferences": 2},
+            {"id": "black-forest-labs/flux.2-pro", "modes": ["text_to_image"], "supportedResolutionIds": ["sq-hd"], "maxInputReferences": 2, "endpointVerified": True},
+            {"id": "black-forest-labs/flux.2-max", "modes": ["text_to_image"], "supportedResolutionIds": ["sq-hd"], "maxInputReferences": 2, "endpointVerified": True},
         ]
+    async def fake_key_status(*_args, **_kwargs):
+        return {"configured": True, "ok": True, "credits": {"ok": True, "calculated_balance": 8.0}}
+    monkeypatch.setattr(main, "fetch_openrouter_key_status", fake_key_status)
     monkeypatch.setattr(main, "fetch_openrouter_image_capabilities", fake_capabilities)
     return db_file
 
