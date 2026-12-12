@@ -222,6 +222,7 @@
       "entry": "frontend/src/AdminApp.tsx",
       "components": [
         "frontend/src/AdminApp.tsx",
+        "frontend/src/AdminLocalVideoStatus.tsx",
         "frontend/src/AdminPolzaImagePolicy.tsx",
         "frontend/src/adminAnalytics.tsx",
         "frontend/src/adminApi.ts",
@@ -297,6 +298,7 @@
       "predicate": "isLegacyRoute",
       "entry": "frontend/src/LegacyApp.tsx",
       "components": [
+        "frontend/src/AdminLocalVideoStatus.tsx",
         "frontend/src/DesktopAudioWorkspace.tsx",
         "frontend/src/HistoryVideoPreview.tsx",
         "frontend/src/LegacyApp.tsx",

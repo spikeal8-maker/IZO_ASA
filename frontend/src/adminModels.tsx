@@ -1,3 +1,4 @@
+import AdminLocalVideoStatus, { type LocalVideoStatus } from './AdminLocalVideoStatus'
 // Админ → Модели v2. Provider-aware страница управления моделями/маршрутами/тарифами,
 // OpenRouter и серверной моделью. Структура по референсу admin-models-v2.html.
 // Реальные данные приходят из GET /api/admin/models-page (см. backend). Тарифная матрица,
@@ -149,11 +150,7 @@ type ConfigStatus = {
   nodes?: { ok?: boolean; count?: number; required?: Record<string, boolean>; error?: string }
   active_jobs?: Array<{ id?: string; status?: string; mode?: string; provider?: string; progress?: number; message?: string }>
   runtime?: { imageEnabled?: boolean; videoEnabled?: boolean; videoProfile?: string }
-  video?: {
-    ready?: boolean; enabled?: boolean; base_url?: string; gpu?: string; error?: string
-    active_jobs?: Array<{ id?: string; status?: string; progress?: number; created_at?: string }>
-    profiles?: Array<{ id: string; label: string }>; aspect_ratios?: string[]; resolution?: string
-  }
+  video?: LocalVideoStatus
   cache?: { models_page_cached?: boolean; models_page_cached_age_seconds?: number | null; models_page_ttl_seconds?: number }
 }
 type PageData = {
@@ -1424,39 +1421,7 @@ export default function AdminModelsV2({ embeddedInSidebar = false }: { embeddedI
       </article>
     </section>}
 
-    {configSection === 'video' && <section className="server-layout">
-      <article className="card">
-        <div className="card-head">
-          <div><h2 className="card-title">Локальная видеогенерация</h2><p className="card-note">Отдельный ComfyUI на RTX 4070; RTX 3090 остаётся только для изображений.</p></div>
-          <label className="resolution-plan">
-            <input type="checkbox" checked={configRuntime.videoEnabled} onChange={(e) => void saveConfigRuntime({ ...configRuntime, videoEnabled: e.target.checked })} />
-            <span>{configRuntime.videoEnabled ? 'включена' : 'отключена'}</span>
-          </label>
-        </div>
-        <div className="server-overview">
-          <div className="server-metric"><span>Видеосервис</span><strong style={{ color: statusColor(configStatus?.video?.ready) }}>{configStatus?.video?.ready ? 'Готов' : 'Недоступен'}</strong><small>{configStatus?.video?.base_url || '127.0.0.1:8190'}</small></div>
-          <div className="server-metric"><span>Видеокарта</span><strong>{configStatus?.video?.gpu || 'проверка'}</strong><small>выделенная RTX 4070</small></div>
-          <div className="server-metric"><span>Форматы</span><strong>{(configStatus?.video?.aspect_ratios || ['16:9', '9:16', '1:1']).join(' · ')}</strong><small>{configStatus?.video?.resolution || '480p'}</small></div>
-          <div className="server-metric"><span>Активные видео</span><strong>{configStatus?.video?.active_jobs?.length ?? 0}</strong><small>одна последовательная очередь</small></div>
-        </div>
-        <div className="profile-switch" aria-label="Технический профиль локальной видеомодели">
-          {(configStatus?.video?.profiles || [
-            { id: 'local/ltx-2.3-fast-q3', label: 'Q3 — быстрее' },
-            { id: 'local/ltx-2.3-standard-q4', label: 'Q4 — качественнее' },
-          ]).map((profile) => <button
-            key={profile.id}
-            disabled={opsBusy || Boolean(configStatus?.video?.active_jobs?.length)}
-            className={configRuntime.videoProfile === profile.id ? 'active' : ''}
-            onClick={() => void saveConfigRuntime({ ...configRuntime, videoProfile: profile.id })}
-          >{profile.label}</button>)}
-        </div>
-        {(configStatus?.video?.active_jobs || []).map((job) => <div className="job-row" key={job.id}><strong>{job.id}</strong><span>{job.status}</span><span>{job.progress ?? 0}%</span><small>{job.created_at}</small></div>)}
-        <div className="dependency-note">
-          <div><strong>ИЗО База</strong><span>Пользователь видит одну базовую модель. Здесь администратор выбирает её технический профиль Q3 или Q4 для следующих заданий.</span></div>
-          <div><strong>Память</strong><span>RTX 4070 работает в low-VRAM режиме и при необходимости переносит веса в оперативную память.</span></div>
-        </div>
-      </article>
-    </section>}
+    {configSection === 'video' && <AdminLocalVideoStatus video={configStatus?.video} configRuntime={configRuntime} saveConfigRuntime={saveConfigRuntime} statusColor={statusColor} opsBusy={opsBusy} />}
 
     {configSection === 'image' && <>
     <section className="server-command">

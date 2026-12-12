@@ -15007,7 +15007,7 @@ async def compute_config_ui_status() -> dict[str, Any]:
     nodes_ready = bool(nodes_status.get("ok")) and bool(models_status.get("ok"))
     status = "ready" if comfy_up and config_status["ok"] and models_status["ok"] and nodes_ready else "degraded"
     runtime_settings = _saved_setting("config_ui_runtime")
-    video_status = await ltx_video.admin_runtime_status(client=ltx_video.ComfyLtxClient(LOCAL_LTX_COMFYUI_BASE_URL, COMFYUI_TIMEOUT_SECONDS), enabled=runtime_settings.get("videoEnabled", LOCAL_LTX_ENABLED) is not False, base_url=LOCAL_LTX_COMFYUI_BASE_URL, open_db=db)
+    video_status = await ltx_video.admin_runtime_status(client=ltx_video.ComfyLtxClient(LOCAL_LTX_COMFYUI_BASE_URL, COMFYUI_TIMEOUT_SECONDS), server_enabled=LOCAL_LTX_ENABLED, settings_enabled=runtime_settings.get("videoEnabled") is not False, profile_model_id=str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3"), open_db=db, workflow_path=LOCAL_LTX_WORKFLOW_API_PATH)
     return {
         "ok": True,
         "status": status,
