@@ -49,6 +49,7 @@ try {
       pricingRevision = 3
       savedPricingRows = []
       let targetMarginBps = 4000
+      let rejectMargin = true
       let retailWrites = 0
       let currentRetail = { revision: 'rev-1', rows: { 'polza:deepseek/v4-chat': { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 } } }
       let changedQuote = false
@@ -68,6 +69,7 @@ try {
         if (pathname === '/api/admin/polza/settings') return route.fulfill(json({ configured: true, targetMarginBps, pricing: { revision: pricingRevision, rows: savedPricingRows } }))
         if (pathname === '/api/admin/polza/target-margin') {
           assert.equal(request.method(), 'PUT')
+          if (rejectMargin) return route.fulfill(json({ detail: 'POLZA_MARGIN_UNAVAILABLE' }, 503))
           targetMarginBps = request.postDataJSON().targetMarginBps
           return route.fulfill(json({ targetMarginBps }))
         }
@@ -148,8 +150,14 @@ try {
       await plusToggle.check()
       const afterToggle = await row.boundingBox()
       assert.ok(afterToggle.height <= beforeToggle.height + 38, 'checking a tariff must keep row compact')
-      assert.equal(retailWrites, 0, 'checkboxes are drafts until explicitly saved')
-      await row.getByRole('button', { name: 'Сохранить', exact: true }).click()
+      await row.getByText('Черновик · не применён', { exact: true }).waitFor()
+      assert.equal(await row.getByText('включён: pro', { exact: true }).count(), 1, 'applied access stays visible while draft is checked')
+      await row.locator('.polza-retail-editor summary').click()
+      await row.getByLabel('Активная цена входа, ₽/млн').press('Enter')
+      assert.equal(retailWrites, 0, 'an implicit submit must not apply the draft')
+      await row.locator('.polza-retail-editor summary').click()
+      assert.equal(retailWrites, 0, 'checkboxes are drafts until explicitly applied')
+      await row.getByRole('button', { name: 'Применить доступ и цены', exact: true }).click()
       await row.locator('.polza-retail-editor').waitFor({ state: 'detached' })
       assert.equal(retailWrites, 1)
       assert.deepEqual(currentRetail.rows['polza:deepseek/v4-chat'].plans, ['plus','pro'])
@@ -183,6 +191,11 @@ try {
       await page.getByLabel('Целевая маржа, процентов').fill('38.77')
       await row.getByText('вход: 12.2488976').waitFor()
       await row.getByText('выход: 36.7466928').waitFor()
+      await page.getByRole('button', { name: 'Сохранить маржу' }).click()
+      await page.getByRole('alert').getByText(/Сохранение маржи не подтверждено/).waitFor()
+      assert.equal(targetMarginBps, 4000)
+      await page.getByText('Сохранено: 40%').waitFor()
+      rejectMargin = false
       await page.getByRole('button', { name: 'Сохранить маржу' }).click()
       await page.getByText('Маржа сохранена. Цены для пользователей не изменены.', { exact: true }).waitFor()
       assert.equal(targetMarginBps, 3877)

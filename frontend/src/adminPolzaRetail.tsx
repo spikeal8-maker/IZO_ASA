@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { adminFetch } from './adminApi'
 import {
   buildRetailEntry, draftFromEntry, draftPricesLabel, emptyRetailDraft,
@@ -34,8 +34,7 @@ export function RetailAccessEditor({ row, entry, revision, busy, requestedEnable
 
   function patch(next: Partial<RetailDraft>) { setFields((current) => ({ ...current, ...next })) }
 
-  function apply(event: FormEvent) {
-    event.preventDefault()
+  function apply() {
     if (busy || saving) return
     const built = buildRetailEntry(draft)
     if (!built) { setError('Укажи цены, кредит ₽/ед. и целые лимиты — значения по умолчанию не подставляются.'); return }
@@ -53,11 +52,12 @@ export function RetailAccessEditor({ row, entry, revision, busy, requestedEnable
     onClose()
   }
 
-  return <form className="polza-retail-editor" aria-label={`Доступ: ${row.name}`} onSubmit={apply} aria-busy={saving || busy}>
+  return <form className="polza-retail-editor" aria-label={`Доступ: ${row.name}`} onSubmit={(event) => event.preventDefault()} aria-busy={saving || busy}>
     <div className="polza-inline-actions">
-      <button type="submit" disabled={saving || busy || !dirty}>Сохранить</button>
+      <button type="button" aria-label="Применить доступ и цены" title="Применяет показ, тарифы и активные цены этой строки" disabled={saving || busy || !dirty} onClick={apply}>Применить</button>
       <button type="button" disabled={saving} onClick={cancel}>Отмена</button>
     </div>
+    {dirty && <small className="polza-row-draft" role="status">Черновик · не применён</small>}
     {error && <small role="alert">{error}</small>}
     <details open={openDetails || undefined}>
       <summary>Условия</summary>

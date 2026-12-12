@@ -34,6 +34,7 @@ interface MatrixProps {
   marginInput: string
   onMarginChange: (value: string) => void
   savedMarginBps?: number
+  marginError: string
   onSaveMargin: () => void
   drafts: DraftPrices
   onDraft: (upstreamId: string, field: 'priceIn' | 'priceOut', value: string) => void
@@ -84,7 +85,7 @@ function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
 }
 
 export function PolzaCatalogMatrix({
-  rows, group, onGroupChange, mediaPanel, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, onSaveMargin, drafts, onDraft, onSaveDrafts, canSaveDrafts,
+  rows, group, onGroupChange, mediaPanel, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin, drafts, onDraft, onSaveDrafts, canSaveDrafts,
   retail, retailError, onOpenRetail, canRecommend, staleIds, onApply, onDiscardStale,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
@@ -122,6 +123,7 @@ export function PolzaCatalogMatrix({
         placeholder="например 38.77" onChange={(e) => onMarginChange(e.target.value)} /></label>
       <button type="button" disabled={busy || marginBps === null || savedMarginBps === undefined || marginBps === BigInt(savedMarginBps)} onClick={onSaveMargin}>Сохранить маржу</button>
       {savedMarginBps !== undefined && <small className="polza-margin-saved">Сохранено: {savedMarginBps / 100}%</small>}
+      {marginError && <small role="alert">{marginError}</small>}
       <details className="polza-matrix-formula"><summary>Как считается</summary><small>Цена = себестоимость / (1 − маржа/100), округление вверх до 8 знаков. Расчёт не изменяет цены на сайте.</small></details>
       {canSaveDrafts && <button type="button" disabled={busy} onClick={onSaveDrafts}>Сохранить цены ИЗО</button>}
     </div>

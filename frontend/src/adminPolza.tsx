@@ -114,6 +114,7 @@ export default function AdminPolza() {
   const [balance, setBalance] = useState<Balance | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [margin, setMargin] = useState('40')
+  const [marginError, setMarginError] = useState('')
   const [group, setGroup] = useState<CatalogGroup | 'all'>(() => {
     const value = new URLSearchParams(window.location.search).get('polzaType')
     return value === 'all' || GROUP_ORDER.includes(value as CatalogGroup) ? value as CatalogGroup | 'all' : 'text'
@@ -422,15 +423,18 @@ export default function AdminPolza() {
         mediaPanel={group === 'image' || group === 'video' ? <AdminPolzaImagePolicy key={group} disabled={busy} media={group} marginInput={margin} onDirtyChange={setMediaDirty} /> : null}
         busy={busy || accessSaving}
         marginInput={margin}
-        onMarginChange={setMargin}
+        onMarginChange={(value) => { setMargin(value); setMarginError('') }}
+        marginError={marginError}
         savedMarginBps={settings?.targetMarginBps}
         onSaveMargin={() => {
           const value = parseMarginPercent(margin)
           if (value === null || !settings) return
           void run(async () => {
-            const state = await request<{ targetMarginBps: number }>('/target-margin', 'PUT', { targetMarginBps: Number(value) })
-            if (state.targetMarginBps !== Number(value)) throw new Error('Сервер не подтвердил сохранение маржи.')
-            setSettings((current) => current && { ...current, targetMarginBps: state.targetMarginBps })
+            setMarginError('')
+            const targetMarginBps = Number(value)
+            const saved = await request<{ targetMarginBps: number }>('/target-margin', 'PUT', { targetMarginBps }).catch(() => null)
+            if (saved?.targetMarginBps !== targetMarginBps) return setMarginError('Сохранение маржи не подтверждено. Показано последнее подтверждённое значение.')
+            setSettings((current) => current && { ...current, targetMarginBps })
             setMessage('Маржа сохранена. Цены для пользователей не изменены.')
           })
         }}
