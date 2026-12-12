@@ -1,0 +1,62 @@
+manifestVersion = 1
+id = "CI-WINDOWS-FRONTEND-ONCE-001"
+baseSha = "f6adbb7114ef1cbdd70b06e76774d3a9d2aa54c0"
+goal = "Run the five identical frontend checks once in the existing required Windows matrix."
+userOutcome = "Reduce repeated work without losing frontend lint, build, release, isolation, browser or any backend verification."
+beforeScenario = "All four Windows verifiers run the same five frontend checks on one immutable release."
+afterScenario = "Shard 1 retains all five checks; other shards retain their exact pytest work. The existing required aggregate refuses a missing or misassigned frontend pass."
+nonGoals = [
+  "Do not change branch protections, actions pins, runner pool, profile/pytest selection, dependency installs, app or production settings.",
+]
+declaredFiles = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+  "tools/ci_windows_partition.py",
+  "tools/ci_windows_gate_receipts.py",
+  "tools/test_ci_workflow.py",
+  "tools/test_ci_windows_partition.py",
+  "tools/test_ci_windows_gate_receipts.py",
+  "tasks/CI-WINDOWS-FRONTEND-ONCE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "architecture/**",
+  "tools/ci-windows-gate-profile.json",
+  "tools/ci_windows_gate_plugin.py",
+]
+protectedFilesTouched = [
+  ".github/workflows/ci.yml",
+  "tools/verify.ps1",
+]
+domain = "agent-control-plane"
+riskClass = "high-assurance"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 240
+acceptance = [
+  "Owner shard still runs all five original frontend steps for the same immutable head.",
+  "Three other shards do not duplicate the frontend steps and every selected Python case remains accounted for.",
+  "Missing, false or duplicated ownership fails mandatory aggregate; ordinary Full and nonpartitioned verification retain all five frontend steps.",
+  "Review all six exact checks and measured critical-path result; no production deployment.",
+]
+requiredEvidence = [
+  "Focused PowerShell plans, strict receipt positive and negative checks, exact hosted logs and regression parity before merge.",
+]
+targetedTests = [
+  "tools/test_ci_workflow.py",
+  "tools/test_ci_windows_partition.py",
+  "tools/test_ci_windows_gate_receipts.py",
+  "tools/test_ci_windows_gate_plugin.py",
+  "tools/test_test_health_audit.py",
+]
+fileGrowthExpectations = [
+  "Small CI-only receipt and ownership changes, with focused tests.",
+]
+forbiddenOperations = [
+  "Do not weaken required gates, publish a failed build or alter any production service.",
+]
+rollbackBoundary = "Revert CI-only commit; independent four verified frontend repeats return, application is unchanged."

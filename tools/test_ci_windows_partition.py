@@ -27,6 +27,7 @@ def fixture():
     return [{
         "partition": i, "head": HEAD, "runId": RUN, "attempt": ATTEMPT,
         "verifyExit": 0, "pytestExit": 0, "processLeak": "PASS", "policy": "PASS", "cleanupCount": 0,
+        "windowsFrontendGates": "PASS" if i == 1 else "NOT_ASSIGNED",
         "universeCount": len(NODES), "universeSha256": fingerprint(NODES),
         "planSha256": fingerprint([f"{s}:{node}" for s, group in groups.items() for node in group]),
         "selectedCount": len(nodes), "selectedSha256": fingerprint(nodes),
@@ -58,6 +59,14 @@ def test_bad_provenance_or_outcome_rejected(field, value):
 
 
 def test_lost_or_duplicate_matrix_result_is_blocked():
+    for index, wrong in ((0, None), (0, "NOT_ASSIGNED"), (1, "PASS"), (2, "INVALID")):
+        corrupted = fixture()
+        if wrong is None:
+            del corrupted[index]["windowsFrontendGates"]
+        else:
+            corrupted[index]["windowsFrontendGates"] = wrong
+        with pytest.raises(ValueError, match="exactly one passing owner"):
+            gate(corrupted)
     rows = fixture()
     with pytest.raises(ValueError):
         gate(rows[1:])

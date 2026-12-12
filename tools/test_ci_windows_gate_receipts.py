@@ -33,6 +33,17 @@ def test_receipts_require_exact_policy_and_complete_assignment(tmp_path):
             "planSha256": plan, "selectedCount": 1, "selectedSha256": fingerprint([node]),
             "pytestExit": 0, "cases": {node: "passed"},
         })
+        metadata = json.loads(meta.read_bytes())
+        metadata.pop("windowsFrontendGates", None)
+        write(meta, metadata)
+        with pytest.raises(ValueError, match="frontend gate proof missing"):
+            finalize(raw, health, meta, out / "rejected.json", i)
+        metadata["windowsFrontendGates"] = "NOT_ASSIGNED" if i == 1 else "PASS"
+        write(meta, metadata)
+        with pytest.raises(ValueError, match="wrong shard"):
+            finalize(raw, health, meta, out / "rejected.json", i)
+        metadata["windowsFrontendGates"] = "PASS" if i == 1 else "NOT_ASSIGNED"
+        write(meta, metadata)
         finalize(raw, health, meta, out / f"partition-{i}.json", i)
     assert aggregate(out, HEAD, "37", 1)["selected"] == 4
     with pytest.raises(ValueError, match="another commit or CI run"):

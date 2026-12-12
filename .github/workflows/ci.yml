@@ -540,6 +540,18 @@ jobs:
             $processLeakStatus = "PASS"
           }
 
+          $frontendMarker = $pytestRaw + ".frontend-gates"
+          $frontendExists = Test-Path -LiteralPath $frontendMarker
+          $frontendStatus = "INVALID"
+          if ($env:IZO_WINDOWS_GATE_SHARD -eq "1") {
+            if ((Test-Path -LiteralPath $frontendMarker -PathType Leaf) -and
+                ((Get-Content -LiteralPath $frontendMarker -Raw) -eq "PASS")) {
+              $frontendStatus = "PASS"
+            }
+          } elseif (-not $frontendExists) {
+            $frontendStatus = "NOT_ASSIGNED"
+          }
+
           $metadata = [ordered]@{
             schemaVersion = 1
             repository = $env:GITHUB_REPOSITORY
@@ -554,6 +566,7 @@ jobs:
             durationSeconds = $durationSeconds
             exitCode = $verifyExit
             pytestProcessLeakCheck = $processLeakStatus
+            windowsFrontendGates = $frontendStatus
           }
           [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
 

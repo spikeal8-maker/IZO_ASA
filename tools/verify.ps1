@@ -303,6 +303,7 @@ if ($CIWindowsPartition) {
 }
 $usesLiveChecks = $Mode -ne "CI"
 $usesFullSuite = $Mode -ne "Quick"
+$runsFrontendGates = $usesFullSuite -and (-not $CIWindowsPartition -or $env:IZO_WINDOWS_GATE_SHARD -eq "1")
 if ($TestHealthOutputPath.Trim()) {
     if (-not $usesFullSuite) {
         throw "TestHealthOutputPath requires Full or CI verification mode."
@@ -368,13 +369,15 @@ if ($PlanOnly) {
     if ($usesFullSuite) {
         $testHealthPlan = if ($TestHealthOutputPath.Trim()) { " capture=$TestHealthOutputPath durations=10" } else { "" }
         Write-Host "VERIFY_PLAN_STEP pytest scope=backend+tools$testHealthPlan"
+    } else {
+        Write-Host "VERIFY_PLAN_STEP pytest scope=tool-contracts"
+    }
+    if ($runsFrontendGates) {
         Write-Host "VERIFY_PLAN_STEP frontend_lint command=npm run lint"
         Write-Host "VERIFY_PLAN_STEP frontend_build command=npm run build"
         Write-Host "VERIFY_PLAN_STEP frontend_release_identity command=npm run check:release"
         Write-Host "VERIFY_PLAN_STEP frontend_origin_isolation command=npm run check:origin"
         Write-Host "VERIFY_PLAN_STEP frontend_studio_resilience command=npm run e2e:studio-resilience"
-    } else {
-        Write-Host "VERIFY_PLAN_STEP pytest scope=tool-contracts"
     }
     if ($ReceiptPath.Trim()) {
         Write-Host "VERIFY_PLAN_STEP receipt=$ReceiptPath exactSha=true cleanMain=true ttlHours=4"
@@ -565,7 +568,7 @@ try {
     }
 }
 
-if ($usesFullSuite) {
+if ($runsFrontendGates) {
     $previousFrontendBuildLabel = [Environment]::GetEnvironmentVariable("FRONTEND_BUILD_LABEL", "Process")
     try {
         $frontendBuildLabel = if ($previousFrontendBuildLabel -and $previousFrontendBuildLabel.Trim()) {
@@ -583,6 +586,13 @@ if ($usesFullSuite) {
         Invoke-NativeStep -Name "frontend_release_identity" -FilePath $npm -ArgumentList @("run", "check:release") -WorkingDirectory $frontendDirectory
         Invoke-NativeStep -Name "frontend_origin_isolation" -FilePath $npm -ArgumentList @("run", "check:origin") -WorkingDirectory $frontendDirectory
         Invoke-NativeStep -Name "frontend_studio_resilience" -FilePath $npm -ArgumentList @("run", "e2e:studio-resilience") -WorkingDirectory $frontendDirectory
+        if ($CIWindowsPartition) {
+            $frontendMarker = [IO.File]::Open($TestHealthOutputPath + ".frontend-gates", [IO.FileMode]::CreateNew)
+            try {
+                $frontendBytes = $utf8NoBom.GetBytes("PASS")
+                $frontendMarker.Write($frontendBytes, 0, $frontendBytes.Length)
+            } finally { $frontendMarker.Dispose() }
+        }
     } finally {
         [Environment]::SetEnvironmentVariable("FRONTEND_BUILD_LABEL", $previousFrontendBuildLabel, "Process")
     }
