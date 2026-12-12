@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { adminFetch } from './adminApi'
 import { parseRubScaled, providerRubLabel } from './polzaCatalogBusiness.ts'
 import { parseMarginPercent, suggestedRubLabel } from './polzaAdminQuote.ts'
@@ -44,8 +44,7 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
     return ()=>{current=false}
   },[reload,route,video])
 
-  async function save(e: FormEvent) {
-    e.preventDefault()
+  async function save() {
     if(!state || !draft || busy || disabled) return
     setBusy(true);setFeedback('')
     try {
@@ -68,13 +67,14 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
     <h2>{video ? 'Видео через Пользу ИИ' : 'Изображения через Пользу ИИ'}</h2>
     <p>{video ? 'Grok Imagine Video 1.5, 1 с, 480p.' : 'Seedream 4.'} Цена поставщика: {state?.supplierRub ? state.supplierRub + (video ? ' ₽ за ролик' : ' ₽ за изображение') : 'требует подтверждения по свежему каталогу'}.</p>
     {video && state?.maximumKnownRub && <small>Верхняя цена поставщика: {state.maximumKnownRub} ₽.</small>}
-    {draft && <form onSubmit={save} aria-busy={busy}>
+    {draft && <form onSubmit={event => event.preventDefault()} aria-busy={busy}>
       <div className="polza-table polza-media-inline"><table>
         <thead><tr><th>Модель</th><th className="api-enabled">Показ</th><th>Тарифы</th><th>Цена ИЗО</th><th>Изменения</th></tr></thead>
         <tbody><tr>
           <td>{video ? 'Grok Imagine Video 1.5' : 'Flux2'}</td>
           <td className="api-enabled"><input type="checkbox" aria-label="Показать выбранным тарифам" checked={draft.enabled}
-            disabled={busy || disabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></td>
+            disabled={busy || disabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/><br />
+            <small>{state?.policy.enabled ? 'Сохранено: показ включён' : 'Сохранено: показ выключен'}</small></td>
           <td><div className="tier-checks">
             {tiers.map(([key,label])=><label key={key}><input type="checkbox" checked={draft.plans.includes(key)} disabled={busy || disabled}
               onChange={e=>setDraft({...draft,plans:e.target.checked ? [...draft.plans,key] : draft.plans.filter(p=>p!==key)})}/><span>{label}</span></label>)}
@@ -88,7 +88,10 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
             </div>}
           </td>
           <td>
-            <button type="submit" disabled={busy || disabled || !dirty}> {video ? 'Сохранить настройки видео' : draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
+            {dirty && <small className="polza-row-draft">Черновик · не применён</small>}
+            <button type="button" disabled={busy || disabled || !dirty} onClick={event => {
+              if (event.currentTarget.form?.reportValidity()) void save()
+            }}> {video ? 'Сохранить настройки видео' : draft.enabled && !state?.policy.enabled ? 'Сохранить и включить' : 'Сохранить настройки'}</button>
             <details className="polza-media-terms"><summary>Условия</summary><div className="polza-controls">
               {money.filter(([key])=>key!=='retailRub').map(([key,label])=><label key={key}>{label}<input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?"
                 disabled={busy || disabled} maxLength={15} value={draft[key]}
