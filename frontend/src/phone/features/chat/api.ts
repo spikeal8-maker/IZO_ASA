@@ -87,9 +87,52 @@ export async function loadChatMessages(threadId: string, signal?: AbortSignal): 
   return { thread: payload.thread, messages: Array.isArray(payload.messages) ? payload.messages : [] }
 }
 
-export async function loadChatModels(signal?: AbortSignal): Promise<{ defaultModel: string; models: PhoneChatModel[] }> {
-  const payload = await phoneFetch<{ defaultModel?: string; models?: PhoneChatModel[] }>('/api/phone/chat/models', { signal })
-  return { defaultModel: payload.defaultModel ?? '', models: Array.isArray(payload.models) ? payload.models : [] }
+type ChatCatalog = { defaultModel: string; models: PhoneChatModel[] }
+type ChatCatalogResponse = Partial<ChatCatalog> & { modelsPending?: boolean }
+
+const chatCatalog = (data: ChatCatalogResponse): ChatCatalog => ({
+  defaultModel: data.defaultModel ?? '',
+  models: Array.isArray(data.models) ? data.models : [],
+})
+
+async function whenChatCatalogSettles(signal: AbortSignal, publish: (catalog: ChatCatalog) => void) {
+  // A bounded, explicit pending state is the only reason for rechecking.
+  for (const delay of [1_000, 2_500, 4_000, 5_000]) {
+    const cancelled = await new Promise<boolean>((resolve) => {
+      if (signal.aborted) { resolve(true); return }
+      const finish = (aborted: boolean) => {
+        window.clearTimeout(timer)
+        signal.removeEventListener('abort', abort)
+        resolve(aborted)
+      }
+      const abort = () => finish(true)
+      const timer = window.setTimeout(() => finish(false), delay)
+      signal.addEventListener('abort', abort, { once: true })
+    })
+    if (cancelled || signal.aborted) return
+    const request = new AbortController()
+    const abort = () => request.abort()
+    const timeout = window.setTimeout(abort, 6_000)
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const data = await phoneFetch<ChatCatalogResponse>('/api/phone/chat/models', { signal: request.signal })
+      if (data.modelsPending !== true && !signal.aborted && !request.signal.aborted) {
+        publish(chatCatalog(data))
+        return
+      }
+    } catch (error) {
+      if (signal.aborted || !(error instanceof PhoneTransportError) || !error.retryable) return
+    } finally {
+      window.clearTimeout(timeout)
+      signal.removeEventListener('abort', abort)
+    }
+  }
+}
+
+export async function loadChatModels(signal?: AbortSignal, publish?: (catalog: ChatCatalog) => void): Promise<ChatCatalog> {
+  const data = await phoneFetch<ChatCatalogResponse>('/api/phone/chat/models', { signal })
+  if (data.modelsPending === true && signal && publish) void whenChatCatalogSettles(signal, publish).catch(() => undefined)
+  return chatCatalog(data)
 }
 
 export async function sendChatMessage(input: {

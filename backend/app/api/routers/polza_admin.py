@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ...integrations.polza_balance import check_polza_key
+from ...integrations.polza_health import for_application
 from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
@@ -96,6 +97,9 @@ def create_polza_admin_router(
         except SecretStoreError:
             raise HTTPException(503, "POLZA_SECRET_STORE_UNAVAILABLE") from None
 
+    async def current_key() -> str:
+        return await asyncio.to_thread(get_key)
+
     def audit(conn: Any, actor: dict, action: str, request: Request, after: dict) -> None:
         deps.record_audit(
             conn, "admin_polza_" + action, actor_internal_user_id=actor.get("internal_user_id"),
@@ -121,6 +125,7 @@ def create_polza_admin_router(
             await asyncio.to_thread(deps.secret_set, KEY_NAME, key)
         except SecretStoreError:
             raise HTTPException(503, "POLZA_KEY_SAVE_UNCONFIRMED") from None
+        for_application(request.app.state).invalidate()
         with closing(deps.db()) as conn, conn:
             audit(conn, actor, "key_saved", request, {"configured": True})
         return result({"configured": True})
@@ -132,6 +137,7 @@ def create_polza_admin_router(
             await asyncio.to_thread(deps.secret_delete, KEY_NAME)
         except SecretStoreError:
             raise HTTPException(503, "POLZA_KEY_DELETE_UNCONFIRMED") from None
+        for_application(request.app.state).invalidate()
         with closing(deps.db()) as conn, conn:
             audit(conn, actor, "key_removed", request, {"configured": False})
         return result({"configured": False})
@@ -139,10 +145,15 @@ def create_polza_admin_router(
     @router.post("/key/check")
     async def check(request: Request) -> JSONResponse:
         deps.require_admin(request)
-        key = await asyncio.to_thread(get_key)
-        if not key:
-            return result({"configured": False, "verified": False, "reason": "NO_KEY"})
-        return result({"configured": True, **await probe(key)})
+        sample = await for_application(request.app.state).refresh(current_key, probe)
+        return result(sample.legacy(sample.status != "NO_KEY"))
+
+    @router.get("/health")
+    async def health_status(request: Request) -> JSONResponse:
+        deps.require_admin(request)
+        health = for_application(request.app.state)
+        await health.refresh(current_key, probe)
+        return result(health.admin(await current_key()))
 
     @router.put("/pricing")
     async def save_pricing(request: Request) -> JSONResponse:

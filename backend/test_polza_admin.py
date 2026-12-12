@@ -93,6 +93,28 @@ def test_key_requires_admin_and_is_never_returned(admin_app):
     assert store.get("openrouter_api_key") == "different-provider"
 
 
+def test_health_is_admin_only_sanitized_and_single_flight_cached(admin_app):
+    client, _, _, called, _ = admin_app
+    c = client()
+    prefix = "/api/admin/polza"
+    assert c.get(prefix + "/health", headers={"Authorization": "wrong"}).status_code == 403
+    assert c.get(prefix + "/health").json()["status"] == "NO_KEY"
+    assert c.put(prefix + "/key", json={"key": FAKE}).status_code == 200
+    health = c.get(prefix + "/health")
+    assert health.headers["cache-control"] == "no-store"
+    body = health.json()
+    assert body["status"] == "LIMIT_EXHAUSTED"
+    assert body["verified"] and body["checkedAt"]
+    assert body["balanceRub"] == {} and body["lastConfirmedBalanceRub"] == {}
+    assert body["keyUsageRub"] == {"limit_remaining": "0"}
+    assert "keyGeneration" not in body and FAKE not in health.text
+    assert c.post(prefix + "/key/check").json()["verified"]
+    assert c.get(prefix + "/health").json() == body
+    assert called == [FAKE]
+    assert c.delete(prefix + "/key").json() == {"configured": False}
+    assert c.get(prefix + "/health").json()["status"] == "NO_KEY"
+
+
 def test_pricing_roundtrip_and_stale_update(admin_app):
     client, _, _, _, db = admin_app
     prefix = "/api/admin/polza"
@@ -243,3 +265,107 @@ def test_recommended_draft_checks_current_catalog_before_write(admin_app):
     with db() as c:
         assert c.execute("SELECT value_json FROM admin_settings WHERE key='active_retail_sentinel'").fetchone()==("unchanged",)
     assert called == []
+
+
+def test_provider_health_singleflight_and_late_probe_cannot_restore_previous_key() -> None:
+    import asyncio
+    from decimal import Decimal
+    from backend.app.integrations.polza_health import ProviderHealth
+
+    async def verify():
+        health = ProviderHealth()
+        started, release = asyncio.Event(), asyncio.Event()
+        current = ["first-test-key"]
+        calls = []
+
+        async def key():
+            return current[0]
+
+        async def probe(value):
+            calls.append(value)
+            if value == "first-test-key":
+                started.set()
+                await release.wait()
+            amount = "20" if value == "first-test-key" else "0"
+            return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                    "balanceRub": {"amount": "20", "available": amount}}
+
+        first = asyncio.create_task(health.refresh(key, probe))
+        await asyncio.wait_for(started.wait(), 1)
+        same = asyncio.create_task(health.refresh(key, probe))
+        await asyncio.sleep(0)
+        current[0] = "second-test-key"
+        newest = await asyncio.wait_for(health.refresh(key, probe), 1)
+        release.set()
+        first_result, same_result = await asyncio.wait_for(asyncio.gather(first, same), 1)
+
+        assert calls == ["first-test-key", "second-test-key"]
+        assert first_result.status == same_result.status == "KEY_CHANGED"
+        assert newest.status == "SPENDABLE_ZERO"
+        assert not health.allows_new("first-test-key")
+        assert not health.allows_new("second-test-key", Decimal(0))
+        assert health.admin("second-test-key")["lastConfirmedBalanceRub"]["available"] == "0"
+
+    asyncio.run(verify())
+
+
+def test_concurrent_cold_reads_with_identical_key_share_confirmed_result() -> None:
+    import asyncio
+    from backend.app.integrations.polza_health import ProviderHealth
+
+    async def verify():
+        health = ProviderHealth()
+        both_reading, key_ready = asyncio.Event(), asyncio.Event()
+        reads, probes = 0, []
+
+        async def key():
+            nonlocal reads
+            reads += 1
+            if reads == 2:
+                both_reading.set()
+            await key_ready.wait()
+            return "same-fixture-key"
+
+        async def probe(value):
+            probes.append(value)
+            return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                    "balanceRub": {"amount": "20", "available": "20"}}
+
+        first, second = (asyncio.create_task(health.refresh(key, probe)) for _ in range(2))
+        await asyncio.wait_for(both_reading.wait(), 1)
+        key_ready.set()
+        before, after = await asyncio.wait_for(asyncio.gather(first, second), 1)
+        assert before.status == after.status == "OK"
+        assert probes == ["same-fixture-key"]
+
+    asyncio.run(verify())
+
+
+def test_real_key_replacement_stays_pending_without_old_balance(monkeypatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from backend.app.api.routers import phone_chat
+
+    async def verify():
+        old_started, old_release = asyncio.Event(), asyncio.Event()
+        current = ["first-test-key"]
+        monkeypatch.setattr(phone_chat.polza_text_route, "ready_key", lambda *_: current[0])
+
+        async def probe(key):
+            if key == "first-test-key":
+                old_started.set()
+                await old_release.wait()
+            return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                    "balanceRub": {"amount": "20", "available": "20"}}
+
+        deps = SimpleNamespace(polza_api_key=None, polza_transport=None, polza_health_probe=probe)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+        old = asyncio.create_task(phone_chat._healthy_polza_key(request, deps))
+        await asyncio.wait_for(old_started.wait(), 1)
+        current[0] = "second-test-key"
+        new = await phone_chat._healthy_polza_key(request, deps)
+        old_release.set()
+        assert new == ("second-test-key", False)
+        assert await old == ("", True)
+
+    asyncio.run(verify())

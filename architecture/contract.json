@@ -126,6 +126,18 @@
   ],
   "task_registrations": [
     {
+      "id": "polza-account-health-probe",
+      "call_source": "backend/app/integrations/polza_health.py",
+      "target": "_do_probe",
+      "kind": "ephemeral",
+      "owner": "backend.app.integrations.polza_health.ProviderHealth",
+      "role": "One app-local read-only provider key and balance check; never runs a billable generation",
+      "persistence": "In-memory status and last confirmed same-key balances only; no durable task, credentials or raw response body",
+      "startup": "Lazy authenticated admin check or read/send of an eligible Polza chat offer",
+      "recovery": "No restart recovery; refresh after short TTL, discard late old-key results and let a new check establish status",
+      "watchdog": "One deduplicated current probe and at most one obsolete in flight; vendor probe deadline 18 seconds; client wait may end early"
+    },
+    {
       "id": "generation-consumer",
       "call_source": "backend/app/services/application_lifespan.py",
       "target": "consumer",
