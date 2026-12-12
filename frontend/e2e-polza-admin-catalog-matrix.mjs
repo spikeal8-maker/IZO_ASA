@@ -48,9 +48,7 @@ try {
       putBodies.length = 0
       pricingRevision = 3
       savedPricingRows = []
-      let targetMarginBps = 4000
-      let rejectMargin = true
-      let retailWrites = 0
+      let targetMarginBps = 4000, rejectMargin = true, retailWrites = 0
       let currentRetail = { revision: 'rev-1', rows: { 'polza:deepseek/v4-chat': { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 } } }
       let changedQuote = false
       let paginationFixture = false
@@ -146,10 +144,8 @@ try {
       await toggled.getByRole('button', { name: 'Отмена' }).click()
       await toggled.waitFor({ state: 'detached' })
       const beforeToggle = await row.boundingBox()
-      const plusToggle = row.getByRole('checkbox', { name: 'Тариф plus: DeepSeek V4' })
-      await plusToggle.check()
-      const afterToggle = await row.boundingBox()
-      assert.ok(afterToggle.height <= beforeToggle.height + 38, 'checking a tariff must keep row compact')
+      await row.getByRole('checkbox', { name: 'Тариф plus: DeepSeek V4' }).check()
+      assert.ok((await row.boundingBox()).height <= beforeToggle.height + 38, 'checking a tariff must keep row compact')
       await row.getByText('Черновик · не применён', { exact: true }).waitFor()
       assert.equal(await row.getByText('включён: pro', { exact: true }).count(), 1, 'applied access stays visible while draft is checked')
       await row.locator('.polza-retail-editor summary').click()

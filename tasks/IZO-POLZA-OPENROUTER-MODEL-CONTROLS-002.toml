@@ -27,6 +27,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-OPENROUTER-MODEL-CONTROLS-002.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -64,3 +65,8 @@ forbiddenOperations = [
   "Never call real providers, modify real model settings or issue paid tests.",
 ]
 rollbackBoundary = "Revert frontend static and server preference API; existing price/visibility state is not changed by the deployment itself."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh the exact generated backend route-map SHA required by the admin audit test"
+recordedAtUtc = "2026-12-12T21:46:12.658143Z"
