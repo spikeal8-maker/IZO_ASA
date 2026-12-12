@@ -24,6 +24,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-HEALTH-CHAT-005.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   "backend/main.py",
@@ -59,3 +60,8 @@ forbiddenOperations = [
   "No secrets in artifacts, real provider requests from test fixtures, automatic key changes, policy flips or payment.",
 ]
 rollbackBoundary = "Revert backend and frontend release only; no migration or changes to saved admin policy/billing data."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Keep the critical-admin evidence artifact fingerprint synchronized with the generated backend symbol inventory; no admin mutation contract changed."
+recordedAtUtc = "2026-12-12T09:10:05.705700Z"
