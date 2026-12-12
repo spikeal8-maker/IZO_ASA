@@ -1,0 +1,53 @@
+manifestVersion = 1
+id = "CI-WINDOWS-PROFILE-RECALIBRATION-001"
+baseSha = "f6adbb7114ef1cbdd70b06e76774d3a9d2aa54c0"
+goal = "Rebalance Windows verification using the exact current hosted timing sample."
+userOutcome = "Reduce the longest complete Windows worker without skipping any verification."
+beforeScenario = "Weights from run 48479790536 omit dozens of current files; accepted Windows group durations diverge."
+afterScenario = "Run 48987891988 provides canonical timings for every current file used by the same four-way allocator."
+nonGoals = [
+  "Do not edit runner logic, worker count, tests, safeguards, actions, product code or release settings.",
+]
+declaredFiles = [
+  "tools/ci-windows-gate-profile.json",
+  "tasks/CI-WINDOWS-PROFILE-RECALIBRATION-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+  "tools/ci_windows_partition.py",
+  "tools/ci_windows_gate_plugin.py",
+  "tools/ci_windows_gate_receipts.py",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "tooling"
+maxProductionFiles = 0
+maxChangedLines = 680
+acceptance = [
+  "Every profile row comes from the exact successful run head 0c6b6faedfec887674b47c72a6ecfc9185114b43 attempt one.",
+  "Existing partitioner selects the same 5210 case identities and identical expected accepted outcomes; no overlap or case removed.",
+  "Hosted critical-path performance is checked before accepting the change; model estimates are not described as actual speed.",
+]
+requiredEvidence = [
+  "All four finalized exact head receipts and matching optional raw log timings; bounded validation; no product deployment.",
+]
+targetedTests = [
+  "tools/test_ci_windows_partition.py",
+  "tools/test_ci_windows_gate_receipts.py",
+  "tools/test_ci_windows_gate_plugin.py",
+  "tools/test_ci_workflow.py",
+]
+fileGrowthExpectations = [
+  "One existing data row per measured module, with no executable or workflow changes.",
+]
+forbiddenOperations = [
+  "Do not modify exact CI protection, required gates, process/cleanup, budget or production.",
+]
+rollbackBoundary = "Revert profile data only; all mandatory tests remain selected and production is unchanged."
