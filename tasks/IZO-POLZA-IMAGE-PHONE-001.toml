@@ -1,0 +1,61 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-PHONE-001"
+baseSha = "4e1f3e8b81aa3408846bfce75037b90bbb85a08a"
+goal = "Make the existing eligible Polza image offer operable from the native phone image composer without changing what is offered or charged."
+userOutcome = "On a phone, see the verified price, confirm explicitly, then see the image and history. The local generator and required tariff stay visible as before."
+beforeScenario = "An eligible ordinary user can see the existing image offer on desktop, but not in the native phone image composer."
+afterScenario = "The describe composer offers the same authenticated and confirmed quote, safely tracks the existing job, and hides unavailable offers without blocking local image generation."
+nonGoals = [
+  "Do not publish a new offer, change prices, plans, model settings, real billing, backend, deployment machinery, or other phone workspaces.",
+]
+declaredFiles = [
+  "frontend/src/phone/PhoneApp.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/src/phone/features/image/api.ts",
+  "frontend/src/profileSupport.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+  "frontend/e2e-image-model-availability.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-IMAGE-PHONE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "architecture/**",
+  "backend/**",
+]
+protectedFilesTouched = [
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 520
+acceptance = [
+  "Only the server-confirmed eligible offer appears in the phone Describe composer; declined or unavailable offers do not become selectable.",
+  "Show price before explicit submission; an ambiguous retry reuses one attempt, invalid prompts and switched owners do not dispatch, and local and paid starts are mutually exclusive.",
+  "Existing Phone Job and Gallery surface the result after refresh, local Comfy remains operational, actual locked tariff CTA remains, and desktop stays compatible.",
+]
+requiredEvidence = [
+  "Current baseline browser gap, focused contract tests, exact synthetic phone/desktop repeat and identity checks, independent exact CI and stage.",
+]
+targetedTests = [
+  "frontend/phoneContracts.test.ts",
+  "frontend/phoneCore.test.ts",
+  "frontend/phoneImage.test.ts",
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "Keep bounded native phone image workspace and reuse existing quote, job, and gallery surfaces; existing browser suite gains one bounded scenario.",
+]
+forbiddenOperations = [
+  "Never call a provider or dispatch real payment in the test. Do not change production flags, costs or tariffs.",
+]
+rollbackBoundary = "Revert frontend release only; already admitted jobs remain on the existing backend and billing ledger."

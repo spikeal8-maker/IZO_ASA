@@ -34,10 +34,13 @@ export function readPolzaAttempt(account: string): ImageAttempt | null {
   return item
 }
 
-export function forgetPolzaAttempt(account: string) { sessionStorage.removeItem(storageKey(account)) }
+export function forgetPolzaAttempt(account: string, attempt: ImageAttempt) {
+  if (readPolzaAttempt(account)?.id === attempt.id) sessionStorage.removeItem(storageKey(account))
+}
 
-export async function reservePolzaAttempt(account: string, prompt: string, quote: PolzaQuote | null) {
+export async function reservePolzaAttempt(account: string, prompt: string, quote: PolzaQuote | null, signal?: AbortSignal) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body(prompt)))
+  if (signal?.aborted) return null
   const promptHash = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
   const existing = readPolzaAttempt(account)
   if (existing) return existing.promptHash === promptHash ? existing : null
