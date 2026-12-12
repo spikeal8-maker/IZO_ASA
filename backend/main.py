@@ -482,7 +482,7 @@ try:
         create_bots_public_router,
     )
     from .app.api.routers.admin_operations import AdminOperationsDependencies, create_admin_operations_router
-    from .app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
+    from .app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router, read_openrouter_picker_snapshot
     from .app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from .app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
     from .app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from .app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from .app.api.routers.polza_video import create_polza_video_router as _cpvr; from .app.services.polza_video_studio import Studio as _PVS; from .app.services import polza_video_runtime as _pvr
@@ -521,7 +521,7 @@ except ImportError:  # Direct `python backend/main.py` execution.
         create_bots_public_router,
     )
     from app.api.routers.admin_operations import AdminOperationsDependencies, create_admin_operations_router
-    from app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router
+    from app.api.routers.phone_chat import PhoneChatDependencies, create_phone_chat_router, read_openrouter_picker_snapshot
     from app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
     from app.api.routers.phone_platform import PhonePlatformDependencies, create_phone_platform_router
     from app.api.routers.phone_jobs import PhoneJobDependencies, create_phone_jobs_router; from app.api.routers.public_voice_polza import PublicVoicePolzaDependencies as _PVD, create_public_voice_polza_router as _cpv; from app.api.routers.polza_video import create_polza_video_router as _cpvr; from app.services.polza_video_studio import Studio as _PVS; from app.services import polza_video_runtime as _pvr
@@ -6574,7 +6574,7 @@ async def fetch_openrouter_key_status(force: bool = False) -> dict[str, Any]:
         and now - float(_openrouter_key_status_cache.get("ts") or 0)
         < OPENROUTER_KEY_STATUS_CACHE_TTL_SECONDS
     ):
-        return dict(cached)
+        return OPENROUTER_AVAILABILITY.attach(dict(cached))
     if not key:
         result = OPENROUTER_AVAILABILITY.attach({"configured": False, "ok": False, "error": "OPENROUTER_API_KEY не задан"})
         _openrouter_key_status_cache.update({"ts": now, "data": result, "keyMarker": key_marker})
@@ -15863,58 +15863,6 @@ async def estimate_openrouter_video_billing(
     )
 
 
-def _video_model_public_pricing(
-    model: dict[str, Any],
-    mode: str,
-    *,
-    rate: float | None,
-    economy: dict[str, float],
-    pricing_history: list[dict[str, Any]],
-) -> dict[str, Any]:
-    durations = [int(value) for value in (model.get("supportedDurations") or []) if int(value) > 0]
-    resolutions = [str(value) for value in (model.get("supportedResolutions") or []) if str(value)]
-    ratios = [str(value) for value in (model.get("supportedAspectRatios") or []) if str(value)]
-    if rate is None or not durations or not resolutions or not ratios:
-        return {"fromTokens": None, "examples": []}
-    examples: list[dict[str, Any]] = []
-    for duration in sorted(set(durations)):
-        for resolution in resolutions:
-            try:
-                sample = VideoGenerateRequest(
-                    mode=mode,
-                    model=str(model.get("id") or ""),
-                    prompt="preview",
-                    duration=duration,
-                    resolution=resolution,
-                    aspectRatio=ratios[0],
-                    generateAudio=False,
-                    firstFrame="preview" if mode in {"image_to_video", "first_last_frame"} else None,
-                    lastFrame="preview" if mode == "first_last_frame" else None,
-                    references=["preview"] if mode == "reference_to_video" else [],
-                )
-                billing = _openrouter_video_billing_from_exchange(
-                    model,
-                    sample,
-                    rate=rate,
-                    economy=economy,
-                    pricing_history=pricing_history,
-                )
-            except (HTTPException, ValueError, TypeError):
-                continue
-            examples.append({
-                "duration": duration,
-                "resolution": resolution,
-                "aspectRatio": ratios[0],
-                "tokens": int(billing["chargedTokens"]),
-                "pricingSource": billing["pricingSource"],
-            })
-    return {
-        "fromTokens": min((item["tokens"] for item in examples), default=None),
-        "examples": examples,
-        "estimated": any(item["pricingSource"] != "catalog" for item in examples),
-    }
-
-
 def _video_job_payload(row: sqlite3.Row, publication: sqlite3.Row | None = None) -> dict[str, Any]:
     settings = safe_json_load(row["settings_json"]) or {}
     return video_presentation.job_payload(
@@ -16072,6 +16020,10 @@ async def _download_video_result(
         error_factory=HTTPException,
     )
     return filename, total
+def _openrouter_picker_key_tag() -> bytes:
+    return hashlib.sha256(key.encode()).digest() if (key := openrouter_api_key()) else b""
+
+
 @app.get("/api/video/config")
 async def video_generation_config(request: Request) -> dict[str, Any]:
     viewer = video_presentation.config_viewer_context(
@@ -16079,10 +16031,15 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
         storage_state_for_user=video_storage.storage_state, row_get=_row_get,
     )
     trusted, plan, is_admin = viewer["trusted"], viewer["plan"], viewer["is_admin"]
-    catalog = await video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog)
+    tariff_labels = {key: entry["title"] for key, entry in get_tariff_config().items()} if trusted is not None else {}
+    read = lambda: video_presentation.optional_openrouter_catalog(fetch_openrouter_video_catalog, seconds=38, verified_key=fetch_openrouter_key_status)
+    recover = lambda: video_presentation.optional_openrouter_catalog(lambda: fetch_openrouter_video_catalog(force=True), seconds=34, verified_key=lambda: openrouter_availability.recovery_key_observation(lambda: fetch_openrouter_key_status(force=True)))
+    probe = lambda: openrouter_availability.usable_media_catalogue(db, read=read, recover=recover, key_tag=_openrouter_picker_key_tag)
+    result, pending = await read_openrouter_picker_snapshot(request, probe, _openrouter_picker_key_tag, slot="video", budget=40)
+    catalog = result if isinstance(result, list) else []
     config = normalize_openrouter_video_config(_saved_setting("openrouter_video_models"), catalog)
     exchange = await fetch_usd_rub_rate() if catalog else {}
-    exchange_rate = exchange.get("rate") if isinstance(exchange.get("rate"), (int, float)) else None
+    exchange_rate = openrouter_availability.strict_nonnegative_price(exchange.get("rate")) or None
     economy = openrouter_economy_settings()
     pricing_history = video_pricing.load_actual_pricing_samples(db, safe_json_load)
     runtime_settings = _saved_setting("config_ui_runtime"); local_video_enabled = LOCAL_LTX_ENABLED and runtime_settings.get("videoEnabled") is not False; local_video_profile = str(runtime_settings.get("videoProfile") or "local/ltx-2.3-fast-q3")
@@ -16090,22 +16047,19 @@ async def video_generation_config(request: Request) -> dict[str, Any]:
     for mode in OPENROUTER_VIDEO_MODES:
         modes[mode] = ltx_video.catalog_for_mode(mode, enabled=local_video_enabled, profile_model_id=local_video_profile)
         visible_models = (
-            video_pricing.visible_models(catalog, config, mode, plan, is_admin)
+            video_pricing.visible_models(catalog, config, mode, plan, is_admin, public_plan_labels=tariff_labels, locked_preview_supplier_ready=True)
             if trusted is not None
             else video_pricing.public_preview_models(catalog, config, mode)
         )
-        for model in visible_models:
-            public_model = dict(model)
-            public_model["publicPricing"] = _video_model_public_pricing(
-                model,
-                mode,
-                rate=float(exchange_rate) if exchange_rate is not None else None,
-                economy=economy,
-                pricing_history=pricing_history,
-            )
-            modes[mode].append(public_model)
+        modes[mode].extend(video_presentation.verified_priced_previews(
+            visible_models,
+            lambda model: video_presentation.video_model_public_pricing(
+                model, mode, rate=exchange_rate, economy=economy, pricing_history=pricing_history,
+                request_type=VideoGenerateRequest, bill=_openrouter_video_billing_from_exchange,
+            ),
+        ))
     return {
-        "modes": modes,
+        "modes": modes, "providerCataloguePending": pending,
         "plan": plan,
         "authenticated": viewer["authenticated"],
         "videoSlots": viewer["video_slots"],
@@ -16733,15 +16687,15 @@ def _public_model_option(model_id: str, capability: dict[str, Any] | None = None
     }
 
 
-def public_model_access_for_plan(plan: str, capability_catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    if plan not in PLAN_ORDER:
-        plan = "mini"
+def public_model_access_for_plan(plan: str, capability_catalog: list[dict[str, Any]] | None = None, *, verified_cloud_ids: set[str] | None = None) -> dict[str, Any]:
+    tariffs = get_tariff_config()
+    plan = plan if plan in PLAN_ORDER else "mini"
     return image_model_publication.public_access_for_plan(
         plan,
         valid_plans=PLAN_ORDER,
-        tariff=get_tariff_config()[plan],
+        tariff=tariffs[plan],
         config=get_openrouter_config(),
-        capability_catalog=capability_catalog,
+        capability_catalog=capability_catalog, verified_cloud_ids=verified_cloud_ids, tariff_titles={k: str(v.get("title") or "") for k, v in tariffs.items()},
         mode_labels=PUBLIC_MODEL_MODE_LABELS,
         quality_presets=QUALITY_PRESETS,
         option_builder=_public_model_option,
@@ -16757,11 +16711,16 @@ async def model_access(request: Request) -> dict[str, Any]:
         if row is None and trusted["legacy_user_id"]:
             row = conn.execute("SELECT plan FROM users WHERE id = ?", (trusted["legacy_user_id"],)).fetchone()
     plan = str(row["plan"] if row else "mini").lower()
-    try:
-        capability_catalog = await fetch_openrouter_image_capabilities()
-    except Exception:
-        capability_catalog = []
-    return {"ok": True, **public_model_access_for_plan(plan, capability_catalog), "openrouterPricing": public_openrouter_pricing(await fetch_usd_rub_rate())}
+    exchange = await fetch_usd_rub_rate()
+    pricing = public_openrouter_pricing(exchange)
+    priced = {m["id"] for m in pricing["models"] if any(f.get("supported") is not False and openrouter_availability.strict_nonnegative_price(f.get("tokens")) is not None for f in m.get("formats", []))}
+    published = set(get_openrouter_config().get("published", []))
+    read = lambda: image_model_publication.verified_image_cloud_rows(published, priced, get_key=fetch_openrouter_key_status, get_catalog=fetch_openrouter_image_capabilities, seconds=38)
+    recover = lambda: image_model_publication.verified_image_cloud_rows(published, priced, get_key=lambda: openrouter_availability.recovery_key_observation(lambda: fetch_openrouter_key_status(force=True)), get_catalog=lambda: fetch_openrouter_image_capabilities(force=True), seconds=34)
+    probe = lambda: openrouter_availability.usable_media_catalogue(db, read=read, recover=recover, key_tag=_openrouter_picker_key_tag)
+    result, pending = await read_openrouter_picker_snapshot(request, probe, _openrouter_picker_key_tag, slot="image", budget=40) if published & priced else ([], False)
+    catalog = [row for row in result if row["id"] in published & priced] if isinstance(result, list) else []
+    return {"ok": True, "providerCataloguePending": pending, **public_model_access_for_plan(plan, catalog, verified_cloud_ids={row["id"] for row in catalog}), "openrouterPricing": pricing}
 
 app.include_router(create_admin_operations_router(AdminOperationsDependencies(
     db=db,
@@ -16795,7 +16754,7 @@ app.include_router(create_phone_chat_router(PhoneChatDependencies(
     openrouter_headers=openrouter_headers, openrouter_key_status=lambda: fetch_openrouter_key_status(force=True),
     record_openrouter_availability=OPENROUTER_AVAILABILITY.record,
     record_event=record_event_log,
-    openrouter_text_models=openrouter_text_models, openrouter_recovery_catalog=lambda: openrouter_text_models(force=True), openrouter_picker_key_status=lambda: fetch_openrouter_key_status(force=True), openrouter_picker_key_tag=lambda: hashlib.sha256(key.encode()).digest() if (key := openrouter_api_key()) else b"", public_tariff_settings=get_tariff_config,
+    openrouter_text_models=openrouter_text_models, openrouter_recovery_catalog=lambda: openrouter_text_models(force=True), openrouter_picker_key_status=lambda: fetch_openrouter_key_status(force=True), openrouter_picker_key_tag=_openrouter_picker_key_tag, public_tariff_settings=get_tariff_config,
     request_lifecycle=chat_request_lifecycle.ChatRequestLifecycle(connect=db, get_tariffs=get_tariff_config, reconcile_tariff=_reconcile_user_tariff),
     connect_db=db, polza_api_key=lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or "",
     usd_rub_snapshot=usd_rub_rate_snapshot,

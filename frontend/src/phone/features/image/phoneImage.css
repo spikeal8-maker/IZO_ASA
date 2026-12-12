@@ -11,3 +11,5 @@
 .phone-image-prompt>button{position:relative;padding:0 60px 0 20px}.phone-image-prompt>button em{right:8px;white-space:nowrap}
 .phone-image-notice{position:relative;margin-top:8px;padding:10px 36px 10px 11px;border-radius:11px;background:#172d18;border:1px solid rgba(175,255,64,.35);color:#d9ffb0;font-size:10px}.phone-image-notice button{position:absolute;right:6px;top:5px;width:25px;height:25px;border:0;background:transparent;color:inherit}.phone-image-notice svg{width:13px}
 @media(min-width:700px){.phone-image{height:calc(100dvh - 62px - 78px)}.phone-image-scroll{max-width:760px;margin:auto}.phone-image-preview{max-height:430px}}
+
+.phone-image-locked-model{display:grid;gap:4px;padding:8px 10px;border:1px solid currentColor;border-radius:10px;color:inherit;opacity:.65;text-decoration:none}.phone-image-locked-model:hover,.phone-image-locked-model:focus-visible{opacity:1}

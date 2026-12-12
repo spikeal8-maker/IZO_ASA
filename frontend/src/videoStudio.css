@@ -2856,3 +2856,5 @@
   border: 1px solid rgba(244, 220, 255, .44);
   background: rgba(71, 23, 109, .82);
 }
+
+.video-tariff-locked{display:grid;gap:4px;padding:8px 10px;border:1px solid currentColor;border-radius:10px;color:inherit;opacity:.65;text-decoration:none}.video-tariff-locked:hover,.video-tariff-locked:focus-visible{opacity:1}

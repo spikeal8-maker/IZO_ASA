@@ -41,7 +41,7 @@ import TopBarV3 from './TopBarV3'
 import type { V3Mode, V3Section } from './TopBarV3'
 import { accountInfo } from './topbarUtils'
 import ProfilePage, { type PublicProfileLink } from './ProfilePage'
-import { DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
+import { hasStudioUpgrade, studioUpgradePlanLabel, DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
 import { imageTokenVisualKind, tokenVisualClass, tokenVisualLabel } from './tokenVisual'
 import { normalizeResolutionId } from './resolutionPolicy'
 import type { PaintDrawMode, PaintLine, PaintOutpaintPlacement, PaintSubMode, PaintTool } from './paintTypes'
@@ -1755,7 +1755,7 @@ export default function NewStudio(): ReactElement {
   const accessibleStudioModelIds = new Set((currentModeAccess?.models || []).map((model) => model.id))
   const studioModelCatalog = currentModeAccess?.publishedModels || currentModeAccess?.models || []
   const selectableStudioModels = studioModelCatalog
-    .filter((model) => studioModelEnabled(model) && accessibleStudioModelIds.has(model.id))
+    .filter((model) => studioModelEnabled(model) && (accessibleStudioModelIds.has(model.id) || hasStudioUpgrade(model)))
     .sort((a, b) => {
       if (studioModelSort === 'name-asc') return a.label.localeCompare(b.label, 'ru')
       if (studioModelSort === 'name-desc') return b.label.localeCompare(a.label, 'ru')
@@ -2840,13 +2840,13 @@ export default function NewStudio(): ReactElement {
                     type="button"
                     key={`${currentModelMode}-${model.id}`}
                     className={`studio-model-row${active ? ' active' : ''}${available ? '' : ' unavailable'}`}
-                    onClick={() => selectStudioModel(model)}
-                    aria-selected={active}
-                    title={available ? 'Выбрать модель' : 'Посмотреть описание модели'}
+                    onClick={() => available ? selectStudioModel(model) : window.location.assign('/profile/tariffs')}
+                    aria-selected={active && available}
+                    title={available ? 'Выбрать модель' : 'Выбрать тариф'}
                     role="option"
                   >
                     <span className="studio-model-main"><strong>{model.label}</strong><small>{info.strengths.slice(0, 2).join(' · ')}</small></span>
-                    <span className={`studio-model-cost ${available ? tokenVisualClass(imageTokenVisualKind(model)) : ''}`} title={available ? tokenVisualLabel(imageTokenVisualKind(model)) : undefined}><b>{available ? `${tokenCostForModel(model)} ток.` : 'Недоступна'}</b><small>{formatSummaryForModel(model)}</small></span>
+                    <span className={`studio-model-cost ${available ? tokenVisualClass(imageTokenVisualKind(model)) : ''}`} title={available ? tokenVisualLabel(imageTokenVisualKind(model)) : undefined}><b>{available ? `${tokenCostForModel(model)} ток.` : studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</b><small>{formatSummaryForModel(model)}</small></span>
                   </button>
                 )
               })}

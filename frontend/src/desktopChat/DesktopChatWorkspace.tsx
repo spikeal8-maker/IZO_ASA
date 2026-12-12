@@ -4,8 +4,8 @@ import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCirc
 import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
 import { chatUpgradePlanLabel } from '../phone/features/chat/format.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
-import { loadImageModels, type PhoneImageModel } from '../phone/features/image/api.ts'
-import { loadPhoneVideoConfig, type PhoneVideoModel } from '../phone/features/video/api.ts'
+import { loadImageModels, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/features/image/api.ts'
+import { loadPhoneVideoConfig, type PhoneVideoModel, type PhoneVideoConfig } from '../phone/features/video/api.ts'
 import { polzaVoiceModels } from '../publicVoicePolza.ts'
 import { usePolzaVoiceDraft } from '../usePolzaVoiceDraft.ts'
 import './desktopChat.css'
@@ -15,6 +15,24 @@ type Props = {
   onRequireAuth: () => void
   onNavigate: (path: '/image' | '/video' | '/audio' | '/3d') => void
 }
+type MediaTariffRow = { id: string; available?: boolean; requiredPlans?: string[]; requiredPlanLabels?: Record<string, string> }
+
+function mergeMediaPreview<T extends MediaTariffRow>(published: T[], eligible: T[]): T[] {
+  const unique = new Map<string, T>()
+  for (const model of published) {
+    if (model.available !== false || !chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)) continue
+    const saved = unique.get(model.id)
+    unique.set(model.id, { ...model,
+      requiredPlans: [...new Set([...(saved?.requiredPlans || []), ...(model.requiredPlans || [])])],
+      requiredPlanLabels: { ...saved?.requiredPlanLabels, ...model.requiredPlanLabels },
+    })
+  }
+  for (const model of eligible) {
+    if (model.available !== false) unique.set(model.id, model)
+  }
+  return [...unique.values()]
+}
+
 type VoicePhase = 'idle' | 'requesting' | 'recording' | 'transcribing' | 'error'
 type ChatTheme = 'dark' | 'light'
 type ModelCategory = 'chat' | 'image' | 'video' | 'audio' | '3d'
@@ -206,7 +224,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   }, [imageModels, modelQuery])
   const visibleVideoModels = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('ru')
-    return videoModels.filter((model) => model.available !== false && (!query || `${model.name} ${model.description}`.toLocaleLowerCase('ru').includes(query)))
+    return videoModels.filter((model) => (model.available !== false || chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)) && (!query || `${model.name} ${model.description}`.toLocaleLowerCase('ru').includes(query)))
   }, [videoModels, modelQuery])
 
   useEffect(() => {
@@ -269,24 +287,18 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       .finally(() => {
         if (!controller.signal.aborted) setModelsLoading(false)
       })
-    void loadImageModels(controller.signal)
-      .then((imageCatalog) => {
-        if (imageCatalog) {
-          const unique = new Map<string, PhoneImageModel>()
-          Object.values(imageCatalog.modes || {}).forEach((mode) => (mode.models || []).forEach((model) => unique.set(model.id, model)))
-          setImageModels([...unique.values()])
-        }
-      })
-      .catch(() => undefined)
-    void loadPhoneVideoConfig(controller.signal)
-      .then((videoCatalog) => {
-        if (videoCatalog) {
-          const unique = new Map<string, PhoneVideoModel>()
-          Object.values(videoCatalog.modes || {}).forEach((items) => (items || []).forEach((model) => unique.set(model.id, model)))
-          setVideoModels([...unique.values()])
-        }
-      })
-      .catch(() => undefined)
+    const applyImages = (catalogue: PhoneImageCatalogue) => {
+      if (controller.signal.aborted) return
+      const modes = Object.values(catalogue.modes || {})
+      setImageModels(mergeMediaPreview(modes.flatMap((mode) => mode.publishedModels || []), modes.flatMap((mode) => mode.models || [])))
+    }
+    const applyVideos = (catalogue: PhoneVideoConfig) => {
+      if (controller.signal.aborted) return
+      const rows = Object.values(catalogue.modes || {}).flat()
+      setVideoModels(mergeMediaPreview(rows, rows))
+    }
+    void loadImageModels(controller.signal, applyImages).then(applyImages).catch(() => undefined)
+    void loadPhoneVideoConfig(controller.signal, applyVideos).then(applyVideos).catch(() => undefined)
     return () => { controller.abort(); catalogRefresh.current?.abort(); catalogRefresh.current = null }
   }, [authed, openThread])
   useEffect(() => {
@@ -1274,13 +1286,13 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               ) : modelCategory === 'image' ? (
                 visibleImageModels.length ? (
                   visibleImageModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => void chooseMediaModel('image', model.id)}>
+                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('image', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <ImagePlus />
                       </span>
                       <span className="model-item-copy">
                         <b>{model.label}</b>
-                        <small>{model.provider === 'comfyui' ? 'Базовая модель изображений' : 'Облачная модель изображений'}</small>
+                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.provider === 'comfyui' ? 'Базовая модель изображений' : 'Облачная модель изображений'}</small>
                       </span>
                       <em className={model.provider === 'comfyui' ? 'dc-daily-token' : 'dc-main-token'}>{model.tokenHint} ток.</em>
                       {current?.imageModelId === model.id && <Check />}
@@ -1292,13 +1304,13 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               ) : modelCategory === 'video' ? (
                 visibleVideoModels.length ? (
                   visibleVideoModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => void chooseMediaModel('video', model.id)}>
+                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('video', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <Video />
                       </span>
                       <span className="model-item-copy">
                         <b>{model.name}</b>
-                        <small>{model.description}</small>
+                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
                       </span>
                       <em className={model.provider === 'local_ltx' ? 'dc-daily-token' : 'dc-main-token'}>{model.publicPricing?.fromTokens || 0} ток.</em>
                       {current?.videoModelId === model.id && <Check />}

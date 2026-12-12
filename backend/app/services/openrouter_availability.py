@@ -33,6 +33,19 @@ def strict_nonnegative_price(value: Any) -> float | None:
     return None
 
 
+def confirmed_spendable_key(status: Any) -> bool:
+    if not isinstance(status, dict) or status.get("ok") is not True or status.get("configured") is not True:
+        return False
+    runtime = status.get("availability")
+    if isinstance(runtime, dict) and runtime.get("state") in BLOCKING_STATES | {SERVICE_ERROR_STATE}:
+        return False
+    wallet, key = status.get("credits"), status.get("data")
+    funds = strict_nonnegative_price(wallet.get("calculated_balance")) if isinstance(wallet, dict) and wallet.get("ok") is True else None
+    limit = key.get("limit_remaining") if isinstance(key, dict) else None
+    left = strict_nonnegative_price(limit)
+    return funds is not None and funds > 0 and (limit is None or (left is not None and left > 0))
+
+
 def _priced_rows(rows: Any) -> dict[str, tuple[dict[str, Any], float, float]]:
     priced = {}
     for row in rows if isinstance(rows, list) else ():
@@ -109,37 +122,110 @@ async def usable_text_prices(
                 latest = load_snapshot(conn).get("state")
             return {} if latest in BLOCKING_STATES or latest == SERVICE_ERROR_STATE else priced
 
-        failed_at = _parse_timestamp(snapshot.get("lastFailureAt"))
-        probe_until = strict_nonnegative_price(snapshot.get("probeUntil")) or 0
-        now = clock()
-        if raw is None or failed_at is None or now < failed_at + RECOVERY_COOLDOWN_SECONDS or now < probe_until:
-            return {}
         if fetch_key_status is None or fetch_fresh_catalog is None:
             return {}
-        # The compare-and-swap is committed before awaiting either network call.
-        # Other workers deny while the lease is active; a dead worker cannot lock it forever.
-        with connect() as conn:
-            claim = _swap_snapshot(conn, raw, {**snapshot, "probeId": uuid4().hex, "probeUntil": now + 45}, utc_now())
-        if claim is None:
-            return {}
-        try:
-            code, priced = await asyncio.wait_for(_recovery_probe(fetch_key_status, fetch_fresh_catalog), timeout=35)
-        except Exception:
-            code, priced = 503, {}
-        timestamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat()
-        next_snapshot = _without_probe(snapshot)
-        if priced:
-            # Read-only metadata is not evidence that paid generation succeeded.
-            next_snapshot.update(state="metadata_ready", ready=False)
-        else:
-            state = "billing_blocked" if code == 402 else "authorization_blocked" if code in {401, 403} else SERVICE_ERROR_STATE
-            next_snapshot.update(state=state, ready=False, lastStatusCode=code, lastFailureAt=timestamp)
-        with connect() as conn:
-            if _swap_snapshot(conn, claim, next_snapshot, timestamp) is None:
-                return {}  # newer failure/success replaced our claim; never submit stale results
+        priced = await _recover_transient(
+            connect, raw, snapshot, lambda: _recovery_probe(fetch_key_status, fetch_fresh_catalog),
+            empty={}, clock=clock,
+        )
         return priced if require_model is None else {key: value for key, value in priced.items() if key == require_model}
     except Exception:
         return {}
+
+
+async def _recover_transient(
+    connect: Callable[[], Any], raw: str | None, snapshot: dict[str, Any],
+    probe: Callable[[], Awaitable[tuple[int, Any]]], *, empty: Any,
+    clock: Callable[[], float], still_current: Callable[[], bool] | None = None,
+) -> Any:
+    failed_at = _parse_timestamp(snapshot.get("lastFailureAt"))
+    probe_until = strict_nonnegative_price(snapshot.get("probeUntil")) or 0
+    now = clock()
+    if raw is None or failed_at is None or now < failed_at + RECOVERY_COOLDOWN_SECONDS or now < probe_until:
+        return empty
+    # Comparisons share one leased DB row across media and chat; no DB lock during I/O.
+    with connect() as conn:
+        claim = _swap_snapshot(conn, raw, {**snapshot, "probeId": uuid4().hex, "probeUntil": now + 45}, utc_now())
+    if claim is None:
+        return empty
+    try:
+        code, result = await asyncio.wait_for(probe(), timeout=35)
+    except Exception:
+        code, result = 503, empty
+    timestamp = datetime.fromtimestamp(clock(), timezone.utc).isoformat()
+    next_snapshot = _without_probe(snapshot)
+    if still_current is not None and not still_current():
+        # A rotated key does not turn older supplier evidence into readiness or billing failure.
+        result = empty
+    elif result:
+        next_snapshot.update(state="metadata_ready", ready=False)
+    else:
+        state = "billing_blocked" if code == 402 else "authorization_blocked" if code in {401, 403} else SERVICE_ERROR_STATE
+        next_snapshot.update(state=state, ready=False, lastStatusCode=code, lastFailureAt=timestamp)
+    with connect() as conn:
+        if _swap_snapshot(conn, claim, next_snapshot, timestamp) is None:
+            return empty
+    return result
+
+
+async def usable_media_catalogue(
+    connect: Callable[[], Any],
+    *, read: Callable[[], Awaitable[list[dict[str, Any]]]],
+    recover: Callable[[], Awaitable[list[dict[str, Any]]]],
+    key_tag: Callable[[], bytes], clock: Callable[[], float] = _wall_clock,
+) -> list[dict[str, Any]]:
+    """Apply the shared outage recovery lease to verified, non-billable media reads."""
+    try:
+        tag = key_tag()
+        if not tag:
+            return []
+        # If another modality owns the shared recovery lease, keep this task
+        # pending for its authoritative outcome instead of publishing a false outage.
+        deadline = asyncio.get_running_loop().time() + 34
+        while key_tag() == tag:
+            with connect() as conn:
+                raw = _raw_snapshot(conn)
+                snapshot = _decode_snapshot(raw)
+            state = snapshot.get("state")
+            if state in BLOCKING_STATES:
+                return []
+            if state != SERVICE_ERROR_STATE:
+                break
+            if (strict_nonnegative_price(snapshot.get("probeUntil")) or 0) <= clock():
+                async def probe() -> tuple[int, list[dict[str, Any]]]:
+                    rows = await recover()
+                    return (200 if rows else 503), rows
+                rows = await _recover_transient(
+                    connect, raw, snapshot, probe, empty=[], clock=clock,
+                    still_current=lambda: key_tag() == tag,
+                )
+                if rows:
+                    return rows
+                with connect() as conn:
+                    latest = load_snapshot(conn)
+                if latest.get("state") == SERVICE_ERROR_STATE and not latest.get("probeId"):
+                    return []
+                continue
+            if asyncio.get_running_loop().time() >= deadline:
+                return []
+            await asyncio.sleep(.2)
+        else:
+            return []
+        rows = await read()
+        with connect() as conn:
+            state = load_snapshot(conn).get("state")
+        return rows if key_tag() == tag and state not in BLOCKING_STATES | {SERVICE_ERROR_STATE} else []
+    except Exception:
+        return []
+
+
+async def recovery_key_observation(fetch: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
+    """Permit checking fresh supplier metadata after lease; preserve every hard denial."""
+    status = await fetch()
+    availability = status.get("availability")
+    if isinstance(availability, dict) and availability.get("state") == SERVICE_ERROR_STATE:
+        return {**status, "availability": {**availability, "state": "checking_metadata"}}
+    return status
 
 
 async def _recovery_probe(

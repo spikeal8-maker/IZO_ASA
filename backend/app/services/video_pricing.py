@@ -84,22 +84,31 @@ def visible_models(
     mode: str,
     plan: str,
     is_admin: bool,
+    *,
+    public_plan_labels: dict[str, str] | None = None,
+    locked_preview_supplier_ready: bool = False,
 ) -> list[dict[str, Any]]:
-    """Return published operation models and mark tariff eligibility explicitly."""
+    """Separate authorized models from verified, plan-locked catalogue previews."""
 
     published = set(config.get("published") or [])
     enabled = set((config.get("enabled") or {}).get(mode) or []).intersection(published)
-    tier = set((((config.get("access") or {}).get(mode) or {}).get(plan)) or [])
+    access = (config.get("access") or {}).get(mode) or {}
+    tier = set(access.get(plan) or ())
     visible: list[dict[str, Any]] = []
     for model in catalog:
         model_id = str(model.get("id") or "")
         if model_id not in enabled or mode not in (model.get("modes") or []):
             continue
         available = is_admin or model_id in tier
+        required = {key: title for key, title in (public_plan_labels or {}).items() if key != "admin"
+                    and isinstance(access.get(key), list) and model_id in access[key]}
+        if not available and public_plan_labels is not None and (not required or not locked_preview_supplier_ready):
+            continue
         visible.append({
             **model,
             "available": available,
             "unavailableReason": "" if available else "Недоступна на вашем тарифе",
+            **({"requiredPlans": list(required), "requiredPlanLabels": required} if not available and required else {}),
         })
     return visible
 

@@ -1,3 +1,4 @@
+import { recoverProviderCatalogue, studioUpgradePlanLabel } from './profileSupport'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import {
@@ -36,6 +37,8 @@ type VideoEstimate = {
 }
 type VideoModel = {
   available?: boolean
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
   id: string
   provider?: string
   name: string
@@ -48,6 +51,7 @@ type VideoModel = {
   publicPricing?: { fromTokens?: number | null; examples?: VideoPriceExample[] }
 }
 type VideoConfig = {
+  providerCataloguePending?: boolean
   modes: Record<VideoMode, VideoModel[]>
   plan: string
   videoSlots: number
@@ -319,6 +323,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     (catalog?.modes[candidateMode] || []).filter((item) =>
       item.id !== POLZA_VIDEO && item.available !== false && visibility[candidateMode]?.[item.id] !== false
     ), [visibility])
+  const lockedVideoModels = (config?.modes[mode] || []).filter((model) => model.available === false && studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
+  const lockedVideoLinks = lockedVideoModels.map((model) => <a className="video-tariff-locked" key={model.id} href="/profile/tariffs"><strong>{model.name}</strong><small>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</small></a>)
   const models = useMemo(() => {
     const regular = catalogForMode(config, mode)
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
@@ -371,8 +377,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   }, [])
 
   useEffect(() => {
+    const controller = new AbortController()
+    const loadConfig = () => apiFetch('/video/config', { signal: controller.signal })
     Promise.all([
-      apiFetch('/video/config'),
+      loadConfig(),
       apiFetch('/video/history?limit=40'),
       apiFetch('/gallery/items?limit=40&filter=image'),
       apiFetch('/feed?type=new&limit=10'),
@@ -389,6 +397,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       else {
         const nextConfig = await configResponse.json() as VideoConfig
         setConfig(nextConfig)
+        void recoverProviderCatalogue(nextConfig, async () => {
+          const response = await loadConfig(); if (!response.ok) throw new Error('Unconfirmed catalogue')
+          return await response.json() as VideoConfig
+        }, setConfig, controller.signal)
         const candidates = catalogForMode(nextConfig, initialMode)
         const storedModel = candidates.find((item) => item.id === String(initialDraft.modelId || ''))
         const ranked = [...candidates].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999))
@@ -404,7 +416,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       if (feedResponse.ok) {
         setFeedHistory(normalizeVideoFeedHistory(await feedResponse.json()))
       }
-    }).catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false))
+    }).catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [catalogForMode, initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults])
 
   useEffect(() => {
@@ -1101,9 +1114,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
               </button>
             })}</div>
             <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small className={tokenVisualClass(selectedTokenKind)}>{shortModelName(selectedModel)} · {publicModelRate(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
-            {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}</div>}
+            {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}{lockedVideoLinks}</div>}
           </section>
-        </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}</div>}
+        </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
         {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}

@@ -2,7 +2,31 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable
+import asyncio
+from typing import Any, Awaitable, Callable, Iterable
+
+import httpx
+
+from . import openrouter_availability
+
+
+async def verified_image_cloud_rows(
+    published_ids: set[str], priced_ids: set[str], *,
+    get_key: Callable[[], Awaitable[dict[str, Any]]], get_catalog: Callable[[], Awaitable[list[dict[str, Any]]]],
+    seconds: float = 3.0,
+) -> list[dict[str, Any]]:
+    candidates = published_ids & priced_ids
+    if not candidates:
+        return []
+    try:
+        async with asyncio.timeout(seconds):
+            if not openrouter_availability.confirmed_spendable_key(await get_key()):
+                return []
+            rows = await get_catalog()
+            return [row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)
+                    and row["id"] in candidates and row.get("endpointVerified") is True]
+    except (TimeoutError, OSError, TypeError, ValueError, httpx.HTTPError):
+        return []
 
 
 def _valid_model_id(value: Any) -> str | None:
@@ -117,7 +141,10 @@ def public_access_for_plan(
     quality_presets: Iterable[str],
     option_builder: Callable[[str, dict[str, Any] | None], dict[str, Any]],
     quality_model: Callable[[dict[str, Any], str, str, str], str | None],
+    verified_cloud_ids: set[str] | None = None,
+    tariff_titles: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    valid_plans = tuple(valid_plans)
     if plan not in valid_plans:
         plan = "mini"
     capabilities = {item.get("id"): item for item in (capability_catalog or []) if item.get("id")}
@@ -143,6 +170,7 @@ def public_access_for_plan(
         ids = ["server:local_flux_klein"]
         published_ids = ["server:local_flux_klein"]
         mode_access = access.get(mode) if isinstance(access.get(mode), dict) else {}
+        plans_by_id: dict[str, list[str]] = {}
         mode_enabled = enabled.get(mode) if isinstance(enabled.get(mode), list) else sorted({
             model_id
             for tier_ids in mode_access.values() if isinstance(tier_ids, list)
@@ -151,7 +179,10 @@ def public_access_for_plan(
         for model_id in mode_enabled:
             capability = capabilities.get(model_id)
             compatible = not capability_catalog or (capability is not None and mode in (capability.get("modes") or []))
-            if model_id in published and model_id not in published_ids and compatible:
+            plans_by_id[model_id] = [tier for tier in valid_plans if tier != "admin"
+                                     and isinstance(mode_access.get(tier), list) and model_id in mode_access[tier]]
+            confirmed = verified_cloud_ids is None or (model_id in verified_cloud_ids and bool(plans_by_id[model_id]))
+            if model_id in published and model_id not in published_ids and compatible and confirmed:
                 published_ids.append(model_id)
         tier_ids = mode_access.get(plan) if isinstance(mode_access.get(plan), list) else []
         for model_id in tier_ids:
@@ -159,6 +190,13 @@ def public_access_for_plan(
                 ids.append(model_id)
         models = [option_builder(model_id, capabilities.get(model_id)) for model_id in ids]
         published_models = [option_builder(model_id, capabilities.get(model_id)) for model_id in published_ids]
+        if verified_cloud_ids is not None:
+            for option in published_models:
+                model_id = option["id"]
+                if model_id not in ids:
+                    plans = plans_by_id[model_id]
+                    option.update(available=False, requiredPlans=plans,
+                                  requiredPlanLabels={tier: (tariff_titles or {}).get(tier, "") for tier in plans})
         tariff_defaults = tariff.get("model_defaults") if isinstance(tariff.get("model_defaults"), dict) else {}
         presets: dict[str, str] = {}
         for preset in quality_presets:

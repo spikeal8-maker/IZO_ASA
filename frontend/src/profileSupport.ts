@@ -49,9 +49,49 @@ export type ModelOption = {
   releasedAt?: number | null
   supportedResolutionIds?: string[]
   generation?: ModelGenerationContract
+  available?: boolean
+  requiredPlans?: string[]
+  requiredPlanLabels?: Record<string, string>
 }
 
 export const tariffKeys: TariffKey[] = ['free', 'mini', 'plus', 'pro', 'business']
+type PendingProviderCatalogue = { providerCataloguePending?: boolean }
+
+export async function recoverProviderCatalogue<T extends PendingProviderCatalogue>(
+  first: T,
+  load: () => Promise<T>,
+  apply: (catalogue: T) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (first.providerCataloguePending !== true) return
+  const stop = performance.now() + 50_000
+  for (const ms of [350, 700, 1_300, 2_500, 4_000, 6_000, 7_000, 7_000]) {
+    if (signal?.aborted || performance.now() + ms >= stop) return
+    await new Promise<void>((resolve) => {
+      const finish = () => { window.clearTimeout(timer); signal?.removeEventListener('abort', finish); resolve() }
+      const timer = window.setTimeout(finish, ms)
+      signal?.addEventListener('abort', finish, { once: true })
+      if (signal?.aborted) finish()
+    })
+    if (signal?.aborted) return
+    try {
+      const catalogue = await load()
+      if (signal?.aborted) return
+      if (catalogue.providerCataloguePending !== true) { apply(catalogue); return }
+    } catch { /* Preserve local models during temporary transport failure. */ }
+  }
+}
+
+export function hasStudioUpgrade(model: ModelOption): boolean {
+  return model.available === false && Boolean(studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
+}
+
+export function studioUpgradePlanLabel(plans?: string[], labels?: Record<string, string>): string {
+  const valid = Array.isArray(plans) ? plans.filter((id): id is TariffKey => tariffKeys.includes(id as TariffKey)) : []
+  const names = valid.map((id) => labels?.[id]?.trim() || DEFAULT_TARIFFS[id].title)
+  return names.length ? `Доступна на тарифе: ${names.join(', ')} · Выбрать тариф` : ''
+}
+
 export const qualityPresets: QualityPreset[] = ['fast', 'standard', 'max']
 export const qualityPresetLabels: Record<QualityPreset, string> = {
   fast: 'Быстро',
@@ -344,6 +384,9 @@ export function normalizeModelAccess(input: unknown, fallbackPlan: TariffKey = '
         releasedAt: typeof item.releasedAt === 'number' && item.releasedAt > 0 ? item.releasedAt : null,
         supportedResolutionIds: normalizeResolutionIds(item.supportedResolutionIds, fallback.supportedResolutionIds || fullResolutions),
         generation,
+        available: item.available,
+        requiredPlans: Array.isArray(item.requiredPlans) ? item.requiredPlans : undefined,
+        requiredPlanLabels: item.requiredPlanLabels,
       }
     })
     const models = normalizeOptions(rawModels)
