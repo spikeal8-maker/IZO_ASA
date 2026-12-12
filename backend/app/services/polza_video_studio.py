@@ -76,10 +76,18 @@ class Studio:
     reserve_storage: Callable
     debit: Callable
 
-    def offer(self, user_id: str) -> dict:
+    def offer(self, user_id: str, *, check_funds: Callable[[Decimal], bool] | None = None) -> dict:
         self._user(user_id)
         with closing(self.connect()) as conn:
-            return self._sale(conn,user_id).public()
+            sale = self._sale(conn,user_id)
+            public = sale.public()
+            self._require_funds(sale, check_funds)
+            return public
+
+    @staticmethod
+    def _require_funds(sale: Sale, check_funds: Callable[[Decimal], bool] | None) -> None:
+        if check_funds is not None and not check_funds(sale.supplier.clip_rub):
+            raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
 
     @staticmethod
     def _user(user_id: str) -> None:
@@ -92,14 +100,34 @@ class Studio:
             raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
         return sale
 
-    def submit(self, user_id: str, req: Request, *, key: str, quote_id: str,
-               check_new: Callable[[], None] | None = None) -> dict:
+    def _admission(self, user_id: str, req: Request, key: str, quote_id: str) -> dict:
         self._user(user_id)
         if (type(key) is not str or not _ID.fullmatch(key)
                 or type(quote_id) is not str or not _SHA.fullmatch(quote_id)):
             raise VideoStudioError(422,"POLZA_VIDEO_INVALID_REQUEST")
-        snapshot = req.snapshot(quote_id)
-        admission = dict(trusted_user_id=user_id,idempotency_key=key,normalized_request=snapshot)
+        return dict(trusted_user_id=user_id,idempotency_key=key,normalized_request=req.snapshot(quote_id))
+
+    def preflight(self, user_id: str, req: Request, *, key: str, quote_id: str,
+                  check_new: Callable[[], None]) -> dict | None:
+        """Resolve exact replay or validate a new purchase before any remote balance check."""
+        admission = self._admission(user_id,req,key,quote_id)
+        try:
+            with closing(self.connect()) as conn:
+                existing = lookup_generation_admission(conn,**admission)
+                if existing is not None:
+                    return existing.response
+                check_new()
+                if self._sale(conn,user_id).public()["fingerprint"] != quote_id:
+                    raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
+        except IdempotencyConflict:
+            raise VideoStudioError(409,"POLZA_VIDEO_ATTEMPT_CONFLICT") from None
+        return None
+
+    def submit(self, user_id: str, req: Request, *, key: str, quote_id: str,
+               check_new: Callable[[], None] | None = None,
+               check_funds: Callable[[Decimal], bool] | None = None) -> dict:
+        admission = self._admission(user_id,req,key,quote_id)
+        snapshot = admission["normalized_request"]
 
         def create(conn):
             # Eligibility guards new spending only. An authenticated owner can still learn the
@@ -110,6 +138,7 @@ class Studio:
             public = sale.public()
             if public["fingerprint"] != quote_id:
                 raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
+            self._require_funds(sale, check_funds)
             user = conn.execute("SELECT * FROM users WHERE id=?",(user_id,)).fetchone()
             if user is None:
                 raise VideoStudioError(403,"POLZA_VIDEO_UNAVAILABLE")

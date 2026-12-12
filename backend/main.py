@@ -7955,12 +7955,10 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     internal_user_id = trusted["internal_user_id"]
     session_id = trusted.get("session_id")
     polza_key = lambda: OPENROUTER_SECRET_STORE.get("polza_api_key") or ""
-    polza_quote = partial(polza_image_runtime.app_quote, HTTPException, polza_key)
+    polza_quote = partial(polza_image_runtime.app_quote, HTTPException, polza_key, state=request.app.state)
     if req.provider == "polza" and request.headers.get("X-IZO-Image-Quote-Only") == "1":
         require_generation_social_verification(trusted, req)
-        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
-        with closing(db()) as conn:
-            return polza_image_runtime.public_quote(polza_quote(conn, req, user_id))
+        return polza_image_runtime.public_quote(await polza_image_runtime.app_ready_quote(HTTPException, polza_key, db, request.app.state, req, user_id))
     idempotency_key = request.headers.get("Idempotency-Key")
     if req.provider == "polza" and not idempotency_key:
         raise HTTPException(400, "POLZA_IMAGE_IDEMPOTENCY_REQUIRED")
@@ -8050,9 +8048,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     elif req.provider == "polza":
         if not expected_polza_quote:
             raise HTTPException(400, "POLZA_IMAGE_QUOTE_REQUIRED")
-        await polza_image_runtime.require_submit_ready(HTTPException, polza_key)
-        with closing(db()) as conn:
-            token_cost = polza_quote(conn, req, user_id, expected_polza_quote).tokens
+        token_cost = (await polza_image_runtime.app_ready_quote(HTTPException, polza_key, db, request.app.state, req, user_id, expected_polza_quote)).tokens
     else:
         token_cost = estimate_token_cost(req)
     # FaceSwap lora auto-selection is handled by choose_faceswap_lora() inside
@@ -16811,7 +16807,7 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
     record_event=record_event_log,
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
-app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification))
+app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification, balance_key=lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET) or ""))
 app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(
     require_trusted_admin=lambda request: require_trusted_admin(request),

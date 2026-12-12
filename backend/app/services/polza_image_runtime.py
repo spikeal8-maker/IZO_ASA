@@ -13,6 +13,9 @@ import sqlite3
 import stat
 
 from ..integrations.polza import PolzaTransportError
+from ..integrations.polza_balance import check_polza_key
+from ..integrations.polza_health import for_application
+from ..security.secret_store import SecretStoreError
 from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageStatus, SOCKET_ENV, SOCKET_PATH, submit_evidence, validate_image_prompt
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
@@ -130,10 +133,14 @@ async def _artifact(status, transport, quote, job_id, save_original, create_thum
     return Outcome("ready", status.id, status.cost_rub, files)
 
 
-def app_quote(error, key, conn: sqlite3.Connection, req, user_id: str, expected_quote: str | None = None):
+def app_quote(error, key, conn: sqlite3.Connection, req, user_id: str, expected_quote: str | None = None,
+              *, state=None):
     try:
-        return admission_preflight(conn, req=req, user_id=user_id, expected_quote=expected_quote,
-            api_key=key())
+        quote = admission_preflight(conn, req=req, user_id=user_id, expected_quote=expected_quote,
+            api_key=_key_or_empty(key))
+        if state is not None and not _available(state, key, quote.supplier_rub):
+            raise PermissionError("POLZA_IMAGE_FUNDS_UNVERIFIED")
+        return quote
     except (PermissionError, ValueError, PolzaCatalogError) as exc:
         code = str(exc)
         if code == "POLZA_IMAGE_QUOTE_CHANGED":
@@ -148,7 +155,7 @@ async def app_submit_ready(key) -> bool:
     if os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1":
         return False
     try:
-        return await PolzaImagePrivateTransport(api_key=key()).ready()
+        return await PolzaImagePrivateTransport(api_key=_key_or_empty(key)).ready()
     except PolzaTransportError:
         return False
 
@@ -157,6 +164,39 @@ async def require_submit_ready(error, key) -> None:
     if not await app_submit_ready(key):
         raise error(503, "IMAGE_GENERATION_UNAVAILABLE")
 
+
+def _key_or_empty(key) -> str:
+    try:
+        return key() or ""
+    except SecretStoreError:
+        return ""
+
+
+def _available(state, key, amount: Decimal) -> bool:
+    health = getattr(state, "izo_polza_provider_health", None)
+    return health is not None and health.allows_new(_key_or_empty(key), amount)
+
+
+async def app_ready_quote(error, key, connect, state, req, user_id: str,
+                          expected_quote: str | None = None) -> ImageQuote:
+    """Validate current eligibility before a read-only refresh, then recheck quote and budget."""
+    def local_quote(*, use_health: bool):
+        with closing(connect()) as conn:
+            return app_quote(error, key, conn, req, user_id, expected_quote,
+                             state=state if use_health else None)
+
+    await asyncio.to_thread(local_quote, use_health=False)
+    await require_submit_ready(error, key)
+    health = for_application(state)
+
+    async def current_key() -> str:
+        return await asyncio.to_thread(_key_or_empty, key)
+
+    try:
+        await asyncio.wait_for(health.refresh(current_key, check_polza_key), 2)
+    except asyncio.TimeoutError:
+        pass
+    return await asyncio.to_thread(local_quote, use_health=True)
 
 def admission_billing(conn, req, user_id, expected_quote, *, quote, alternate, error):
     """Select the billing record and enforce the bound under the admission writer lock."""
