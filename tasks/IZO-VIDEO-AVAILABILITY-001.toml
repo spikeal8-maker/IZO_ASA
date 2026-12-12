@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-VIDEO-AVAILABILITY-001"
+baseSha = "b9024c27532eb5eb559ba070a87be1404f4bcee3"
+goal = "Hide models unavailable to the current user from native phone and desktop video selection."
+userOutcome = "Only selectable video models are listed and changing mode cannot select a locked model."
+beforeScenario = "The API marks out-of-tariff models unavailable but the mobile and desktop pickers still display them."
+afterScenario = "Both pickers filter explicitly unavailable models before default, current and restored choices, and keep recovery independent of quote visibility."
+nonGoals = [
+  "No billing or tariff change, no new models, no provider request, no API or history retention change.",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "tasks/IZO-VIDEO-AVAILABILITY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "video"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 300
+acceptance = [
+  "Hide locked choices and offerless Polza in both surfaces, disable submission with no model, preserve retry with no catalogue and no quote, preserve reset after accepted original, no duplicate fixture dispatch.",
+]
+requiredEvidence = [
+  "Exact frontend build, independently reproduced RED base then GREEN both, real desktop/mobile Playwright on synthetic accounts and no live spend, exact required CI, review, isolated release verification and public site checks.",
+]
+targetedTests = [
+  "frontend/e2e-polza-video-purchase.mjs",
+]
+fileGrowthExpectations = [
+  "Two scoped selectors and their existing tests only.",
+]
+forbiddenOperations = [
+  "No paid calls, credentials, data/schema, admin activation or billing changes.",
+]
+rollbackBoundary = "Revert frontend release only; backend image, job state, settings and release data are unchanged."
