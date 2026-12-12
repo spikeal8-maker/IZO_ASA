@@ -24,6 +24,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-IMAGE-OTHER-TARIFF-001.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -62,3 +63,8 @@ forbiddenOperations = [
   "Do not consume external provider credits, touch production DB/media or enable any offer during verification.",
 ]
 rollbackBoundary = "Revert frontend and the backward-compatible read-only preview shape; existing paid admissions, credits and jobs remain intact."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh computed source fingerprint after the one-line published quote route change; no change to audited routes or rules."
+recordedAtUtc = "2026-12-12T20:06:55.721078Z"
