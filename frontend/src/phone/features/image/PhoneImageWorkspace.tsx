@@ -86,7 +86,7 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
   const [faceStrength, setFaceStrength] = useState(75)
   const [faceLora, setFaceLora] = useState<{ id: string; triggerWord?: string } | null>(null)
   const [outpaint, setOutpaint] = useState<PhoneOutpaint>({ left: 0, right: 256, top: 0, bottom: 0 })
-  const [models, setModels] = useState<PhoneImageModel[]>([])
+  const [catalog, setCatalog] = useState<{ mode: PhoneImageMode; models: PhoneImageModel[] } | null>(null)
   const [modelId, setModelId] = useState('server:local_flux_klein')
   const [result, setResult] = useState('')
   const [resultId, setResultId] = useState('')
@@ -100,19 +100,23 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
   const sketchChange = useMemo(() => (value: string) => setSketch(value), [])
   const editorMode = (): PhoneImageMode => tab === 'describe' ? 'text_to_image' : tab === 'draw' ? 'paint' : editorTool === 'face' ? 'edit' : editorTool === 'mask' ? 'inpaint' : editorTool === 'outpaint' ? 'outpaint' : editorTool === 'remove_background' ? 'remove_background' : sources.length > 1 ? 'edit' : 'image_to_image'
 
+  const activeMode = editorMode()
   useEffect(() => {
     const controller = new AbortController()
     void loadImageModels(controller.signal).then((access) => {
-      const mode = editorMode()
-      const row = access.modes?.[mode]
-      const values = row?.models || []
-      setModels(values)
-      if (!values.some((item) => item.id === modelId)) setModelId(row?.presets?.fast || values[0]?.id || 'server:local_flux_klein')
-    }).catch((caught) => setError(caught instanceof Error ? caught.message : 'Не удалось загрузить модели.'))
+      if (controller.signal.aborted) return
+      const row = access.modes?.[activeMode]
+      const values = Array.isArray(row?.models) ? row.models : []
+      setCatalog({ mode: activeMode, models: values })
+      const preferred = values.find((item) => item.id === row?.presets?.fast)
+      setModelId((current) => values.some((item) => item.id === current) ? current : preferred?.id || values[0]?.id || '')
+    }).catch((caught) => {
+      if (controller.signal.aborted) return
+      setCatalog(null)
+      setError(caught instanceof Error ? caught.message : 'Не удалось загрузить модели.')
+    })
     return () => controller.abort()
-  // editorMode is derived only from the dependencies below.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorTool, modelId, sources.length, tab])
+  }, [activeMode])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -126,12 +130,14 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
     return () => controller.abort()
   }, [])
 
-  const model = models.find((item) => item.id === modelId) || models[0] || { id: 'server:local_flux_klein', label: 'ИЗО Base', provider: 'comfyui' as const, modelProfile: 'local_flux_klein', tokenHint: 1, supportedResolutionIds: [] }
+  const models = catalog?.mode === activeMode ? catalog.models : []
+  const model = models.find((item) => item.id === modelId) || models[0]
   const selectedSize = sizes[ratio][tier]
-  const tierAvailable = (value: Tier) => !model.supportedResolutionIds?.length || model.supportedResolutionIds.includes(sizes[ratio][value][0])
+  const tierAvailable = (value: Tier) => !!model && (!model.supportedResolutionIds?.length || model.supportedResolutionIds.includes(sizes[ratio][value][0]))
   const style = I2I_STYLES.find((item) => item.id === styleId)
 
   const generate = async () => {
+    if (!model) return
     const mode = editorMode()
     const promptRequired = mode !== 'remove_background' && mode !== 'outpaint'
     if ((promptRequired && !prompt.trim()) || busy || offline) { if (promptRequired && !prompt.trim()) setError('Опишите, что нужно создать или изменить.'); return }
@@ -166,12 +172,12 @@ export default function PhoneImageWorkspace({ offline }: { offline: boolean }) {
 
       <input ref={fileRef} hidden multiple type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { try { const added = await Promise.all(Array.from(event.target.files || []).slice(0, 4 - sources.length).map(fileToPhoneImage)); setSources((value) => [...value, ...added].slice(0, 4)); setTab('edit') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } event.target.value = '' }} />
       {tab === 'edit' && <PhoneImageEditor tool={editorTool} setTool={setEditorTool} source={sources[0]} faceStrength={faceStrength} setFaceStrength={setFaceStrength} mask={mask} setMask={setMask} outpaint={outpaint} setOutpaint={setOutpaint} />}
-      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => setPrompt(event.target.value)} /><button type="button" disabled={busy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}<em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em></button></div>
+      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => setPrompt(event.target.value)} /><button type="button" disabled={!model || busy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button></div>
       {error && <div className="phone-image-error">{error}<button type="button" aria-label="Закрыть" onClick={() => setError('')}><X /></button></div>}
       {notice && <div className="phone-image-notice">{notice}<button type="button" aria-label="Закрыть уведомление" onClick={() => setNotice('')}><X /></button></div>}
 
       <section className="phone-image-options"><h2>Формат и качество</h2><div className="phone-image-ratios">{(['1:1', '9:16', '16:9', '3:2'] as Ratio[]).map((value) => <button className={ratio === value ? 'active' : ''} type="button" key={value} onClick={() => setRatio(value)}>{value}</button>)}</div><div className="phone-image-tiers">{(['SD', 'HD', 'Full HD', '4K'] as Tier[]).map((value) => <button className={tier === value ? 'active' : ''} disabled={!tierAvailable(value)} type="button" key={value} onClick={() => setTier(value)}><b>{value === 'Full HD' ? 'FHD' : value}</b><small>{sizes[ratio][value][1]}×{sizes[ratio][value][2]}</small></button>)}</div>
-        <label>Модель<select value={model.id} onChange={(event) => setModelId(event.target.value)}>{models.length ? models.map((item) => <option value={item.id} key={item.id}>{item.label} · {item.tokenHint} ток.</option>) : <option value={model.id}>{model.label} · {model.tokenHint} ток.</option>}</select><small>{model.provider === 'comfyui' ? 'Базовая модель ИЗО АСА на этом сервере' : 'Расширенная модель для особых задач'}</small></label>
+        <label>Модель<select disabled={!model} value={model?.id || ''} onChange={(event) => setModelId(event.target.value)}>{models.length ? models.map((item) => <option value={item.id} key={item.id}>{item.label} · {item.tokenHint} ток.</option>) : <option value="">Нет моделей</option>}</select><small>{!model ? '' : model.provider === 'comfyui' ? 'Базовая модель ИЗО АСА на этом сервере' : 'Расширенная модель для особых задач'}</small></label>
       </section>
 
       <section className="phone-image-styles"><h2>Стиль</h2><div><button className={!styleId ? 'active none' : 'none'} type="button" onClick={() => setStyleId('')}><Check /><span>Нет</span></button>{I2I_STYLES.map((item) => <button className={styleId === item.id ? 'active' : ''} type="button" key={item.id} onClick={() => setStyleId(item.id)}><img src={item.preview.female} alt="" /><span>{styleShortLabel(item, 'ru')}</span></button>)}</div></section>

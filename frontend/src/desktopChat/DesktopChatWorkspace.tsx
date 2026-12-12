@@ -195,8 +195,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   }, [threadQuery, threads])
   const visibleModels = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('ru')
-    const filtered = query ? models.filter((model) => `${model.name} ${model.description || ''}`.toLocaleLowerCase('ru').includes(query)) : models
-    return [...filtered].sort((left, right) => Number(left.available === false) - Number(right.available === false))
+    return models.filter((model) => model.available !== false
+      && (!query || `${model.name} ${model.description || ''}`.toLocaleLowerCase('ru').includes(query)))
   }, [modelQuery, models])
   const visibleImageModels = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('ru')
@@ -204,7 +204,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   }, [imageModels, modelQuery])
   const visibleVideoModels = useMemo(() => {
     const query = modelQuery.trim().toLocaleLowerCase('ru')
-    return videoModels.filter((model) => !query || `${model.name} ${model.description}`.toLocaleLowerCase('ru').includes(query))
+    return videoModels.filter((model) => model.available !== false && (!query || `${model.name} ${model.description}`.toLocaleLowerCase('ru').includes(query)))
   }, [videoModels, modelQuery])
 
   useEffect(() => {
@@ -255,7 +255,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       })
     void loadChatModels(controller.signal)
       .then((catalog) => {
-        setModels((existing) => (catalog.models.length ? catalog.models : existing))
+        setModels(catalog.models)
         setModelId((selected) => currentIdRef.current ? selected : catalog.defaultModel)
       })
       .catch((caught) => {
@@ -390,7 +390,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       // cached at workspace load is never submitted.
       const catalog = await loadChatModels()
       const freshDefault = freshDefaultModel(catalog)
-      setModels((existing) => (catalog.models.length ? catalog.models : existing))
+      setModels(catalog.models)
       const thread = await createChatThread(freshDefault)
       setModelId(thread.chatModelId)
       setThreads((items) => [thread, ...items])
@@ -510,7 +510,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     if (text.length > 4000) return
     if (!authed) return onRequireAuth()
     const rawContent = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
-    if (!rawContent || busy || selectedModel?.available === false) return
+    if (!rawContent || busy || !selectedModel || selectedModel.available === false) return
     let thread = current
     try {
       if (!thread) {
@@ -1179,7 +1179,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               >
                 <Mic />
               </button>
-              <button className="dc-send" type="button" aria-label="Отправить" disabled={busy || (!text.trim() && !images.length)} onClick={() => void submit()}>
+              <button className="dc-send" type="button" aria-label="Отправить" disabled={busy || (authed && (!selectedModel || selectedModel.available === false)) || (!text.trim() && !images.length)} onClick={() => void submit()}>
                 <Send />
               </button>
             </div>

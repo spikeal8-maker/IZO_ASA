@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-CHAT-IMAGE-AVAILABILITY-001"
+baseSha = "f91e40d881191d8c4f1d90c2d0a45536cd8afc4a"
+goal = "Hide models denied by the user-facing catalogue and avoid generation with an unknown or empty current selection."
+userOutcome = "Text/image pickers show allowed choices only; old chat history stays readable without unauthorized resubmission."
+beforeScenario = "Desktop and phone chat render grey locked entries, desktop image Studio exposes models from other tariffs, and phone Image offers a hardcoded model when the catalogue is empty."
+afterScenario = "The same selection rule hides locked entries across chat/STUDIO, current phone image mode requires a model from its allowed catalogue, and disabled old chat selection cannot send."
+nonGoals = [
+  "No billing, provider, catalogue format, authentication, retail policy, history storage, or other project changes.",
+]
+declaredFiles = [
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/e2e-chat-fresh-default.mjs",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-image-model-availability.mjs",
+  "tasks/IZO-CHAT-IMAGE-AVAILABILITY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "ops/**",
+  "tools/**",
+  "architecture/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "studio"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 4
+maxChangedLines = 310
+acceptance = [
+  "Only eligible model choices on desktop/native phone, fail closed with no image catalogue, explicitly blocked model cannot send from old thread, normal default and saved history preserved.",
+]
+requiredEvidence = [
+  "Exact source targeted lint and build, ordinary-account fixture browser RED baseline then GREEN, all required CI and isolated staging on exact candidate, no paid calls.",
+]
+targetedTests = [
+  "frontend/e2e-chat-fresh-default.mjs",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "No growth in protected newUi; provider/admin business logic not touched.",
+]
+forbiddenOperations = [
+  "No paid calls, credentials, operator switches, public account data, backup or backend restart.",
+]
+rollbackBoundary = "Revert frontend static release only; backend, DB, bridge, settings unchanged."

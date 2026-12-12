@@ -254,7 +254,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
   const submit = async () => {
     if (text.length > 4000) return
     const content = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
-    if (!content || busy || submitting.current || offline) return
+    if (!content || busy || submitting.current || offline || !selectedModel || selectedModel.available === false) return
     if (search && (!canSearch || !text.trim())) {
       setError('Для поиска выберите доступную локальную модель и введите запрос.')
       return
@@ -384,7 +384,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
         <button type="button" aria-label="Добавить изображение" onClick={() => fileRef.current?.click()}><Plus /></button>
         <button className={selectedModel?.tokenKind === 'main' ? 'phone-chat-model main' : 'phone-chat-model daily'} type="button" onClick={() => setModelOpen(true)}><Settings2 /><span>{selectedModel?.name || 'ИЗО Чат'}</span><ChevronDown /></button>
         <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" disabled={polzaVoice.busy} onPointerDown={(event) => { if (polzaVoice.busy) return; event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
-        <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
+        <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || !selectedModel || selectedModel.available === false || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
       </div>
       {canSearch && <button className="phone-chat-search" type="button" aria-pressed={search} disabled={busy || offline}
         onClick={() => { setSearchContext((value) => value === searchKey ? null : searchKey); inputRef.current?.focus() }}><Search /> Найти в интернете</button>}
@@ -403,6 +403,6 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
       )}
     </footer>
 
-    {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Ответы и стоимость</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} disabled={model.available === false} onClick={() => void selectModel(model)}><span><b>{model.name}</b><small>{model.available === false ? model.unavailableReason : model.priceGuidance || model.description} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span><em className={phoneTokenClass(model.tokenKind === 'main' ? 'main' : 'daily')}>{model.usageBased ? 'по факту' : model.tokenCost > 0 ? `${model.tokenCost} ток.` : 'Базовая'}</em>{model.id === modelId && <Check />}</button>)}</section></div>}
+    {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Ответы и стоимость</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.filter((model) => model.available !== false).map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} disabled={model.available === false} onClick={() => void selectModel(model)}><span><b>{model.name}</b><small>{model.available === false ? model.unavailableReason : model.priceGuidance || model.description} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span><em className={phoneTokenClass(model.tokenKind === 'main' ? 'main' : 'daily')}>{model.usageBased ? 'по факту' : model.tokenCost > 0 ? `${model.tokenCost} ток.` : 'Базовая'}</em>{model.id === modelId && <Check />}</button>)}</section></div>}
   </section>
 }
