@@ -3,7 +3,8 @@ import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
-import { PolzaCatalogMatrix } from './adminPolzaCatalogMatrix'
+import { PolzaCatalogMatrix, type RetailChange } from './adminPolzaCatalogMatrix'
+import { parseMarginPercent } from './polzaAdminQuote.ts'
 import {
   isRetailEligible, loadRetail, publicPolzaId, type RetailState,
 } from './polzaRetailPolicy.ts'
@@ -15,7 +16,7 @@ const endpoint = '/admin/polza'
 type PricingRow = { modelId: string; costIn: string | null; costOut: string | null; priceIn: string | null; priceOut: string | null }
 type Pricing = { revision: number; rows: PricingRow[] }
 type Balance = { verified: boolean; reason?: string; balanceReason?: string; keyUsageRub?: Record<string, string | null>; balanceRub?: Record<string, string> }
-type Settings = { configured: boolean; pricing: Pricing }
+type Settings = { configured: boolean; pricing: Pricing; targetMarginBps?: number }
 type CatalogRow = { upstreamId: string } & CatalogBusinessRow
 type Catalog = { revision: number; fetchedAt: string | null; lastError: { at: string; code: string } | null; rows: CatalogRow[] }
 
@@ -113,6 +114,7 @@ export default function AdminPolza() {
   const [balance, setBalance] = useState<Balance | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [margin, setMargin] = useState('40')
+  const [marginError, setMarginError] = useState('')
   const [group, setGroup] = useState<CatalogGroup | 'all'>(() => {
     const value = new URLSearchParams(window.location.search).get('polzaType')
     return value === 'all' || GROUP_ORDER.includes(value as CatalogGroup) ? value as CatalogGroup | 'all' : 'text'
@@ -121,8 +123,9 @@ export default function AdminPolza() {
   const [approvedQuotes, setApprovedQuotes] = useState<Record<string, Recommendation>>({})
   const [retail, setRetail] = useState<RetailState | null>(null)
   const [retailError, setRetailError] = useState('')
-  const [editing, setEditing] = useState<{ id: string; enabled?: boolean } | null>(null)
+  const [editing, setEditing] = useState<({ id: string; details: boolean } & RetailChange) | null>(null)
   const [accessDirty, setAccessDirty] = useState(false)
+  const [accessSaving, setAccessSaving] = useState(false)
   const [mediaDirty, setMediaDirty] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [health, setHealth] = useState<ProviderHealth | null>(null)
@@ -163,7 +166,10 @@ export default function AdminPolza() {
   useEffect(() => {
     let current = true
     void request<Settings>('/settings').then((state) => {
-      if (current) setSettings(state)
+      if (current) {
+        setSettings(state)
+        if (typeof state.targetMarginBps === 'number') setMargin(String(state.targetMarginBps / 100))
+      }
     }).catch(() => { if (current) setMessage('Не удалось загрузить настройки Polza AI.') })
     void request<{ catalog: Catalog }>('/catalog').then((state) => {
       if (current) setCatalog(state.catalog)
@@ -401,6 +407,7 @@ export default function AdminPolza() {
         rows={catalogRows}
         group={group}
         onGroupChange={(value) => {
+          if (accessSaving) return false
           if (value === group) return false
           if ((accessDirty || mediaDirty) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
           setAccessDirty(false)
@@ -414,9 +421,23 @@ export default function AdminPolza() {
           return true
         }}
         mediaPanel={group === 'image' || group === 'video' ? <AdminPolzaImagePolicy key={group} disabled={busy} media={group} marginInput={margin} onDirtyChange={setMediaDirty} /> : null}
-        busy={busy}
+        busy={busy || accessSaving}
         marginInput={margin}
-        onMarginChange={setMargin}
+        onMarginChange={(value) => { setMargin(value); setMarginError('') }}
+        marginError={marginError}
+        savedMarginBps={settings?.targetMarginBps}
+        onSaveMargin={() => {
+          const value = parseMarginPercent(margin)
+          if (value === null || !settings) return
+          void run(async () => {
+            setMarginError('')
+            const targetMarginBps = Number(value)
+            const saved = await request<{ targetMarginBps: number }>('/target-margin', 'PUT', { targetMarginBps }).catch(() => null)
+            if (saved?.targetMarginBps !== targetMarginBps) return setMarginError('Сохранение маржи не подтверждено. Показано последнее подтверждённое значение.')
+            setSettings((current) => current && { ...current, targetMarginBps })
+            setMessage('Маржа сохранена. Цены для пользователей не изменены.')
+          })
+        }}
         drafts={displayDrafts}
         onDraft={updateDraft}
         onSaveDrafts={() => saveDrafts(drafts)}
@@ -427,15 +448,20 @@ export default function AdminPolza() {
         onDiscardStale={discardStaleQuotes}
         retail={retail}
         retailError={retailError}
-        onOpenRetail={(row, enabled) => {
-          if (accessDirty && !window.confirm('Не сохранены настройки этой модели. Отменить изменения?')) return
-          setAccessDirty(false)
-          setEditing((current) => current?.id === row.upstreamId && enabled === undefined ? null : { id: row.upstreamId, enabled })
+        onOpenRetail={(row, change) => {
+          if (accessSaving) return
+          if (editing?.id !== row.upstreamId && accessDirty && !window.confirm('Не сохранены настройки этой модели. Отменить изменения?')) return
+          if (editing?.id !== row.upstreamId) setAccessDirty(false)
+          setEditing((current) => ({
+            ...(current?.id === row.upstreamId ? current : { id: row.upstreamId, details: false }),
+            ...change,
+            ...(Object.keys(change).length === 0 ? { details: true } : {}),
+          }))
         }}
         editingToggle={editing}
         renderAccess={(row) => editing?.id === row.upstreamId && retail && isRetailEligible(row) ? (
-          <RetailAccessEditor key={row.upstreamId + ':' + String(editing.enabled)} row={row} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy}
-            requestedEnabled={editing.enabled} onDirtyChange={setAccessDirty}
+          <RetailAccessEditor key={row.upstreamId} row={row} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy}
+            requestedEnabled={editing.enabled} requestedPlans={editing.plans} openDetails={editing.details} onSavingChange={setAccessSaving} onDirtyChange={setAccessDirty}
             draftPrices={staleIds.has(row.upstreamId) ? { priceIn: null, priceOut: null }
               : { priceIn: displayDrafts[row.upstreamId]?.priceIn ?? null, priceOut: displayDrafts[row.upstreamId]?.priceOut ?? null }}
             onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null); setAccessDirty(false) }}
