@@ -780,16 +780,18 @@ async def _healthy_polza_key(request: Request, deps: PhoneChatDependencies) -> t
     async def current_key() -> str:
         return await asyncio.to_thread(polza_text_route.ready_key, deps.polza_api_key, deps.polza_transport)
 
-    async def refresh() -> str:
+    async def refresh() -> tuple[str, bool]:
         sample = await health.refresh(current_key, deps.polza_health_probe)
         if sample.status != "OK":
-            return ""
+            return "", sample.status == "KEY_CHANGED"
         key = await current_key()
-        return key if health.allows_new(key) else ""
+        if health.allows_new(key):
+            return key, False
+        return "", bool(key)  # Account changed or a confirmed sample expired during the read.
 
     try:
         # The app cache owns the probe; listing and free chat must not wait on it.
-        return await asyncio.wait_for(refresh(), 2.0), False
+        return await asyncio.wait_for(refresh(), 2.0)
     except asyncio.TimeoutError:
         return "", True
 

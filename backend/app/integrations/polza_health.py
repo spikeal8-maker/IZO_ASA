@@ -142,13 +142,15 @@ class ProviderHealth:
     ) -> Snapshot:
         epoch = self._generation
         key = await get_key()
-        if epoch != self._generation:
+        tag = self._identity(key) if key else None
+        # Another reader can initialize this same key during the secret read.
+        # Join that new generation only if both readers identify the same key.
+        if epoch != self._generation and (tag is None or tag != self._tag):
             return self._stamp("KEY_CHANGED")
         if not key:
             if self._tag is not None:
                 self.invalidate()
             return self._stamp("NO_KEY")
-        tag = self._identity(key)
         if tag != self._tag:
             self.invalidate()
             self._tag = tag

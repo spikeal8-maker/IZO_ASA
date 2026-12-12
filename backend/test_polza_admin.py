@@ -307,3 +307,65 @@ def test_provider_health_singleflight_and_late_probe_cannot_restore_previous_key
         assert health.admin("second-test-key")["lastConfirmedBalanceRub"]["available"] == "0"
 
     asyncio.run(verify())
+
+
+def test_concurrent_cold_reads_with_identical_key_share_confirmed_result() -> None:
+    import asyncio
+    from backend.app.integrations.polza_health import ProviderHealth
+
+    async def verify():
+        health = ProviderHealth()
+        both_reading, key_ready = asyncio.Event(), asyncio.Event()
+        reads, probes = 0, []
+
+        async def key():
+            nonlocal reads
+            reads += 1
+            if reads == 2:
+                both_reading.set()
+            await key_ready.wait()
+            return "same-fixture-key"
+
+        async def probe(value):
+            probes.append(value)
+            return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                    "balanceRub": {"amount": "20", "available": "20"}}
+
+        first, second = (asyncio.create_task(health.refresh(key, probe)) for _ in range(2))
+        await asyncio.wait_for(both_reading.wait(), 1)
+        key_ready.set()
+        before, after = await asyncio.wait_for(asyncio.gather(first, second), 1)
+        assert before.status == after.status == "OK"
+        assert probes == ["same-fixture-key"]
+
+    asyncio.run(verify())
+
+
+def test_real_key_replacement_stays_pending_without_old_balance(monkeypatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from backend.app.api.routers import phone_chat
+
+    async def verify():
+        old_started, old_release = asyncio.Event(), asyncio.Event()
+        current = ["first-test-key"]
+        monkeypatch.setattr(phone_chat.polza_text_route, "ready_key", lambda *_: current[0])
+
+        async def probe(key):
+            if key == "first-test-key":
+                old_started.set()
+                await old_release.wait()
+            return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                    "balanceRub": {"amount": "20", "available": "20"}}
+
+        deps = SimpleNamespace(polza_api_key=None, polza_transport=None, polza_health_probe=probe)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+        old = asyncio.create_task(phone_chat._healthy_polza_key(request, deps))
+        await asyncio.wait_for(old_started.wait(), 1)
+        current[0] = "second-test-key"
+        new = await phone_chat._healthy_polza_key(request, deps)
+        old_release.set()
+        assert new == ("second-test-key", False)
+        assert await old == ("", True)
+
+    asyncio.run(verify())
