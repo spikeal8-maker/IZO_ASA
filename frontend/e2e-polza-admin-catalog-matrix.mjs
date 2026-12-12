@@ -49,9 +49,12 @@ try {
       pricingRevision = 3
       savedPricingRows = []
       let changedQuote = false
+      let paginationFixture = false
+      const pagedRows = Array.from({ length: 31 }, (_, i) => ({ ...catalogRows[1], id: 'polza:qa/page-' + i, upstreamId: 'qa/page-' + i, name: 'Page model ' + i }))
       let catalogRevision = 7
       const readCatalog = () => ({ revision: catalogRevision, fetchedAt: '2026-12-11T00:00:00+00:00', lastError: null,
-        rows: changedQuote ? catalogRows.map((row) => row.upstreamId === 'deepseek/v4-chat' ? { ...row, inputPerMillionRub: '7.51' } : row) : catalogRows })
+        rows: (changedQuote ? catalogRows.map((row) => row.upstreamId === 'deepseek/v4-chat' ? { ...row, inputPerMillionRub: '7.51' } : row) : catalogRows)
+          .concat(paginationFixture ? pagedRows : []) })
       const page = await browser.newPage({ viewport })
       await page.route('**/api/**', async (route) => {
         const request = route.request()
@@ -233,7 +236,20 @@ try {
       if (viewport.width <= 480) {
         assert.equal(await matrix.locator('.polza-table').evaluate((el) => el.scrollWidth > el.clientWidth), true, 'mobile table must scroll horizontally')
       }
-      assert.equal(paidCalls, 0, `${label}: no paid calls`)
+      paginationFixture = true
+      await page.getByRole('button', { name: 'Обновить каталог' }).click()
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
+      const pages = page.getByRole('navigation', { name: 'Страницы каталога' })
+      await pages.getByRole('button', { name: 'Вперёд' }).click()
+      await pages.getByText(/^Стр. 2 /).waitFor()
+      await matrix.locator('tr').filter({ hasText: 'qa/page-28' }).getByRole('button', { name: 'изменить доступ' }).click()
+      await editor.getByLabel('Активная цена входа, ₽/млн').fill('42.12')
+      await page.getByLabel('Целевая маржа, процентов').fill('41')
+      assert.equal(await editor.getByLabel('Активная цена входа, ₽/млн').inputValue(), '42.12')
+      await editor.getByText(/Page model 28/).waitFor()
+      await pages.getByText(/^Стр. 2 /).waitFor()
+      assert.equal(putBodies.length, 1, 'margin adjustment is not an implicit save')
+      assert.equal(paidCalls, 0, label + ': no paid calls')
       await page.close()
     }
     console.log('POLZA_CATALOG_MATRIX_BROWSER_OK desktop mobile margin ceiling explicit save no implicit writes no paid calls')

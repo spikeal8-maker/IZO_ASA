@@ -115,7 +115,7 @@ export function PolzaCatalogMatrix({
       <label>Поиск<input type="search" disabled={editingToggle !== null} value={search} maxLength={120} placeholder="название или ID модели"
         onChange={(e) => { setSearch(e.target.value); setPage(1) }} /></label>
       <label>Целевая маржа, %<input inputMode="decimal" maxLength={6} value={marginInput} aria-label="Целевая маржа, процентов"
-        placeholder="например 38.77" onChange={(e) => { onMarginChange(e.target.value); setPage(1) }} /></label>
+        placeholder="например 38.77" onChange={(e) => onMarginChange(e.target.value)} /></label>
       <details className="polza-matrix-formula"><summary>Как считается</summary><small>Цена = себестоимость / (1 − маржа/100), округление вверх до 8 знаков. Расчёт не изменяет цены на сайте.</small></details>
       {canSaveDrafts && <button type="button" disabled={busy} onClick={onSaveDrafts}>Сохранить цены ИЗО</button>}
     </div>
