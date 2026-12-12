@@ -5,6 +5,7 @@ import process from 'node:process'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
+import { verifySeedreamTariffBadge } from './e2e-seedream-tariff-scenario.mjs'
 import { verifyInitialPhoneImageIdentity, verifyPhoneImageOwnerTransition } from './e2e-phone-image-initial-identity-scenario.mjs'
 
 const webPort = Number(process.env.E2E_IMAGE_AVAILABILITY_WEB_PORT || 5248)
@@ -113,6 +114,7 @@ function installMocks(page, state) {
     if (url.pathname === '/api/generate' && method === 'POST' && route.request().headers()['x-izo-image-quote-only']==='1') {
       if (!state.paidFixture) return route.fulfill({...json({detail:'Unavailable'}),status:503})
       state.quotes = (state.quotes || 0) + 1
+      if (state.planLocked) return route.fulfill(json({ model:'polza:bytedance/seedream-4', unit:'image', availability:'plan_locked', requiredPlans:[state.invalidLocked?'admin':'plus'], requiredPlanLabels:state.invalidLocked?{admin:'Администратор'}:{plus:'ИЗО Плюс'}, ...(state.invalidLocked ? {quote:'a'.repeat(64),priceRub:'3.00',tokens:5} : {}) }))
       if (state.unavailable) return route.fulfill({...json({detail:'Unavailable'}),status:503})
       return route.fulfill(json({ model:'polza:bytedance/seedream-4', unit:'image', quote:'a'.repeat(64), priceRub:'3.00', tokens:5 }))
     }
@@ -322,6 +324,7 @@ try {
   counts.push(await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true }))
   await runChatMediaScenario(browser)
   await runPolzaPhoneScenario(browser)
+  await verifySeedreamTariffBadge(browser, { webOrigin, installMocks, assert })
   await verifyInitialPhoneImageIdentity(browser,{webOrigin,installMocks,assert})
   await verifyPhoneImageOwnerTransition(browser,{webOrigin,installMocks,assert,json})
   console.log('IMAGE_DESKTOP_LOCKED_AND_PHONE_EMPTY_ENABLED '+counts.join(','))

@@ -7958,7 +7958,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
     polza_quote = partial(polza_image_runtime.app_quote, HTTPException, polza_key, state=request.app.state)
     if req.provider == "polza" and request.headers.get("X-IZO-Image-Quote-Only") == "1":
         require_generation_social_verification(trusted, req)
-        return polza_image_runtime.public_quote(await polza_image_runtime.app_ready_quote(HTTPException, polza_key, db, request.app.state, req, user_id))
+        return await polza_image_runtime.app_ready_offer(HTTPException, polza_key, db, request.app.state, req, user_id, get_tariff_config)
     idempotency_key = request.headers.get("Idempotency-Key")
     if req.provider == "polza" and not idempotency_key:
         raise HTTPException(400, "POLZA_IMAGE_IDEMPOTENCY_REQUIRED")
