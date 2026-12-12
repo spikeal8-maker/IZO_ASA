@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "IZO-POLZA-CHAT-TRANSIENT-CATALOG-002"
+baseSha = "50e9af6a04d8dbba5e1ad723d1bc8369d688c512"
+goal = "Refresh the chat model picker after a temporary Polza availability failure without a page reload."
+userOutcome = "The free local model stays usable and paid models reappear only after access and balance are confirmed."
+beforeScenario = "A quick rate limit, unavailable provider or uncertain wallet returns a definitive incomplete catalog and stops the existing bounded polling."
+afterScenario = "Only retryable health statuses signal the existing bounded polling. Terminal key, access and balance errors stay hidden; no render triggers a paid request."
+nonGoals = [
+  "Do not edit frontend behavior, publication/tariffs, API key, budget, paid request paths, retry cadence or infrastructure.",
+]
+declaredFiles = [
+  "backend/app/api/routers/phone_chat.py",
+  "backend/app/integrations/polza_health.py",
+  "backend/test_polza_chat_soft_recovery.py",
+  "docs/generated/architecture-inventory.json",
+  "tasks/IZO-POLZA-CHAT-TRANSIENT-CATALOG-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "tools/**",
+  "ops/**",
+  "frontend/**",
+  "architecture/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "chat"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 190
+acceptance = [
+  "Deterministic elapsed-time fixture keeps local catalog immediately and suppresses Polza until exact positive confirmation.",
+  "Rate-limit, transport, bad response and uncertain balance recover after cache expiry; rejected key, denied access, empty balance and exhausted key do not retry.",
+  "No chat, model, provider, payment or debit mutation from listing; bounded existing desktop and mobile client retry behavior unchanged.",
+]
+requiredEvidence = [
+  "Current-source red before and isolated green after, provider-health/route/model-availability contract tests and independent exact verification.",
+]
+targetedTests = [
+  "backend/test_polza_chat_soft_recovery.py",
+  "backend/test_polza_text_route.py",
+  "backend/test_polza_admin.py",
+]
+fileGrowthExpectations = [
+  "One simple status property reusing the authoritative health classification; no router growth.",
+]
+forbiddenOperations = [
+  "No real provider I/O, account/billing changes, public rollout before CI, or editing secret files.",
+]
+rollbackBoundary = "Revert code only; no data or provider settings change."
