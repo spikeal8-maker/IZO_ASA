@@ -405,7 +405,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         setFeedHistory(normalizeVideoFeedHistory(await feedResponse.json()))
       }
     }).catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false))
-  }, [initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults, visibility])
+  }, [catalogForMode, initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults])
 
   useEffect(() => {
     if (!initialVideoSource) return undefined
