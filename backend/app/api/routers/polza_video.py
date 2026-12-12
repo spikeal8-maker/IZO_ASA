@@ -1,13 +1,18 @@
 """Narrow Polza video offer/admission API; runtime policy is injected."""
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
+from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
+from ...integrations.polza_balance import check_polza_key
+from ...integrations.polza_health import for_application
+from ...security.secret_store import SecretStoreError
 from ...services.polza_video_studio import MODEL, Request as VideoIntent, Studio, VideoStudioError
 
 
@@ -22,15 +27,48 @@ class Body(BaseModel):
     prompt: str = Field(min_length=1,max_length=1200)
 
 
-def create_polza_video_router(studio: Studio, require_user: Callable, verify_social: Callable) -> APIRouter:
+def create_polza_video_router(
+    studio: Studio, require_user: Callable, verify_social: Callable, *,
+    balance_key: Callable[[], str],
+    balance_probe: Callable[[str], Awaitable[dict]] = check_polza_key,
+) -> APIRouter:
     router = APIRouter(prefix="/api/video/polza")
     cache_headers = {"Cache-Control":"no-store"}
 
-    @router.get("/offer")
-    def offer(request: Request) -> JSONResponse:
-        trusted = require_user(request)
+    def read_balance_key() -> str:
         try:
-            return JSONResponse(studio.offer(trusted["legacy_user_id"]),headers=cache_headers)
+            return balance_key() or ""
+        except SecretStoreError:
+            return ""
+
+    async def current_key() -> str:
+        return await asyncio.to_thread(read_balance_key)
+
+    async def refresh_health(request: Request) -> None:
+        health = for_application(request.app.state)
+        try:
+            await asyncio.wait_for(health.refresh(current_key, balance_probe), 2)
+        except asyncio.TimeoutError:
+            pass  # The bounded shared probe continues; current health fails closed.
+
+    def funds_guard(request: Request) -> Callable[[Decimal], bool]:
+        def permits(amount: Decimal) -> bool:
+            # All asynchronous refresh/state creation is owned by the app loop.
+            health = getattr(request.app.state, "izo_polza_provider_health", None)
+            return health is not None and health.allows_new(read_balance_key(), amount)
+        return permits
+
+    @router.get("/offer")
+    async def offer(request: Request) -> JSONResponse:
+        trusted = await asyncio.to_thread(require_user, request)
+        user_id = trusted["legacy_user_id"]
+        try:
+            # This first call is DB-only and produces no client response.
+            # A global/policy/tier rejection must not trigger a provider check.
+            await asyncio.to_thread(studio.offer, user_id)
+            await refresh_health(request)
+            saved = await asyncio.to_thread(studio.offer, user_id, check_funds=funds_guard(request))
+            return JSONResponse(saved,headers=cache_headers)
         except VideoStudioError as exc:
             raise HTTPException(exc.status,exc.code,headers=cache_headers) from None
 
@@ -45,7 +83,7 @@ def create_polza_video_router(studio: Studio, require_user: Callable, verify_soc
             result = studio.submit(trusted["legacy_user_id"],VideoIntent(body.prompt),
                                    key=request.headers.get("Idempotency-Key",""),
                                    quote_id=request.headers.get("X-IZO-Video-Quote",""),
-                                   check_new=lambda: verify_social(trusted))
+                                   check_new=lambda: verify_social(trusted), check_funds=funds_guard(request))
             return JSONResponse(result,headers=cache_headers)
         except VideoStudioError as exc:
             raise HTTPException(exc.status,exc.code,headers=cache_headers) from None

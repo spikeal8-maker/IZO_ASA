@@ -118,6 +118,9 @@ class ProviderHealth:
         if snap is None or snap.status != "OK":
             return False
         available = Decimal(dict(snap.wallet)["available"])
+        remaining = dict(snap.usage).get("limit_remaining")
+        if remaining is not None:
+            available = min(available, Decimal(remaining))
         return minimum_rub.is_finite() and 0 <= minimum_rub and 0 < available and available >= minimum_rub
 
     def admin(self, key: str) -> dict[str, Any]:

@@ -166,6 +166,13 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     monkeypatch.setenv(media.SOCKET_ENV, media.SOCKET_PATH)
     monkeypatch.setattr(media.os, "stat", fixture_stat)
     monkeypatch.setattr(media, "PolzaImagePrivateTransport", lambda **_: fake)
+    current_health = {"key": "fixture-pza-image-1", "available": "2.99", "reads": 0}
+    async def fake_health(_):
+        current_health["reads"] += 1
+        return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                "balanceRub": {"amount": "30", "available": current_health["available"]}}
+    monkeypatch.setattr(media, "check_polza_key", fake_health)
+    monkeypatch.setattr(main.OPENROUTER_SECRET_STORE, "get", lambda _name: current_health["key"])
     monkeypatch.setattr(media, "requeue", lambda *args: None)
     payload = {"provider": "polza", "mode": "text_to_image", "prompt": "Green", "modelProfile": MODEL_ID}
     client = TestClient(main.app)
@@ -174,6 +181,10 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     disabled = client.post("/api/generate", json=payload, headers=preview)
     assert disabled.status_code == 503 and disabled.json()["detail"] == "IMAGE_GENERATION_UNAVAILABLE"
     monkeypatch.setenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", "1")
+    lack = client.post("/api/generate", json=payload, headers=preview)
+    assert lack.status_code == 503 and current_health["reads"] == 1
+    assert main.polza_image_queue.empty() and not fake.calls
+    current_health.update(key="fixture-pza-image-2", available="3.00")
     quote = client.post("/api/generate", json=payload, headers=preview)
     assert quote.status_code == 200, quote.text
     data = quote.json()
@@ -201,6 +212,9 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     accepted = first.json()
     assert accepted["tokenCost"] == 9 and accepted["dailyTokenPart"] == 0 and accepted["tokenBalance"] == 91
     jid = accepted["id"]
+    current_health.update(key="fixture-pza-image-3", available="0")
+    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+    assert client.post("/api/generate", json=payload, headers=headers | {"Idempotency-Key": "tests-new"}).status_code == 503
     assert client.post("/api/generate", json=payload, headers=headers).json()["id"] == jid
     assert main.polza_image_queue.qsize() == 1 and main.queue.empty()
     assert client.post(f"/api/jobs/{jid}/cancel").status_code == 409
