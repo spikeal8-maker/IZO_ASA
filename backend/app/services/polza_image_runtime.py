@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 import json
 import logging
@@ -57,7 +57,7 @@ def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, 
     user = conn.execute("SELECT plan FROM users WHERE id=?", (user_id,)).fetchone()
     if not user:
         raise PermissionError("POLZA_IMAGE_PLAN_UNAVAILABLE")
-    result = quote_image(conn, plan=str(user[0] or "").lower())
+    result = replace(quote_image(conn, plan=str(user[0] or "").lower()), account_scope=user_id)
     if expected_quote is not None and expected_quote != result.fingerprint:
         raise PermissionError("POLZA_IMAGE_QUOTE_CHANGED")
     return result
