@@ -53,7 +53,7 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
   const [lastFrame, setLastFrame] = useState('')
   const [references, setReferences] = useState<string[]>([])
   const [uploadTarget, setUploadTarget] = useState<'first' | 'last' | 'reference'>('first')
-  const [estimate, setEstimate] = useState(0)
+  const [estimate, setEstimate] = useState<{ key: string; tokens: number } | null>(null)
   const [history, setHistory] = useState<PhoneVideoHistoryItem[]>([])
   const [galleryFrames, setGalleryFrames] = useState<PhoneVideoGalleryFrame[]>([])
   const [selected, setSelected] = useState<PhoneVideoHistoryItem | null>(null)
@@ -96,6 +96,10 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
       ? [...regular, polzaVideoModel(polzaQuote)] : regular
   }, [config, mode, accountId, purchases, polzaQuote])
   const model = models.find((item) => item.id === modelId) || models[0]
+  const estimateKey = model && model.id !== POLZA_VIDEO
+    ? JSON.stringify([mode, model.id, duration, resolution, aspectRatio, audio, references.length, Boolean(firstFrame), Boolean(lastFrame)])
+    : ''
+  const visibleEstimate = estimate && estimate.key === estimateKey ? estimate.tokens : undefined
   const buildRequest = (): PhoneVideoRequest | null => model && model.available !== false ? { mode, model: model.id, prompt: prompt.trim() || 'Короткая естественная сцена.', duration, resolution, aspectRatio, generateAudio: model.generateAudio !== false && audio, firstFrame: firstFrame || null, lastFrame: lastFrame || null, references } : null
 
   const applyModel = (value: PhoneVideoModel | undefined) => {
@@ -135,12 +139,17 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
   useEffect(() => { if (!busy || !startedAt) return; const timer = window.setInterval(() => tick((value) => value + 1), 1000); return () => window.clearInterval(timer) }, [busy, startedAt])
   useEffect(() => {
     const request = buildRequest()
-    if (!request || request.model === POLZA_VIDEO) { setEstimate(0); return }
-    const controller = new AbortController(); const timer = window.setTimeout(() => void estimatePhoneVideo(request, controller.signal).then((value) => setEstimate(value.chargedTokens)).catch(() => setEstimate(0)), 250)
+    if (!request || !estimateKey) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void estimatePhoneVideo(request, controller.signal).then((value) => {
+        if (!controller.signal.aborted) setEstimate({ key: estimateKey, tokens: value.chargedTokens })
+      }).catch(() => { if (!controller.signal.aborted) setEstimate(null) })
+    }, 250)
     return () => { window.clearTimeout(timer); controller.abort() }
   // estimation follows only the public request inputs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, modelId, prompt, duration, resolution, aspectRatio, audio, firstFrame, lastFrame, references])
+  }, [estimateKey, prompt, firstFrame, lastFrame, references])
 
   const canPurchase = !!config && !polzaRecovering && !polzaRepricing && (!polzaState || model?.id !== POLZA_VIDEO)
   const generate = async (replayOnly = false) => {
@@ -195,7 +204,7 @@ export default function PhoneVideoWorkspace({ offline, accountId }: { offline: b
     {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p><button type="button" disabled={busy || offline || !prompt.trim()} onClick={() => void generate(true)}>Проверить исходный запрос</button></div>}
     {model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
     {polzaState === 'accepted' && accountId && purchases && <div role="status"><button type="button" disabled={busy || offline} onClick={() => void purchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
-    <div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); sessionStorage.setItem('izo.phone.video.prompt', event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{estimate || model?.publicPricing?.fromTokens || 0} ток.</em></button></div>
+    <div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); sessionStorage.setItem('izo.phone.video.prompt', event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{visibleEstimate ?? model?.publicPricing?.fromTokens ?? 0} ток.</em></button></div>
     {model?.available === false && <div className="phone-video-message">{model.unavailableReason || 'Эта модель недоступна на вашем тарифе.'}</div>}
     {error && <div className="phone-video-message error">{error}<button type="button" onClick={() => setError('')} aria-label="Закрыть ошибку"><X /></button></div>}{notice && <div className="phone-video-message success">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Закрыть уведомление"><X /></button></div>}
     <section className="phone-video-settings"><h2>Формат</h2><div>{aspectOptions.map((value) => <button type="button" disabled={!model?.supportedAspectRatios.includes(value)} className={aspectRatio === value ? 'active' : ''} key={value} onClick={() => setAspectRatio(value)}>{value}</button>)}</div><h2>Качество</h2><div>{resolutionOptions.map((value) => <button type="button" disabled={!model?.supportedResolutions.includes(value)} className={resolution.toLowerCase() === value.toLowerCase() ? 'active' : ''} key={value} onClick={() => setResolution(model?.supportedResolutions.find((item) => item.toLowerCase() === value.toLowerCase()) || value)}>{value}</button>)}</div><h2>Длительность</h2><div>{(model?.supportedDurations || []).map((value) => <button type="button" className={duration === value ? 'active' : ''} key={value} onClick={() => setDuration(value)}>{value} сек.</button>)}</div><label className="phone-video-audio"><span>{audio ? <Volume2 /> : <VolumeX />}<b>Звук в ролике</b></span><input type="checkbox" disabled={model?.generateAudio !== true} checked={audio} onChange={(event) => setAudio(event.target.checked)} /></label><label className="phone-video-model">Модель<select value={model?.id || ''} onChange={(event) => applyModel(models.find((item) => item.id === event.target.value))}>{models.length === 0 && <option value="" disabled>Нет доступных моделей</option>}{models.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select><small>{modelDescription(model)}</small></label></section>
