@@ -76,10 +76,18 @@ class Studio:
     reserve_storage: Callable
     debit: Callable
 
-    def offer(self, user_id: str) -> dict:
+    def offer(self, user_id: str, *, check_funds: Callable[[Decimal], bool] | None = None) -> dict:
         self._user(user_id)
         with closing(self.connect()) as conn:
-            return self._sale(conn,user_id).public()
+            sale = self._sale(conn,user_id)
+            public = sale.public()
+            self._require_funds(sale, check_funds)
+            return public
+
+    @staticmethod
+    def _require_funds(sale: Sale, check_funds: Callable[[Decimal], bool] | None) -> None:
+        if check_funds is not None and not check_funds(sale.supplier.clip_rub):
+            raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
 
     @staticmethod
     def _user(user_id: str) -> None:
@@ -93,7 +101,8 @@ class Studio:
         return sale
 
     def submit(self, user_id: str, req: Request, *, key: str, quote_id: str,
-               check_new: Callable[[], None] | None = None) -> dict:
+               check_new: Callable[[], None] | None = None,
+               check_funds: Callable[[Decimal], bool] | None = None) -> dict:
         self._user(user_id)
         if (type(key) is not str or not _ID.fullmatch(key)
                 or type(quote_id) is not str or not _SHA.fullmatch(quote_id)):
@@ -110,6 +119,7 @@ class Studio:
             public = sale.public()
             if public["fingerprint"] != quote_id:
                 raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
+            self._require_funds(sale, check_funds)
             user = conn.execute("SELECT * FROM users WHERE id=?",(user_id,)).fetchone()
             if user is None:
                 raise VideoStudioError(403,"POLZA_VIDEO_UNAVAILABLE")

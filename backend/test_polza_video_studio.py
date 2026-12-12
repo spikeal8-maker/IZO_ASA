@@ -63,8 +63,15 @@ def app_video(tmp_path):
         if not availability["social"]:
             raise HTTPException(403,"TEST_SOCIAL_BLOCK")
 
-    app.include_router(create_polza_video_router(Studio(db,price,reserve,debit),auth,verify))
-    return TestClient(app),db,availability,sale
+    studio=Studio(db,price,reserve,debit)
+    availability["app_factory"] = lambda **kwargs: create_polza_video_router(studio,auth,verify,**kwargs)
+    async def fixture_balance(_key):
+        return {"verified": True, "keyUsageRub": {"limit_remaining": None},
+                "balanceRub": {"amount": "20", "available": "20"}}
+    app.include_router(availability["app_factory"](balance_key=lambda: "fixture-pza-base", balance_probe=fixture_balance))
+    client=TestClient(app)
+    assert client.get(_PATH+"/offer",headers={"x-test-owner":"u1"}).status_code==200
+    return client,db,availability,sale
 
 
 def _headers(sale,user="u1",key=_KEY):
@@ -139,3 +146,60 @@ def test_social_guard_still_blocks_new_purchase_but_not_accepted_owner_recovery(
     cross=client.post(_PATH+"/generate",json=_BODY,headers=_headers(sale,"u2"))
     assert cross.status_code==403
     assert _counts(db)==(1,1,1)
+
+
+def test_exact_supplier_funds_gate_leaves_accepted_responses_replayable(app_video):
+    client, db, _, sale = app_video
+    first = client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale))
+    assert first.status_code == 200 and _counts(db) == (1, 1, 1)
+    studio = Studio(db, lambda *_: sale, lambda *_: pytest.fail("funds must be checked before storage"),
+                    lambda *_: pytest.fail("funds must be checked before debit"))
+    from app.services.polza_video_studio import Request, VideoStudioError
+    seen = []
+    def check_funds(quoted):
+        seen.append(quoted)
+        return Decimal("1.61") >= quoted
+    with pytest.raises(VideoStudioError, match="POLZA_VIDEO_UNAVAILABLE"):
+        studio.offer("u1", check_funds=check_funds)
+    with pytest.raises(VideoStudioError, match="POLZA_VIDEO_UNAVAILABLE"):
+        studio.submit("u1", Request(_BODY["prompt"]), key="pzv-"+str(UUID(int=2)),
+                      quote_id=sale.public()["fingerprint"], check_funds=check_funds)
+    replay = studio.submit("u1", Request(_BODY["prompt"]), key=_KEY,
+                           quote_id=sale.public()["fingerprint"], check_funds=check_funds)
+    assert replay == first.json()
+    assert seen == [Decimal("1.62"), Decimal("1.62")]
+    assert _counts(db) == (1, 1, 1)
+
+
+def test_http_balance_check_gates_only_eligible_new_video_and_replays_accepted(app_video):
+    _, db, flags, sale = app_video
+    current = {"key": "fixture-pza-1", "available": "1.61", "limit": None, "reads": 0}
+    async def fake_probe(_):
+        current["reads"] += 1
+        return {"verified": True, "keyUsageRub": {"limit_remaining": current["limit"]},
+                "balanceRub": {"amount": "20", "available": current["available"]}}
+    app = FastAPI()
+    app.include_router(flags["app_factory"](balance_key=lambda: current["key"], balance_probe=fake_probe))
+    with TestClient(app) as client:
+        assert client.get(_PATH+"/offer").status_code == 401
+        flags["sale"] = None
+        assert client.get(_PATH+"/offer", headers={"x-test-owner":"u1"}).status_code == 503
+        assert current["reads"] == 0
+        flags["sale"] = sale
+        assert client.get(_PATH+"/offer", headers={"x-test-owner":"u1"}).status_code == 503
+        assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale)).status_code == 503
+        assert _counts(db) == (0, 0, 0) and current["reads"] == 1
+        current.update(key="fixture-pza-limited", available="1.62", limit="1.61")
+        assert client.get(_PATH+"/offer", headers={"x-test-owner":"u1"}).status_code == 503
+        assert _counts(db) == (0, 0, 0)
+        current.update(key="fixture-pza-2", available="1.62", limit=None)
+        offer = client.get(_PATH+"/offer", headers={"x-test-owner":"u1"})
+        assert offer.status_code == 200 and offer.json()["priceRub"] == "2.5"
+        first = client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale))
+        assert first.status_code == 200
+        current.update(key="fixture-pza-3", available="0")
+        assert client.get(_PATH+"/offer", headers={"x-test-owner":"u1"}).status_code == 503
+        assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale,key="pzv-"+str(UUID(int=2)))).status_code == 503
+        assert client.post(_PATH+"/generate", json=_BODY, headers=_headers(sale)).json() == first.json()
+    assert _counts(db) == (1, 1, 1)
+    assert current["reads"] == 4

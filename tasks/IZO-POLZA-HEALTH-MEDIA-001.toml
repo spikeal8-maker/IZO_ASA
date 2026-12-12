@@ -1,0 +1,65 @@
+manifestVersion = 1
+id = "IZO-POLZA-HEALTH-MEDIA-001"
+baseSha = "24082f2f89f9998782cb2387ea1d89a0e9cd650b"
+goal = "Reuse the confirmed provider account budget for new Polza image and video quotes and admittance."
+userOutcome = "Users see eligible Polza media offers only when supplier wallet and key limits cover that exact quote."
+beforeScenario = "A published eligible media offer can reserve product credits while the provider account cannot fund it."
+afterScenario = "The exact supplier RUB quote and fresh same-key effective funds must both allow the current selection; replay stays available and scope is unchanged."
+nonGoals = [
+  "No global sales, public release of disabled models, user change, billing price math change, key mutation, real charge or backup changes.",
+]
+declaredFiles = [
+  "backend/SYMBOL_MAP.md",
+  "backend/app/api/routers/polza_video.py",
+  "backend/app/integrations/polza_health.py",
+  "backend/app/services/polza_image_runtime.py",
+  "backend/app/services/polza_video_studio.py",
+  "backend/main.py",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_video_studio.py",
+  "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-HEALTH-MEDIA-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+  "frontend/**",
+  "tools/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "provider-integration"
+maxProductionFiles = 5
+maxChangedLines = 650
+acceptance = [
+  "Offer and new admission fail closed before any credit debit if wallet or per-key limit is unmatched, unconfirmed, stale or below the exact quote.",
+  "Existing paid admission replay completes without spending again or requiring a fresh provider account check.",
+  "Availability never enables a disabled source/tariff; eligibility is evaluated before any read-only Polza network probe, no provider I/O under database writer.",
+  "No public real payment or broadened production media eligibility; no growth in backend/main.py.",
+]
+requiredEvidence = [
+  "Scoped fake-only HTTP tests with SQLite, wallet and finite key threshold, preserved ownership/replay, deterministic maps and admin audit, required exact CI and independent review.",
+]
+targetedTests = [
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_video_studio.py",
+  "backend/test_polza_video_offer.py",
+  "tools/test_generate_architecture_inventory.py",
+  "tools/test_admin_mutation_audit.py",
+]
+fileGrowthExpectations = [
+  "Composition-only replacements reduce backend/main.py; existing protected source budgets unchanged.",
+]
+forbiddenOperations = [
+  "No provider generations, production policy switches, secret exports, isolated customer credits or changes to local media workers.",
+]
+rollbackBoundary = "Revert code only; no database or provider settings migration."
