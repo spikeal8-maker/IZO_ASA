@@ -46,7 +46,7 @@ try {
     if (/\/api\/phone\/chat\/threads\/[^/]+\/messages$/.test(url.pathname)) return route.fulfill(json({ ok: true, thread, messages: [] }))
     if (url.pathname === '/api/phone/chat/models') return route.fulfill(json({ ok: true, defaultModel: 'local:izo-chat', models: [
       { id: 'local:izo-chat', name: 'ИЗО Чат', provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: true },
-      { id: 'provider/allowed', name: 'QA Allowed Price', provider: 'api', tokenCost: .2, tokenKind: 'main', description: 'Облачная модель', contextChars: 60000, inputPerMillionUsd: .12, outputPerMillionUsd: .34, inputPerMillionProductTokens: 2.34, outputPerMillionProductTokens: 6.63, retailPerMillionProductTokens: 6.63, available: true },
+      { id: 'provider/allowed', name: 'QA Allowed Price', provider: 'api', tokenCost: .2, tokenKind: 'main', description: 'QA Цена', priceGuidance: 'QA rate', contextChars: 60000, inputPerMillionUsd: .12, outputPerMillionUsd: .34, inputPerMillionProductTokens: 2.34, outputPerMillionProductTokens: 6.63, retailPerMillionProductTokens: 6.63, available: true },
     ] }))
     if (url.pathname === '/api/phone/chat') {
       chatRequests.push(route.request().postDataJSON())
@@ -192,7 +192,7 @@ try {
   assert(sheetBox && sheetBox.x >= 0 && sheetBox.x + sheetBox.width <= 390 && sheetBox.y + sheetBox.height <= 844, 'mobile model sheet is clipped')
   for (const label of ['Чат', 'Изображение', 'Видео', 'Звук', '3D']) assert(await modelSheet.getByRole('button', { name: label, exact: true }).count() === 1, `model category is missing: ${label}`)
   assert(await modelSheet.getByText('QA Allowed Price', { exact: true }).count() === 1, 'available chat model missing')
-  assert(await modelSheet.getByText(/6,63 осн\.|Цена уточняется/).count() === 0, 'chat picker leaked a price')
+  assert(await modelSheet.getByText(/6,63 осн\.|QA Цена|QA rate/).count() === 0, 'price leaked')
   await modelSheet.getByRole('button', { name: 'Изображение', exact: true }).click()
   assert(await modelSheet.getByText('ИЗО Base', { exact: true }).count() === 1, 'image model tab does not show image models')
   assert(await modelSheet.getByText(/^1 ток/).count() === 0, 'image picker leaked a price')

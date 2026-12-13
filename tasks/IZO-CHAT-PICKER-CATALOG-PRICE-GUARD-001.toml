@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-CHAT-PICKER-CATALOG-PRICE-GUARD-001"
+baseSha = "bd17ea91bf49110a2532d261ff1d07be2afd599e"
+goal = "Ensure web and native phone chat model choices cannot render catalogue cost prose."
+userOutcome = "Users see model name and access in the selector, with no rates; profile rates and billing stay intact."
+beforeScenario = "Some production catalogues duplicate numeric prices into a model description."
+afterScenario = "Available chat options use neutral copy; locked options keep their actual tariff name."
+nonGoals = [
+  "No changes to model selection, backend, billing, paid confirmation, or profile.",
+]
+declaredFiles = [
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-chat-fresh-default.mjs",
+  "tasks/IZO-CHAT-PICKER-CATALOG-PRICE-GUARD-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "generation"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 155
+acceptance = [
+  "Desktop and phone chat model menus cannot display arbitrary pricing copy; active/locked/hidden behavior unchanged.",
+]
+requiredEvidence = [
+  "Ordinary-user fixtures inject pricing prose in description and confirm no leaks, no actual request.",
+]
+targetedTests = [
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-chat-fresh-default.mjs",
+]
+fileGrowthExpectations = [
+  "No new production module.",
+]
+forbiddenOperations = [
+  "No rate, ownership or provider changes.",
+]
+rollbackBoundary = "Frontend chooser text only."
