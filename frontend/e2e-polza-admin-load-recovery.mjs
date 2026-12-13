@@ -35,7 +35,7 @@ const catalogRows = [
   { id: 'polza:google/gemini-2.5-flash-image', upstreamId: 'google/gemini-2.5-flash-image', name: 'Nano Banana', supplier: 'google', modelType: 'image', group: 'image', pricingVerified: false, quotedUnits: [{ unit: 'per_request', amount: '2.90' }] },
   { id: 'polza:grok-imagine-video-1-5', upstreamId: 'grok-imagine-video-1-5', name: 'Grok Imagine Video', supplier: 'xai', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.4' }] },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Acme Video', supplier: 'acme', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }] },
-  { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null },
+  { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', pricingConditional: false, currency: 'RUB', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', pricingVerified: false },
 ]
 
@@ -75,7 +75,9 @@ try {
         if (pathname === '/api/admin/polza/catalog/refresh') { providerRefreshes++; return }
         if (pathname === '/api/admin/polza/retail' && request.method() === 'GET') {
           if (retailMode === 'reject') return route.fulfill(json({ detail: 'boom' }, 500))
-          return route.fulfill(json({ ok: true, routedModels: [], retail: { revision: 'rev-1', rows: {} } }))
+          // Server-derived routed ids in the real envelope; the listed chat row
+          // keeps its checkbox so the retail-retry recovery stays observable.
+          return route.fulfill(json({ ok: true, routedModels: ['polza:deepseek/v4-chat'], retail: { revision: 'rev-1', rows: {} } }))
         }
         if (pathname.includes('-policy')) {
           const model = new URL(request.url()).searchParams.get('model') || (pathname.endsWith('/image-policy') ? seed : 'polza:grok-imagine-video-1-5')
