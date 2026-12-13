@@ -150,5 +150,14 @@ def test_quick_deepseek_uses_product_economy_and_preserves_existing_caps(admin, 
     updated = put(client, model=target, entry={**entry, "plans": ["plus"]})
     assert updated.status_code == 200
     assert updated.json()["retail"]["rows"][target] == {**saved, "plans": ["plus"]}
+    higher = put(client, model=target, entry={**entry, "retailInRub": "19.38", "retailOutRub": "24.23"})
+    assert higher.status_code == 200
+    repriced = higher.json()["retail"]["rows"][target]
+    assert repriced["maxReserveMilli"] == 1019 and repriced["creditRub"] == saved["creditRub"]
+    assert repriced["maxInputTokens"] == saved["maxInputTokens"] and repriced["maxOutputTokens"] == saved["maxOutputTokens"]
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "")
+    disabled = put(client, model=target, entry={**entry, "enabled": False, "retailInRub": "19.38", "retailOutRub": "24.23"})
+    assert disabled.status_code == 200
+    assert disabled.json()["retail"]["rows"][target] == {**repriced, "enabled": False}
     with db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 4

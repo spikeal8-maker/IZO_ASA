@@ -15,7 +15,9 @@ export function RetailAccessEditor(p: Props) {
   const [notice, setNotice] = useState('')
   const enabled = p.requestedEnabled ?? p.entry?.enabled ?? false
   const plans = p.requestedPlans ?? p.entry?.plans ?? []
-  const { priceIn, priceOut } = p.suggestedPrices
+  const withdrawing = p.entry?.enabled === true && !enabled
+  const priceIn = withdrawing ? p.entry!.retailInRub : p.suggestedPrices.priceIn
+  const priceOut = withdrawing ? p.entry!.retailOutRub : p.suggestedPrices.priceOut
   const pricesChanged = Boolean(p.entry && priceIn !== null && priceOut !== null &&
     (Number(priceIn) !== Number(p.entry.retailInRub) || Number(priceOut) !== Number(p.entry.retailOutRub)))
   const blocked = enabled && plans.length === 0 ? 'Выберите тариф' : priceIn === null || priceOut === null ? 'Проверьте цену и маржу' : ''

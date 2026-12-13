@@ -375,11 +375,11 @@ export default function AdminPolza() {
         }}
         editingToggle={editing}
         renderAccess={(row) => retail && isRetailEligible(row) ? (
-          <RetailAccessEditor key={row.upstreamId} modelId={row.upstreamId} name={row.name} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy || accessSaving}
+          <RetailAccessEditor key={row.upstreamId} modelId={row.upstreamId} name={row.name} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy || accessSaving || (editing !== null && editing.id !== row.upstreamId)}
             hasDraft={editing?.id === row.upstreamId} requestedEnabled={editing?.id === row.upstreamId ? editing.enabled : undefined}
             requestedPlans={editing?.id === row.upstreamId ? editing.plans : undefined} onSavingChange={setAccessSaving}
             suggestedPrices={{ priceIn: catalog?.lastError ? null : suggestedPriceFor(row, 'in', margin), priceOut: catalog?.lastError ? null : suggestedPriceFor(row, 'out', margin) }}
-            onSaved={(state) => { setRetail(state); setEditing(null); setAccessDirty(false) }}
+            onSaved={(state) => { setRetail(state); if (editing?.id === row.upstreamId) { setEditing(null); setAccessDirty(false) } }}
             onClose={() => { setEditing(null); setAccessDirty(false) }} />
         ) : null}
       />

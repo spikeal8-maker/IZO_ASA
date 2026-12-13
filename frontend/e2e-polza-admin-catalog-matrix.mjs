@@ -198,6 +198,7 @@ try {
       assert.equal(await flash.locator('input:not([type=checkbox])').count(), 0)
       await margin.fill('50')
       await flash.getByText('19.38 ₽', { exact: true }).waitFor()
+      assert.equal(await row.getByRole('button', { name: 'Применить доступ и цены' }).isDisabled(), true)
       await apply.scrollIntoViewIfNeeded()
       const atApply = await geometry()
       rejectRetail = true
@@ -216,6 +217,15 @@ try {
       await flash.locator('[title="Действующая цена"]').filter({ hasText: '19.38 ₽' }).waitFor()
       assert.equal(await flash.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), true)
       assert.equal(retailWrites, 1)
+      await margin.fill('ошибка')
+      await flash.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
+      await apply.click()
+      await flash.getByRole('status').getByText('Доступ и цены применены.').waitFor()
+      assert.equal(retailWrites, 2)
+      const withdrawn = currentRetail.rows['polza:deepseek/deepseek-v4.1-flash-1017']
+      assert.equal(withdrawn.enabled, false)
+      assert.equal(withdrawn.retailInRub, '19.38')
+      await margin.fill('40')
 
       // 11. No implicit writes anywhere: refresh and catalog changes never PUT.
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
@@ -223,7 +233,7 @@ try {
       changedQuote = true
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
       assert.equal(putBodies, 0, `${label}: catalog refresh must not write`)
-      assert.equal(retailWrites, 1)
+      assert.equal(retailWrites, 2)
       changedQuote = false
 
       // 12. Pagination stays bounded and page 2 works without writes.

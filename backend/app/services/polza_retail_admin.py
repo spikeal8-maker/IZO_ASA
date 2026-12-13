@@ -111,19 +111,23 @@ def _expand_quick_entry(entry, existing, economy):
     if any(type(value) is not str or not PRICE.fullmatch(value) for value in prices):
         raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_PRICE")
     if existing is not None:
-        return {**existing, **entry}
-    try:
-        # The trusted text/catalogue economy already normalizes the project token value.
-        credit = Decimal(str(economy()["tokenRub"]))
-        if not credit.is_finite() or not Decimal("0.01") <= credit <= Decimal(100000):
-            raise ValueError
-        credit_value = format(credit.quantize(Decimal("0.00000001")).normalize(), "f")
-    except (ValueError, KeyError, TypeError, ArithmeticError):
-        raise PolzaRetailAdminError("POLZA_RETAIL_ECONOMY_UNAVAILABLE", status_code=503) from None
-    caps = {"maxInputTokens": CAPS["maxInputTokens"], "maxOutputTokens": CAPS["maxOutputTokens"]}
-    numerator = sum(int(Decimal(value) * 10**8) * cap for value, cap in zip(prices, caps.values(), strict=True))
-    denominator = int(Decimal(credit_value) * 10**8) * 1000
-    return {**entry, **caps, "creditRub": credit_value, "maxReserveMilli": (numerator + denominator - 1) // denominator}
+        full = {**existing, **entry}
+    else:
+        try:
+            # Uses the same normalized project token value as the text catalogue.
+            credit = Decimal(str(economy()["tokenRub"]))
+            if not credit.is_finite() or not Decimal("0.01") <= credit <= Decimal(100000):
+                raise ValueError
+            credit_value = format(credit.quantize(Decimal("0.00000001")).normalize(), "f")
+        except (ValueError, KeyError, TypeError, ArithmeticError):
+            raise PolzaRetailAdminError("POLZA_RETAIL_ECONOMY_UNAVAILABLE", status_code=503) from None
+        full = {**entry, "creditRub": credit_value, "maxInputTokens": CAPS["maxInputTokens"],
+                "maxOutputTokens": CAPS["maxOutputTokens"], "maxReserveMilli": 0}
+    numerator = sum(int(Decimal(value) * 10**8) * full[cap]
+                    for value, cap in zip(prices, ("maxInputTokens", "maxOutputTokens"), strict=True))
+    denominator = int(Decimal(full["creditRub"]) * 10**8) * 1000
+    full["maxReserveMilli"] = max(full["maxReserveMilli"], (numerator + denominator - 1) // denominator)
+    return full
 
 
 def write_retail(conn: Connection, *, revision, model_id, entry, actor, request, record_audit_fn, economy=None):
