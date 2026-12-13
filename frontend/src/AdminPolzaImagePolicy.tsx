@@ -5,11 +5,13 @@ import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './pol
 
 const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
 type Tier = typeof tiers[number][0]
-type Policy = {enabled: boolean; plans: Tier[]; retailRub: string}
+type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
 type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null}
 const errors: Record<string,string> = {
   POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
   VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
+  POLZA_MEDIA_SUPPLIER_PRICE_CHANGED:'Цена поставщика изменилась. Обновите страницу и проверьте расчёт.',
+  POLZA_MEDIA_REPRICE_SEPARATE:'Примените новую цену отдельно от показа и тарифов.',
   POLZA_MEDIA_ECONOMY_UNAVAILABLE:'Не подтверждён курс токена ИЗО.',
   POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED:'Не подтверждена цена поставщика.',
   POLZA_IMAGE_ABOVE_CONFIGURED_PRICE:'Цена поставщика выше сохранённого предела.',
@@ -17,7 +19,7 @@ const errors: Record<string,string> = {
 }
 export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,onDirtyChange}: {
   media:'image'|'video'; row:{upstreamId:string;name:string;supplier?:string}; supplierDate:string
-  busy:boolean; marginInput:string; onDirtyChange:(dirty:boolean)=>void
+  busy:boolean; marginInput:string; onDirtyChange:(media:'image'|'video',dirty:boolean)=>void
 }) {
   const video=media==='video', route='/admin/polza/'+media+'-policy', model='polza:'+row.upstreamId
   const [state,setState]=useState<State|null>(null)
@@ -26,7 +28,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const [saving,setSaving]=useState(false)
   const running=useRef(false)
   const dirty=!!state && !!draft && (draft.enabled!==state.policy.enabled || draft.plans.join(',')!==state.policy.plans.join(','))
-  useEffect(()=>onDirtyChange(dirty),[dirty,onDirtyChange])
+  useEffect(()=>onDirtyChange(media,dirty),[media,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
     void adminFetch(route,{signal:controller.signal}).then(async res=>{
@@ -45,14 +47,17 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const suggested=cents===null ? null : `${cents/100n}.${String(cents%100n).padStart(2,'0')}`
   const current=state?.policy.retailRub || ''
   const price=dirty && current ? current : suggested ?? (!draft?.enabled ? current : null)
-  const reprice=!dirty && !!current && price!==null && parseRubScaled(price)!==parseRubScaled(current)
+  const currentCap=parseRubScaled(state?.policy.supplierCapRub)
+  const reprice=!dirty && !!current && cost!==null && suggested!==null && price!==null && (parseRubScaled(price)!==parseRubScaled(current) ||
+    (currentCap!==null && cost>currentCap))
   const stop=busy || saving || !state || !draft || (!dirty && !reprice) ||
     (draft.enabled && (!draft.plans.length || cost===null || !price))
   async function save(){
     if(stop || running.current || !state || !draft)return
     running.current=true;setSaving(true);setNotice('')
     try{
-      const payload={enabled:draft.enabled,plans:draft.plans,retailRub:price??current}
+      const payload={enabled:draft.enabled,plans:draft.plans,retailRub:price??current,
+        ...(reprice && typeof supplier==='string' ? {repriceSupplierRub:providerRubLabel(supplier)} : {})}
       const res=await adminFetch(route,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:state.revision,policy:payload})})
       const reply=await res.json()
       if(!res.ok || reply.model!==model){setNotice(errors[reply?.detail]||'Настройки не сохранены.');return}

@@ -31,7 +31,7 @@ try {
   try {
     for (const viewport of [{width:1880,height:962},{width:390,height:844}]) {
       const initial = {enabled:false,plans:[],retailRub:'',creditRub:'',supplierCapRub:''}
-      let revision='a', policy=initial, writes=0, paidCalls=0
+      let revision='a', policy=initial, writes=0, paidCalls=0, supplier='3.0375'
       const page=await browser.newPage({viewport})
       await page.route('**/api/**', route=>{
         const req=route.request(), path=new URL(req.url()).pathname
@@ -45,12 +45,20 @@ try {
         if(req.method()==='PUT'){
           const payload=req.postDataJSON()
           if(payload.revision!==revision) return send({detail:media==='image'?'POLZA_IMAGE_CONFIG_STALE':'VIDEO_POLICY_STALE'},409)
-          assert.deepEqual(Object.keys(payload.policy).sort(),['enabled','plans','retailRub'])
-          writes++; policy={...policy,...payload.policy};revision=String(writes)
+          const {repriceSupplierRub,...values}=payload.policy
+          assert.deepEqual(Object.keys(values).sort(),['enabled','plans','retailRub'])
+          if (repriceSupplierRub!==undefined) assert.equal(repriceSupplierRub,supplier)
+          writes++; policy={...policy,...values,supplierCapRub:repriceSupplierRub||(policy.supplierCapRub||supplier)};revision=String(writes)
         }
-        return send({model,policy,revision,supplierRub:media==='image'?'3':'1.62',maximumKnownRub:'3.0375'})
+        return send({model,policy,revision,supplierRub:media==='image'?supplier:'1.62',maximumKnownRub:supplier})
       })
       await page.goto(origin+'/admin/models/polza',{waitUntil:'networkidle'})
+      await page.locator('.polza-tabs').getByRole('button',{name:/^Все/}).click()
+      await page.locator('.polza-matrix').getByRole('searchbox').fill(label)
+      const allRow=page.locator('.polza-matrix tr',{hasText:label})
+      await allRow.getByRole('checkbox',{name:/На сайте:/}).waitFor()
+      assert.match(await allRow.locator('.polza-cell-buy').innerText(),new RegExp(buying))
+      assert.equal(await allRow.getByText('Не подключена к генерации в ИЗО').count(),0)
       await page.locator('.polza-tabs').getByRole('button',{name:new RegExp('^'+category)}).click()
       const matrix=page.locator('.polza-matrix'), row=matrix.locator('tr',{hasText:label})
       const showing=row.getByRole('checkbox',{name:/На сайте:/}), plus=row.getByRole('checkbox',{name:/Тариф plus:/})
@@ -81,11 +89,15 @@ try {
       await apply.click()
       await row.getByText(/другой вкладке/).waitFor()
       assert.equal(writes,1)
+      supplier='3.25'
       await page.reload({waitUntil:'networkidle'})
+      await apply.click()
+      await row.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([writes,policy.supplierCapRub,policy.retailRub],[2,'3.25','5.42'])
       await showing.uncheck()
       await apply.click()
       await row.getByText('Настройки сохранены.').waitFor()
-      assert.deepEqual([writes,policy.enabled,paidCalls],[2,false,0])
+      assert.deepEqual([writes,policy.enabled,paidCalls],[3,false,0])
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
       await page.close()
     }

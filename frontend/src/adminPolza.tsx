@@ -136,7 +136,10 @@ export default function AdminPolza() {
   const [editing, setEditing] = useState<({ id: string } & RetailChange) | null>(null)
   const [accessDirty, setAccessDirty] = useState(false)
   const [accessSaving, setAccessSaving] = useState(false)
-  const [mediaDirty, setMediaDirty] = useState(false)
+  const [mediaDirty, setMediaDirty] = useState({image:false, video:false})
+  const onMediaDirty = useCallback((media: 'image' | 'video', dirty: boolean) => {
+    setMediaDirty(previous => previous[media] === dirty ? previous : {...previous, [media]:dirty})
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [health, setHealth] = useState<ProviderHealth | null>(null)
   const [healthPhase, setHealthPhase] = useState<HealthPhase>('loading')
@@ -333,9 +336,9 @@ export default function AdminPolza() {
         onGroupChange={(value) => {
           if (accessSaving) return false
           if (value === group) return false
-          if ((accessDirty || mediaDirty) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
+          if ((accessDirty || mediaDirty.image || mediaDirty.video) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
           setAccessDirty(false)
-          setMediaDirty(false)
+          setMediaDirty({image:false, video:false})
           setGroup(value)
           setEditing(null)
           const here = new URL(window.location.href)
@@ -345,12 +348,11 @@ export default function AdminPolza() {
           return true
         }}
         mediaDirty={mediaDirty}
-        renderMediaRow={(row) => {
-          if (group !== 'image' && group !== 'video') return null
+        renderMediaRow={(row, media) => {
           return (
-            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={group} row={row}
+            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={media} row={row}
               supplierDate={catalogDateLabel(row)} busy={busy || accessSaving}
-              marginInput={margin} onDirtyChange={setMediaDirty} />
+              marginInput={margin} onDirtyChange={onMediaDirty} />
           )
         }}
         busy={busy || accessSaving}

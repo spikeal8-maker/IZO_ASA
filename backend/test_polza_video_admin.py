@@ -68,8 +68,11 @@ def test_inline_first_media_publication_uses_exact_quote_and_project_credit(tmp_
     ]
     with closing(db()) as c, c:
         c.execute("CREATE TABLE admin_settings(key TEXT PRIMARY KEY,value_json TEXT,updated_at TEXT)")
-        c.execute("INSERT INTO admin_settings VALUES (?,?,?)", (CATALOG_SETTINGS_KEY, json.dumps(
-            {"revision":1, "fetchedAt":stamp, "lastError":None, "rows":rows}), stamp))
+    def save_quotes(revision):
+        with closing(db()) as c, c:
+            c.execute("INSERT OR REPLACE INTO admin_settings VALUES (?,?,?)", (CATALOG_SETTINGS_KEY, json.dumps(
+                {"revision":revision, "fetchedAt":stamp, "lastError":None, "rows":rows}), stamp))
+    save_quotes(1)
     def admin(request: Request):
         if request.headers.get("x-test-role") != "admin":
             raise HTTPException(403)
@@ -92,6 +95,30 @@ def test_inline_first_media_publication_uses_exact_quote_and_project_credit(tmp_
             stale = client.put(endpoint, json={"revision":rev,"policy":draft})
             assert stale.status_code == 409 and stale.json()["detail"] == code
             saved = first.json()
-            off = client.put(endpoint, json={"revision":saved["revision"],"policy":draft | {"enabled":False}})
-            assert off.status_code == 200 and off.json()["policy"] == saved["policy"] | {"enabled":False}
-    assert len(entries) == 4
+            access = client.put(endpoint, json={"revision":saved["revision"],"policy":draft | {"plans":["plus"]}})
+            assert access.status_code == 200 and access.json()["policy"] == saved["policy"] | {"plans":["plus"]}
+            saved = access.json()
+            bumped = "4" if route == "image" else "3.25"
+            if route == "image":
+                rows[0]["quotedUnits"][0]["amount"] = bumped
+            else:
+                rows[1][OBSERVED_FIELD]["maxKnownClipRub"] = bumped
+            save_quotes(2 if route == "image" else 3)
+            current = draft | {"plans":["plus"]}
+            blocked = client.put(endpoint, json={"revision":saved["revision"],"policy":current | {"plans":["pro"]}})
+            assert blocked.status_code == 422
+            stale_quote = client.put(endpoint, json={"revision":saved["revision"],
+                "policy":current | {"retailRub":"7","repriceSupplierRub":cap}})
+            assert stale_quote.status_code == 409 and stale_quote.json()["detail"] == "POLZA_MEDIA_SUPPLIER_PRICE_CHANGED"
+            combined = client.put(endpoint, json={"revision":saved["revision"],
+                "policy":current | {"plans":["pro"],"retailRub":"7","repriceSupplierRub":bumped}})
+            assert combined.status_code == 422 and combined.json()["detail"] == "POLZA_MEDIA_REPRICE_SEPARATE"
+            assert client.get(endpoint).json()["policy"] == saved["policy"]
+            updated = client.put(endpoint, json={"revision":saved["revision"],
+                "policy":current | {"retailRub":"7","repriceSupplierRub":bumped}})
+            assert updated.status_code == 200
+            assert updated.json()["policy"] == saved["policy"] | {"retailRub":"7","supplierCapRub":bumped}
+            off = client.put(endpoint, json={"revision":updated.json()["revision"],
+                "policy":current | {"enabled":False,"retailRub":"7"}})
+            assert off.status_code == 200 and off.json()["policy"] == updated.json()["policy"] | {"enabled":False}
+    assert len(entries) == 8

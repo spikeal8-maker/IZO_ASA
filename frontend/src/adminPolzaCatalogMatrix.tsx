@@ -30,8 +30,8 @@ interface MatrixProps {
   catalogCurrent: boolean
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
-  renderMediaRow: (row: CatalogBusinessRow) => ReactNode
-  mediaDirty: boolean
+  renderMediaRow: (row: CatalogBusinessRow, media: 'image' | 'video') => ReactNode
+  mediaDirty: Readonly<Record<'image' | 'video', boolean>>
   renderAccess: (row: CatalogBusinessRow) => ReactNode
   editingToggle: ({ id: string } & RetailChange) | null
   busy: boolean
@@ -100,7 +100,10 @@ export function PolzaCatalogMatrix({
   const chooseGroup = (value: CatalogGroup | 'all') => { if (onGroupChange(value)) setSearch('') }
   const grouped = useMemo(() => {
     const matches = filterRows(rows,search)
-    const pinned = rows.filter(row => row.upstreamId === editingToggle?.id || (mediaDirty && publishableMedia(row) === group))
+    const pinned = rows.filter(row => {
+      const media = publishableMedia(row)
+      return row.upstreamId === editingToggle?.id || (media !== null && mediaDirty[media])
+    })
     return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
   }, [rows,search,editingToggle?.id,mediaDirty,group])
   const visibleGroups = useMemo(
@@ -152,8 +155,8 @@ export function PolzaCatalogMatrix({
             <tr className="polza-group-row"><th colSpan={controlled ? 7 : 5} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
             {shown.map((row) => {
               const media = publishableMedia(row)
-              if (media && group === media) {
-                const rendered = renderMediaRow(row)
+              if (media && (group === media || group === 'all')) {
+                const rendered = renderMediaRow(row, media)
                 if (rendered) return rendered
               }
               const editor = renderAccess(row)
