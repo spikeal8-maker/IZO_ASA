@@ -72,6 +72,22 @@ def test_auth_and_no_store(admin):
     r = c.get(PATH)
     assert r.headers["cache-control"] == "no-store"
     assert r.json()["retail"]["rows"] == {} and len(revision(c)) == 64
+    # The same validated env list drives the exported routed ids (canonical public ids, sorted).
+    assert r.json()["routedModels"] == ["polza:deepseek/chat", "polza:qwen/model"]
+    assert put(c).json()["routedModels"] == ["polza:deepseek/chat", "polza:qwen/model"]
+
+
+def test_routed_models_export_follows_env_and_stays_private(admin, monkeypatch):
+    c, _, _ = admin
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "")
+    body = c.get(PATH).json()
+    assert body["routedModels"] == [] and body["retail"]["rows"] == {}
+    # Invalid bounded lists fail closed to an empty export, never to a guess.
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "bad id/with space")
+    assert c.get(PATH).json()["routedModels"] == []
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", ",".join(f"m{i}/x" for i in range(17)))
+    assert c.get(PATH).json()["routedModels"] == []
+    assert c.get(PATH, headers={"Authorization":"wrong"}).status_code == 403
 
 
 def test_publish_exact_flat_map_cas_no_key_or_draft(admin):
@@ -129,6 +145,8 @@ def test_cannot_publish_model_not_in_deployed_relay(admin, monkeypatch):
     monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "qwen/model")
     response = put(c)
     assert response.status_code == 422 and response.json()["detail"] == "POLZA_RETAIL_MODEL_NOT_ROUTED"
+    # The export shows exactly the routed subset the frontend must gate on.
+    assert c.get(PATH).json()["routedModels"] == ["polza:qwen/model"]
     with db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 0
 

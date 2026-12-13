@@ -286,7 +286,7 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `/video-policy` | `get_video_policy` | 361 | public/optional/review |
 | PUT | `/video-policy` | `put_video_policy` | 370 | public/optional/review |
 | GET | `/retail` | `get_retail` | 394 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 404 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 405 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

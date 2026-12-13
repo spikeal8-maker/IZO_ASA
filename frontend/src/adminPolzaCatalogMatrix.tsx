@@ -16,7 +16,7 @@ import {
   costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, parseMarginPercent,
   suggestedKopeckLabel,
 } from './polzaAdminQuote.ts'
-import { PLANS, isRetailEligible, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
+import { PLANS, publicPolzaId, retailControl, retailUnavailableReason, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
 import { withPublishableFirst } from './adminPolzaLoadRecovery.ts'
 
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
@@ -88,10 +88,10 @@ function publishableMedia(row: CatalogBusinessRow): 'image' | 'video' | null {
   return null
 }
 
-/** The same eligibility a row uses to render real IZO controls: routed media or verified text. */
+/** The same eligibility a row uses to render real IZO controls: routed media or routed text. */
 function hasIzoControls(row: CatalogBusinessRow, retail: RetailState | null, group: CatalogGroup | 'all'): boolean {
   const media = publishableMedia(row)
-  return (media !== null && (group === media || group === 'all')) || (retail !== null && isRetailEligible(row))
+  return (media !== null && (group === media || group === 'all')) || (retail !== null && retailControl(row, retail) !== 'none')
 }
 
 export function PolzaCatalogMatrix({
@@ -203,8 +203,10 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
   onOpenRetail: RetailOpener
 }) {
   const state = stateLabel(row)
-  const eligible = isRetailEligible(row)
-  const entry = retail?.rows[`polza:${row.upstreamId}`]
+  // Text publication controls follow the server-published routed ids only.
+  const control = retailControl(row, retail)
+  const reason = retailUnavailableReason(row, retail)
+  const entry = retail?.rows[publicPolzaId(row.upstreamId)]
   const activePlans = change?.plans ?? entry?.plans ?? []
   const mediaUnits = (row.quotedUnits ?? []).map((quoted) => ({
     quoted, estimate: mediaEstimate(row, quoted.unit, marginBps),
@@ -216,14 +218,20 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
       {row.name && row.name !== row.upstreamId && <small>{row.upstreamId}</small>}
       <small>{makerLabel(row)} · {catalogDateLabel(row)}</small>
     </td>
-    <td className="api-enabled">{eligible && retail ? <div className="polza-cell-active">
+    <td className="api-enabled">{control === 'full' && retail ? <div className="polza-cell-active">
       <label className="polza-publish-toggle">
         <input type="checkbox" checked={change?.enabled ?? entry?.enabled === true} disabled={busy} aria-label={'На сайте: ' + row.name}
           onChange={(event) => onOpenRetail(row, { enabled: event.target.checked })} />
       </label>
       <small>{!entry ? 'Не настроена' : retailActiveLabel(entry)}</small>
-    </div> : <span className="polza-margin-unavailable" title={retailError || 'Запуск этой модели пока не подключён в ИЗО'}>Не подключена к генерации в ИЗО</span>}</td>
-    {controlled && <><td>{eligible && retail ? <div className="tier-checks">{PLANS.map((plan) =>
+    </div> : control === 'disable-only' && retail && entry?.enabled === true ? <div className="polza-cell-active">
+      <label className="polza-publish-toggle">
+        <input type="checkbox" checked={change?.enabled ?? true} disabled={busy || change?.enabled === false} aria-label={'На сайте: ' + row.name}
+          onChange={(event) => { if (!event.target.checked) onOpenRetail(row, { enabled: false }) }} />
+      </label>
+      <small>{reason}</small>
+    </div> : <span className="polza-margin-unavailable" title={retailError || reason}>{row.group === 'text' && row.modelType === 'chat' ? reason : 'Не подключена к генерации в ИЗО'}</span>}</td>
+    {controlled && <><td>{control === 'full' && retail ? <div className="tier-checks">{PLANS.map((plan) =>
       <label key={plan}><input type="checkbox" checked={activePlans.includes(plan)} disabled={busy}
         aria-label={`Тариф ${plan}: ${row.name}`} onChange={(event) => onOpenRetail(row, { plans: event.target.checked
           ? [...activePlans, plan] : activePlans.filter((current) => current !== plan) })} /><span>{planLabel[plan]}</span></label>

@@ -75,7 +75,7 @@ try {
         if (pathname === '/api/admin/polza/catalog/refresh') { providerRefreshes++; return }
         if (pathname === '/api/admin/polza/retail' && request.method() === 'GET') {
           if (retailMode === 'reject') return route.fulfill(json({ detail: 'boom' }, 500))
-          return route.fulfill(json({ ok: true, retail: { revision: 'rev-1', rows: {} } }))
+          return route.fulfill(json({ ok: true, routedModels: [], retail: { revision: 'rev-1', rows: {} } }))
         }
         if (pathname.includes('-policy')) {
           const model = new URL(request.url()).searchParams.get('model') || (pathname.endsWith('/image-policy') ? seed : 'polza:grok-imagine-video-1-5')
@@ -83,8 +83,10 @@ try {
             if (request.method() === 'PUT') {
               const { revision, policy } = request.postDataJSON()
               assert.equal(revision, 'seed-0')
-              assert.deepEqual(policy, { enabled: true, plans: ['mini'], retailRub: '5.00' })
-              seedPolicy = policy
+              const { previewQuoteRub, ...stored } = policy
+              assert.equal(previewQuoteRub, '3.00')
+              assert.deepEqual(stored, { enabled: true, plans: ['mini'], retailRub: '5.00' })
+              seedPolicy = stored
               seedWrites++
             } else if (!seedReady) return route.fulfill(json({ detail: 'FIXTURE_ROW_OFFLINE' }, 503))
             return route.fulfill(json({ ok: true, model, revision: 'seed-' + seedWrites, policy: seedPolicy, supplierRub: '3.00', routeReady: true }))

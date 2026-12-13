@@ -1,16 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PLANS, buildRetailEntry, draftFromEntry, emptyRetailDraft, draftPricesLabel, isRetailEligible,
-  loadRetail, publicPolzaId, retailActiveLabel, retailActivePricesLabel, retailEntryError,
-  saveRetailEntry, type Fetcher, type RetailDraft, type RetailEntry,
+  PLANS, buildRetailEntry, draftFromEntry, emptyRetailDraft, draftPricesLabel,
+  loadRetail, publicPolzaId, retailActiveLabel, retailActivePricesLabel, retailControl,
+  retailEntryError, retailUnavailableReason, saveRetailEntry,
+  type Fetcher, type RetailDraft, type RetailEntry, type RetailState,
 } from './src/polzaRetailPolicy.ts'
 import { parseRubScaled, type CatalogBusinessRow } from './src/polzaCatalogBusiness.ts'
 
-const TEXT_ROW: CatalogBusinessRow = {
+const TEXT_ROW: CatalogBusinessRow & { currency: string } = {
   upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', modelType: 'chat', group: 'text',
-  inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null,
+  inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', currency: 'RUB', pricingVerified: true, pricingConditional: false, quotedUnits: null,
 }
+
+const ROUTED: RetailState = { revision: '8', rows: {}, routed: new Set(['polza:deepseek/v4-chat']) }
 
 const VALID_DRAFT: RetailDraft = {
   enabled: true, plans: ['pro', 'mini'], retailInRub: '12.25', retailOutRub: '22.50', creditRub: '0.00000010',
@@ -22,7 +25,7 @@ function callsFetcher(): { calls: Array<{ path: string; init?: RequestInit }>; f
   let next: Response | null = null
   return {
     calls,
-    fetcher: async (path, init) => { calls.push({ path, init }); return next ?? Response.json({ ok: true, retail: { revision: '8', rows: { 'polza:deepseek/v4-chat': buildRetailEntry(VALID_DRAFT)! } } }) },
+    fetcher: async (path, init) => { calls.push({ path, init }); return next ?? Response.json({ ok: true, routedModels: ['polza:deepseek/v4-chat'], retail: { revision: '8', rows: { 'polza:deepseek/v4-chat': buildRetailEntry(VALID_DRAFT)! } } }) },
     respond: (r) => { next = r },
   }
 }
@@ -33,14 +36,38 @@ test('public id is the direct polza vendor/model string', () => {
   assert.equal(publicPolzaId('deepseek/v4-chat'), 'polza:deepseek/v4-chat')
 })
 
-test('eligibility covers only verified plain RUB text rows', () => {
-  assert.equal(isRetailEligible(TEXT_ROW), true)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, group: 'image' }), false)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, group: 'audio' }), false)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, pricingVerified: false }), false)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, pricingConditional: true }), false)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, quotedUnits: [{ unit: 'per_request', amount: '9' }] }), false)
-  assert.equal(isRetailEligible({ ...TEXT_ROW, inputPerMillionRub: null }), false)
+test('control needs an exact routed id plus local simple RUB pricing', () => {
+  assert.equal(retailControl(TEXT_ROW, ROUTED), 'full')
+  for (const invalid of [{ currency: 'USD' }, { pricingConditional: undefined }, { inputPerMillionRub: 'garbage' }]) {
+    assert.equal(retailControl({ ...TEXT_ROW, ...invalid }, ROUTED), 'none')
+  }
+  assert.equal(retailControl(TEXT_ROW, null), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, group: 'image' }, ROUTED), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, group: 'audio' }, ROUTED), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, pricingVerified: false }, ROUTED), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, pricingConditional: true }, ROUTED), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, quotedUnits: [{ unit: 'per_request', amount: '9' }] }, ROUTED), 'none')
+  assert.equal(retailControl({ ...TEXT_ROW, inputPerMillionRub: null }, ROUTED), 'none')
+  // Priced and verified but absent from the server routed list: no control at all.
+  assert.equal(retailControl(TEXT_ROW, { ...ROUTED, routed: new Set(['polza:other/model']) }), 'none')
+})
+
+test('a previously enabled row keeps a disable-only control when route or price is lost', () => {
+  const enabled: RetailState = { ...ROUTED, rows: { 'polza:deepseek/v4-chat': { ...buildRetailEntry(VALID_DRAFT)!, enabled: true } } }
+  const offRoute = { ...enabled, routed: new Set<string>() }
+  assert.equal(retailControl(TEXT_ROW, offRoute), 'disable-only')
+  assert.equal(retailControl({ ...TEXT_ROW, pricingConditional: true }, enabled), 'disable-only')
+  // A disabled or never-configured row on a lost route offers nothing to sell or disable.
+  const disabled = { ...enabled, rows: { ...enabled.rows, 'polza:deepseek/v4-chat': { ...enabled.rows['polza:deepseek/v4-chat'], enabled: false } } }
+  assert.equal(retailControl(TEXT_ROW, { ...disabled, routed: new Set<string>() }), 'none')
+  assert.equal(retailControl(TEXT_ROW, { ...ROUTED, routed: new Set<string>() }), 'none')
+})
+
+test('the unavailable reason stays short, Russian and specific', () => {
+  assert.equal(retailUnavailableReason(TEXT_ROW, { ...ROUTED, routed: new Set() }), 'Модель не подключена к ИЗО')
+  assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingConditional: true }, ROUTED), 'Нужна фиксированная цена')
+  assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingVerified: false }, ROUTED), 'Цена не подтверждена каталогом')
+  assert.equal(retailUnavailableReason(TEXT_ROW, ROUTED).length < 60, true)
 })
 
 test('publish DTO carries exact plan strings, plain RUB strings and integer caps', () => {
@@ -125,11 +152,17 @@ test('failed, malformed and network outcomes never claim success', async () => {
 
 test('load reads only the retail endpoint and never falls back to pricing', async () => {
   const ok = callsFetcher()
-  ok.respond(reply(200, { ok: true, retail: { revision: '12', rows: { 'polza:deepseek/v4-chat': buildRetailEntry(VALID_DRAFT)! } } }))
+  ok.respond(reply(200, { ok: true, routedModels: ['polza:deepseek/v4-chat'], retail: { revision: '12', rows: { 'polza:deepseek/v4-chat': buildRetailEntry(VALID_DRAFT)! } } }))
   const loaded = await loadRetail(ok.fetcher)
   assert.equal(loaded.status, 'loaded')
   assert.equal(ok.calls.every((call) => call.path === '/admin/polza/retail' && call.init?.method === 'GET'), true)
-  for (const bad of [reply(404, { detail: 'no backend yet' }), reply(200, { ok: false }), reply(200, { ok: true, retail: { revision: 5, rows: {} } })]) {
+  if (loaded.status === 'loaded') assert.equal(loaded.retail.routed.has('polza:deepseek/v4-chat'), true)
+  for (const bad of [reply(404, { detail: 'no backend yet' }), reply(200, { ok: false }),
+    reply(200, { ok: true, retail: { revision: 5, rows: {} } }),
+    // A response without the server-derived routed list is not trustworthy.
+    reply(200, { ok: true, retail: { revision: '1', rows: {} } }),
+    reply(200, { ok: true, routedModels: 'deepseek/v4-chat', retail: { revision: '1', rows: {} } }),
+    reply(200, { ok: true, routedModels: ['deepseek/v4-chat'], retail: { revision: '1', rows: {} } })]) {
     const probe = callsFetcher()
     probe.respond(bad)
     const outcome = await loadRetail(probe.fetcher)

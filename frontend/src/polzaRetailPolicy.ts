@@ -25,7 +25,7 @@ export interface RetailDraft {
   maxReserveMilli: string
 }
 
-export interface RetailState { revision: string; rows: Record<string, RetailEntry> }
+export interface RetailState { revision: string; rows: Record<string, RetailEntry>; routed: Set<string> }
 
 export type Fetcher = (path: string, init?: RequestInit) => Promise<Response>
 
@@ -44,9 +44,36 @@ export function publicPolzaId(upstreamId: string): string {
   return `polza:${upstreamId}`
 }
 
-export function isRetailEligible(row: CatalogBusinessRow): boolean {
-  return row.group === 'text' && row.modelType === 'chat' && row.pricingVerified === true && row.pricingConditional !== true &&
-    !row.quotedUnits?.length && typeof row.inputPerMillionRub === 'string' && typeof row.outputPerMillionRub === 'string'
+export function hasRetailPrice(row: CatalogBusinessRow): boolean {
+  return 'currency' in row && row.currency === 'RUB' &&
+    row.pricingVerified === true && row.pricingConditional === false && !row.quotedUnits?.length &&
+    [row.inputPerMillionRub, row.outputPerMillionRub].every((rate) => typeof rate === 'string' && parseRubScaled(rate) !== null)
+}
+
+export type RetailControl = 'full' | 'disable-only' | 'none'
+
+/**
+ * The backend publishes the exact routed ids from its own validated env list;
+ * eligibility additionally requires local simple RUB pricing and a loaded
+ * state. A previously enabled row keeps only a disable control when the route
+ * or pricing is unavailable, so it can still be switched off.
+ */
+export function retailControl(row: CatalogBusinessRow, retail: RetailState | null): RetailControl {
+  if (row.group !== 'text' || row.modelType !== 'chat') return 'none'
+  if (retail === null) return 'none'
+  const id = publicPolzaId(row.upstreamId)
+  if (retail.routed.has(id) && hasRetailPrice(row)) return 'full'
+  return retail.rows[id]?.enabled === true ? 'disable-only' : 'none'
+}
+
+/** One short user-facing reason for a row without a working checkbox. */
+export function retailUnavailableReason(row: CatalogBusinessRow, retail: RetailState | null): string {
+  if (retail === null) return 'Настройки недоступны'
+  if (row.pricingConditional === true) return 'Нужна фиксированная цена'
+  if (!retail.routed.has(publicPolzaId(row.upstreamId))) return 'Модель не подключена к ИЗО'
+  if (row.pricingVerified !== true) return 'Цена не подтверждена каталогом'
+  if (row.quotedUnits?.length) return 'Цена в другой единице — публикация недоступна'
+  return 'Цены в рублях недоступны'
 }
 
 export function emptyRetailDraft(): RetailDraft {
@@ -90,10 +117,19 @@ export function buildRetailEntry(draft: RetailDraft): RetailEntry | null {
   return retailEntryError(entry) === null ? entry : null
 }
 
+function routedIdsFromJson(value: unknown): Set<string> | null {
+  if (!Array.isArray(value) || value.length > 16) return null
+  const ids = value as unknown[]
+  if (!ids.every((id) => typeof id === 'string' && /^polza:[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id)) || new Set(ids).size !== ids.length) return null
+  return new Set(ids as string[])
+}
+
 function retailStateFromJson(value: unknown): RetailState | null {
   if (!value || typeof value !== 'object') return null
-  const { ok, retail } = value as { ok?: unknown; retail?: unknown }
+  const { ok, retail, routedModels } = value as { ok?: unknown; retail?: unknown; routedModels?: unknown }
   if (ok !== true || !retail || typeof retail !== 'object') return null
+  const routed = routedIdsFromJson(routedModels)
+  if (routed === null) return null
   const { revision, rows } = retail as { revision?: unknown; rows?: unknown }
   if (typeof revision !== 'string' || !rows || typeof rows !== 'object' || Array.isArray(rows)) return null
   for (const entry of Object.values(rows as Record<string, RetailEntry>)) {
@@ -101,7 +137,7 @@ function retailStateFromJson(value: unknown): RetailState | null {
       typeof entry.retailInRub !== 'string' || typeof entry.retailOutRub !== 'string' || typeof entry.creditRub !== 'string' ||
       !Number.isInteger(entry.maxInputTokens) || !Number.isInteger(entry.maxOutputTokens) || !Number.isInteger(entry.maxReserveMilli)) return null
   }
-  return { revision, rows: rows as Record<string, RetailEntry> }
+  return { revision, rows: rows as Record<string, RetailEntry>, routed }
 }
 
 export async function loadRetail(fetcher: Fetcher): Promise<RetailLoadOutcome> {

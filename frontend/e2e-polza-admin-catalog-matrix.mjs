@@ -21,6 +21,9 @@ async function ready() {
 }
 
 const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+// Routed ids mirror the backend POLZA_CHAT_RELAY_MODELS export: exact public
+// ids only. Every other catalogue row is unrouted on purpose.
+const ROUTED_MODELS = ['polza:deepseek/v4-chat', 'polza:deepseek/deepseek-v4.1-flash-1017', 'polza:acme/cond']
 const me = {
   internal_user_id: 'matrix-fixture',
   profile: { display_name: 'Синтетика', public_user_code: 'WEB-MATRIX' },
@@ -34,6 +37,7 @@ const catalogRows = [
   { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:deepseek/deepseek-v4.1-flash-1017', upstreamId: 'deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash 1017', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '9.68856000', outputPerMillionRub: '12.11070000', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/tiny', upstreamId: 'acme/tiny', name: 'Tiny', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '0.00000004', outputPerMillionRub: '0.00000009', pricingVerified: true, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/cond', upstreamId: 'acme/cond', name: 'Cond Priced', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '4', outputPerMillionRub: '8', pricingVerified: true, quotedUnits: null, pricingConditional: true },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/embed', upstreamId: 'acme/embed', name: 'Embed', modelType: 'embedding', group: 'embeddings', currency: 'RUB', inputPerMillionRub: '2.40', outputPerMillionRub: null, pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
@@ -56,6 +60,7 @@ try {
       let targetMarginBps = 4000, rejectMargin = true, retailWrites = 0
       let currentRetail = { revision: 'rev-1', rows: { 'polza:deepseek/v4-chat': { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 } } }
       let changedQuote = false, rejectRetail = false
+      let activeRoutedModels = ROUTED_MODELS
       let paginationFixture = false
       const pagedRows = Array.from({ length: 31 }, (_, i) => ({ ...catalogRows[1], id: 'polza:qa/page-' + i, upstreamId: 'qa/page-' + i, name: 'Page model ' + i }))
       let catalogRevision = 7
@@ -88,7 +93,8 @@ try {
             const technical = currentRetail.rows[modelId] ?? { creditRub: '5', maxInputTokens: 262144, maxOutputTokens: 512, maxReserveMilli: 1024 }
             currentRetail = { revision: 'rev-' + (retailWrites + 1), rows: { ...currentRetail.rows, [modelId]: { ...technical, ...entry } } }
           }
-          return route.fulfill(json({ ok: true, retail: currentRetail }))
+          // The same envelope the real backend returns: server-derived routed ids.
+          return route.fulfill(json({ ok: true, routedModels: activeRoutedModels, retail: currentRetail }))
         }
         if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') { putBodies++ }
         if (pathname === '/api/admin/polza/image-policy' || pathname === '/api/admin/polza/video-policy') {
@@ -144,6 +150,15 @@ try {
       const tiny = page.locator('tr', { hasText: 'acme/tiny' })
       await tiny.locator('td.polza-cell-buy').getByText('<0,01 ₽', { exact: true }).first().waitFor()
       await tiny.locator('td.polza-cell-sell').getByText('0.01 ₽', { exact: true }).first().waitFor()
+      // 7. Routed-control contract: only server-listed ids get real checkboxes;
+      // unlisted plain rows and conditional prices never offer a fake control.
+      const chatBRow = page.locator('tr', { hasText: 'acme/chat-b' })
+      assert.equal(await chatBRow.locator('input[type="checkbox"]').count(), 0, `${label}: unlisted plain-price row gets no checkbox`)
+      await chatBRow.getByText('Модель не подключена к ИЗО', { exact: true }).waitFor()
+      const condRow = page.locator('tr', { hasText: 'acme/cond' })
+      assert.equal(await condRow.locator('input[type="checkbox"]').count(), 0, `${label}: conditional price gets no checkbox even when priced`)
+      await condRow.getByText('Нужна фиксированная цена', { exact: true }).waitFor()
+      assert.equal(await row.locator('input[aria-label^="На сайте:"]').count(), 1, `${label}: listed DeepSeek row keeps its real checkbox`)
       const bare = page.locator('tr', { hasText: 'acme/bare' })
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Все/ }).click()
       await bare.getByText('цена не подтверждена').waitFor()
@@ -304,6 +319,23 @@ try {
       await row.locator('[title="Действующая цена"]').filter({hasText: '12.50 ₽'}).waitFor()
       assert.equal(currentRetail.rows[old].retailInRub, '12.50')
       assert.deepEqual(currentRetail.rows[old].plans, ['pro','plus'])
+      // 13. A previously enabled row that lost its route keeps a disable-only
+      // control: one checkbox, no tariff or price selling around it.
+      activeRoutedModels = ROUTED_MODELS.filter((id) => id !== old)
+      await page.reload({ waitUntil: 'networkidle' })
+      await row.locator('input[aria-label^="На сайте:"]').waitFor()
+      assert.equal(await row.locator('input[aria-label^="На сайте:"]').isChecked(), true, `${label}: stale enabled row stays checked until disabled`)
+      assert.equal(await row.locator('input[type="checkbox"]').count(), 1, `${label}: disable-only row has one checkbox and no tariffs`)
+      assert.equal(await row.getByRole('button', { name: /^Применить/ }).count(), 0, `${label}: no editor selling for a lost-route row`)
+      const beforeDisable = currentRetail.rows[old]
+      const writesBeforeDisable = retailWrites
+      await row.locator('input[aria-label^="На сайте:"]').uncheck()
+      assert.equal(retailWrites, writesBeforeDisable, 'unchecking only prepares a draft')
+      await row.getByRole('button', { name: 'Применить только доступ' }).click()
+      await row.getByText('Модель не подключена к ИЗО', { exact: true }).waitFor()
+      assert.equal(retailWrites, writesBeforeDisable + 1)
+      assert.deepEqual(currentRetail.rows[old], { ...beforeDisable, enabled: false })
+      assert.equal(await row.locator('input[type="checkbox"]').count(), 0)
       assert.equal(paidCalls, 0, label + ': no paid calls')
       await page.close()
     }

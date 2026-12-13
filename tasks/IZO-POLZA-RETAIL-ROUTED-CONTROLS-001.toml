@@ -1,0 +1,61 @@
+manifestVersion = 1
+id = "IZO-POLZA-RETAIL-ROUTED-CONTROLS-001"
+baseSha = "b368d83dcb97ad47b78f5552998462ca889a6010"
+goal = "Make IZO Polza text publication controls reflect the same route admission as the server."
+userOutcome = "Working text models have inline controls; catalogue-only rows explain why no checkbox is shown."
+beforeScenario = "Any text row with simple prices renders checkboxes even when the private backend cannot send that model."
+afterScenario = "Admin controls are available only for routed compatible rows; stale saved policies can still be switched off."
+nonGoals = [
+  "No supplier calls, keys, prices, tariff assignment, publication, or production settings changed by the task.",
+]
+declaredFiles = [
+  "backend/app/services/polza_retail_admin.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_retail_admin.py",
+  "backend/test_polza_admin.py",
+  "frontend/src/polzaRetailPolicy.ts",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/admin-mutation-audit.md",
+  "tasks/IZO-POLZA-RETAIL-ROUTED-CONTROLS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 5
+maxChangedLines = 355
+acceptance = [
+  "Same validated allowlist drives API GET and PUT response and existing backend route and enable gates.",
+  "No new route allowed; plain-price URL unlisted rows no checkboxes; conditional fails even if listed; disabled unavailable rows are not published; already enabled lost-route row can be unchecked.",
+  "Browser contract covers real row checkboxes, no fake controls and no extra route.",
+]
+requiredEvidence = [
+  "Targeted backend and frontend/UI checks and independent exact source review before promotion.",
+]
+targetedTests = [
+  "backend/test_polza_retail_admin.py",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "Small additive server-derived eligibility; no layout rewrite.",
+]
+forbiddenOperations = [
+  "Do not call supplier, change production settings or deploy.",
+]
+rollbackBoundary = "Source/assets; no schema or settings migration."
