@@ -12,10 +12,10 @@ export async function verifySeedreamTariffBadge(browser, { webOrigin, installMoc
     try {
       await page.goto(webOrigin + (mobile ? '/phone/image' : '/#text-to-image'), { waitUntil: 'networkidle' })
       if (invalidLocked) {
-        assert(await page.getByText('Flux2').count() === 0, 'malformed restricted offer must stay hidden')
+        assert(await page.getByText('Seedream 4').count() === 0, 'malformed restricted offer must stay hidden')
       } else {
         const panel = page.getByRole('region', { name: 'Изображения через Пользу ИИ: другой тариф' })
-        const link = panel.getByRole('link', { name: /Flux2.*ИЗО Плюс/ })
+        const link = panel.getByRole('link', { name: /Seedream 4.*ИЗО Плюс/ })
         await link.waitFor()
         assert(await link.getAttribute('href') === '/profile/tariffs', 'actual tariff link missing')
         assert(await panel.getByRole('button').count() === 0, 'locked offer displayed a paid send control')

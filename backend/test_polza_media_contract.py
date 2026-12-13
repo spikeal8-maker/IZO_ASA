@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.integrations.polza import PolzaTransportError
-from app.integrations.polza_media import IMAGE_MODEL, MAX_RESPONSE_BYTES, PolzaImageMockTransport, parse_image_status
+from app.integrations.polza_media import IMAGE_MODEL, NANO_BANANA_MODEL, MAX_RESPONSE_BYTES, PolzaImageMockTransport, parse_image_status
 
 
 def record(status="pending", **fields):
@@ -37,6 +37,27 @@ def test_one_submit_then_status_with_rub_and_owned_cdn():
 
     asyncio.run(run())
     assert [r.method for r in calls] == ["POST", "GET"]
+
+
+def test_nano_banana_text_only_payload_and_exact_response_model():
+    requests = []
+    def fixture(request):
+        requests.append(request.method)
+        if request.method == "POST":
+            assert json.loads(request.content) == {"model": NANO_BANANA_MODEL, "input": {"prompt": "blue square", "aspect_ratio": "1:1"}, "async": True}
+            return httpx.Response(201, json=record(model=NANO_BANANA_MODEL))
+        return httpx.Response(200, json=record("completed", model=NANO_BANANA_MODEL,
+            data=[{"url": "https://s3.polza.ai/f/123/aig_fixture1.png"}], usage={"cost_rub": 2.90}))
+    async def exercise():
+        client = PolzaImageMockTransport(httpx.MockTransport(fixture), model=NANO_BANANA_MODEL)
+        result = await client.status((await client.submit("blue square")).id)
+        assert result.cost_rub == Decimal("2.90")
+    asyncio.run(exercise())
+    assert requests == ["POST", "GET"]
+    with pytest.raises(ValueError, match="STATUS_OR_MODEL_INVALID"):
+        parse_image_status(record(), expected_model=NANO_BANANA_MODEL)
+    with pytest.raises(ValueError, match="MODEL_INVALID"):
+        PolzaImageMockTransport(httpx.MockTransport(fixture), model="not/a-model")
 
 
 @pytest.mark.parametrize("error", ["timeout", "unexpected_body", "redirect", "oversize", "ambiguous_status"])

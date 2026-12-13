@@ -6,7 +6,6 @@ from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, replace
 from decimal import Decimal
-import json
 import logging
 import os
 import sqlite3
@@ -20,7 +19,7 @@ from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageSta
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
 from .polza_catalog import PolzaCatalogError
-from .polza_image_quote import MODEL_ID, ImageQuote, published_image_policy, quote_image
+from .polza_image_quote import MODEL_ID, NANO_BANANA_ID, ImageQuote, published_image_policy, quote_image
 
 LOG = logging.getLogger(__name__)
 
@@ -37,12 +36,17 @@ def _require_image_request(req, user_id: str, api_key: str) -> None:
     if user_id == "demo_user":
         raise PermissionError("POLZA_IMAGE_REQUIRES_PAID_BALANCE")
     validate_image_prompt(req.prompt)
-    if (req.mode != "text_to_image" or req.modelProfile != MODEL_ID or (req.width, req.height) != (1024, 1024)
+    if (req.mode != "text_to_image" or req.modelProfile not in (MODEL_ID, NANO_BANANA_ID) or (req.width, req.height) != (1024, 1024)
             or any((req.inputImage1, req.inputImage2, req.inputImages, req.maskImage, req.outpaintMask,
                     req.canvas, req.outpaint, req.loras, req.negativePrompt))):
         raise ValueError("POLZA_IMAGE_UNSUPPORTED_REQUEST")
-    if os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1":
+    if (os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1"
+            or (req.modelProfile == NANO_BANANA_ID and os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") != "1")):
         raise PermissionError("POLZA_IMAGE_DISABLED")
+    if req.modelProfile == NANO_BANANA_ID:
+        qa_owner = os.getenv("IZO_POLZA_NANO_BANANA_QA_OWNER")
+        if qa_owner and user_id != qa_owner:
+            raise PermissionError("POLZA_IMAGE_DISABLED")
     try:
         relay_ready = os.getenv(SOCKET_ENV) == SOCKET_PATH and stat.S_ISSOCK(os.stat(SOCKET_PATH).st_mode)
     except OSError:
@@ -50,7 +54,7 @@ def _require_image_request(req, user_id: str, api_key: str) -> None:
     if not relay_ready:
         raise PermissionError("POLZA_IMAGE_RELAY_OFFLINE")
     try:
-        PolzaImagePrivateTransport(api_key=api_key)
+        PolzaImagePrivateTransport(api_key=api_key, model=req.modelProfile.removeprefix("polza:"))
     except PolzaTransportError:
         raise PermissionError("POLZA_IMAGE_RELAY_OFFLINE") from None
 def _owner_plan(conn, user_id: str) -> str:
@@ -63,7 +67,7 @@ def _owner_plan(conn, user_id: str) -> str:
 def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, api_key: str) -> ImageQuote:
     """Check user selection without network or financial side effects."""
     _require_image_request(req, user_id, api_key)
-    result = replace(quote_image(conn, plan=_owner_plan(conn, user_id)), account_scope=user_id)
+    result = replace(quote_image(conn, plan=_owner_plan(conn, user_id), model_id=req.modelProfile), account_scope=user_id)
     if expected_quote is not None and expected_quote != result.fingerprint:
         raise PermissionError("POLZA_IMAGE_QUOTE_CHANGED")
     return result
@@ -71,17 +75,9 @@ def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, 
 
 def _context(conn, job_id, user_id):
     ledger_id = fence.ledger_for_job(conn, job_id=job_id, user_id=user_id)
-    row = conn.execute(
-        """SELECT a.request_fingerprint,l.meta_json FROM generation_admissions a
-           JOIN token_ledger l ON l.user_id=a.user_id
-           WHERE a.user_id=? AND a.job_id=? AND l.id=?""",
-        (user_id, job_id, ledger_id),
-    ).fetchone()
-    if not row or type(row[1]) is not str or len(row[1]) > 65536:
-        raise ValueError("POLZA_IMAGE_RESERVATION_MISMATCH")
-    meta = json.loads(row[1])
-    quote = Decimal(meta["billing"]["quote_rub"])
-    return ledger_id, row[0], quote
+    _, fingerprint, meta = fence._row(conn, job_id, user_id, ledger_id)
+    billing = meta["billing"]
+    return ledger_id, fingerprint, Decimal(billing["quote_rub"]), billing["model_id"]
 
 
 async def advance(
@@ -90,9 +86,9 @@ async def advance(
 ) -> Outcome:
     """One bounded advance, no fallback, refund, long poll or state eviction."""
     with closing(connect()) as conn:
-        ledger_id, fingerprint, quote = _context(conn, job_id, user_id)
+        ledger_id, fingerprint, quote, model_id = _context(conn, job_id, user_id)
     key = {"job_id": job_id, "user_id": user_id, "ledger_id": ledger_id}
-    decision = fence.claim(connect, **key, fingerprint=fingerprint, model_id=MODEL_ID, quote_rub=quote)
+    decision = fence.claim(connect, **key, fingerprint=fingerprint, model_id=model_id, quote_rub=quote)
     if decision.action == "hold":
         return Outcome("hold")
     if decision.action == "failed":
@@ -214,9 +210,9 @@ async def app_ready_offer(error, key, connect, state, req, user_id: str, tariff_
             try:
                 _require_image_request(req, user_id, _key_or_empty(key))
                 plan = _owner_plan(conn, user_id)
-                plans = tuple(dict.fromkeys(published_image_policy(conn)["plans"]))
+                plans = tuple(dict.fromkeys(published_image_policy(conn, model_id=req.modelProfile)["plans"]))
                 belongs = plan in plans
-                quote = quote_image(conn, plan=plan if belongs else plans[0])
+                quote = quote_image(conn, plan=plan if belongs else plans[0], model_id=req.modelProfile)
                 if use_health and not _available(state, key, quote.supplier_rub):
                     raise PermissionError("POLZA_IMAGE_FUNDS_UNVERIFIED")
                 if belongs:
@@ -229,7 +225,7 @@ async def app_ready_offer(error, key, connect, state, req, user_id: str, tariff_
                 }
                 if not labels:
                     raise PermissionError("POLZA_IMAGE_NO_PUBLIC_TARIFF")
-                return {"model": MODEL_ID, "availability": "plan_locked", "requiredPlans": list(labels),
+                return {"model": quote.model_id, "availability": "plan_locked", "requiredPlans": list(labels),
                         "requiredPlanLabels": labels, "unit": "image"}
             except (PermissionError, ValueError, PolzaCatalogError) as exc:
                 if str(exc) in {"POLZA_MEDIA_PROMPT_INVALID", "POLZA_IMAGE_UNSUPPORTED_REQUEST"}:
@@ -266,11 +262,15 @@ def check_paid_reservation(conn, req, user_id, expected_quote, *, charge, credit
 
 async def advance_from_app(connect, key, save_original, create_thumbnail, job_id, user_id, prompt):
     try:
-        transport = PolzaImagePrivateTransport(api_key=key())
+        with closing(connect()) as conn:
+            _, _, _, model_id = _context(conn, job_id, user_id)
+        transport = PolzaImagePrivateTransport(api_key=key(), model=model_id.removeprefix("polza:"))
         if not await transport.ready():
             return Outcome("awaiting_readiness")
     except PolzaTransportError:
         return Outcome("awaiting_readiness")
+    except (ValueError, KeyError, ArithmeticError):
+        return Outcome("hold")
     return await advance(connect, job_id=job_id, user_id=user_id, prompt=prompt,
                          transport=transport,
                          save_original=save_original, create_thumbnail=create_thumbnail)
@@ -285,5 +285,5 @@ def requeue(job_id, owner_queue, current_queue, worker_started) -> None:
 
 
 def public_quote(quote: ImageQuote) -> dict[str, object]:
-    return {"model": MODEL_ID, "quote": quote.fingerprint, "tokens": quote.tokens,
+    return {"model": quote.model_id, "quote": quote.fingerprint, "tokens": quote.tokens,
             "priceRub": format(quote.retail_rub, "f"), "unit": "image"}

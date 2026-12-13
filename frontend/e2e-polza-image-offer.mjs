@@ -6,6 +6,7 @@ import { chromium } from 'playwright'
 const port = '5227'
 const origin = 'http://127.0.0.1:' + port
 const model = 'polza:bytedance/seedream-4'
+const nano = 'polza:google/gemini-2.5-flash-image'
 const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n0kAAAAASUVORK5CYII='
 const historyVideo = { id: 'pre-existing-video', mediaType: 'video', videoUrl: 'data:video/mp4;base64,AAAA',
   thumbnailUrl: px, promptOriginal: 'Fixture video from history', width: 1280, height: 720, mode: 'text_to_video' }
@@ -29,7 +30,7 @@ async function scenario(browser, mode) {
   let priceRevision = 'a'
   const invalidPrompt = mode === 'long' ? 'x'.repeat(1201) : 'Green\nsquare'
   const rejectedPrompt = mode === 'multiline' || mode === 'long'
-  const uncertain = mode === 'lost' || mode === 'unknown422'
+  const uncertain = mode === 'lost' || mode === 'unknown422' || mode === 'nano-lost'
   await page.route('**/api/**', async (route) => {
     const req = route.request()
     const { pathname } = new URL(req.url())
@@ -42,20 +43,20 @@ async function scenario(browser, mode) {
       const body = req.postDataJSON()
       const headers = req.headers()
       assert.equal(body.provider, 'polza')
-      assert.equal(body.modelProfile, model)
+      assert.ok([model, nano].includes(body.modelProfile))
       if (headers['x-izo-image-quote-only']) {
         observed.previews++
-        if (mode === 'offline') return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
+        if (mode === 'offline' || (body.modelProfile === nano && !['nano-lost','nano-locked'].includes(mode))) return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
+        if (body.modelProfile === nano && mode === 'nano-locked') return route.fulfill({ json: { model: nano, unit: 'image',
+          availability: 'plan_locked', requiredPlans: ['pro'], requiredPlanLabels: {pro: 'Профи+'} } })
+        if (body.modelProfile === nano) return route.fulfill({ json: { model: nano, unit: 'image', quote: 'c'.repeat(64), priceRub: '4.84', tokens: 10 } })
         return route.fulfill({ json: { model, unit: 'image', quote: priceRevision.repeat(64), priceRub: priceRevision === 'a' ? '4.01' : '5.01', tokens: priceRevision === 'a' ? 9 : 11 } })
       }
+      assert.equal(body.modelProfile, mode === 'nano-lost' ? nano : model)
       observed.submissions.push({ body, id: headers['idempotency-key'], quote: headers['x-izo-image-quote'] })
       if (mode === 'price' && observed.submissions.length === 1) {
         priceRevision = 'b'
         return route.fulfill({ status: 409, json: { detail: 'POLZA_IMAGE_QUOTE_CHANGED' } })
-      }
-      if (rejectedPrompt && observed.submissions.length === 1) {
-        assert.equal(body.prompt, invalidPrompt)
-        return route.fulfill({ status: 422, json: { detail: 'POLZA_IMAGE_INVALID_REQUEST' } })
       }
       accepted = true
       if (uncertain && observed.submissions.length === 1) return route.fulfill({ status: mode === 'lost' ? 503 : 422, json: { detail: 'unconfirmed' } })
@@ -76,7 +77,7 @@ async function scenario(browser, mode) {
   const offer = page.getByRole('button', { name: 'Изображения · Польза ИИ' })
   if (mode === 'guest' || mode === 'offline') {
     assert.equal(await offer.count(), 0)
-    assert.equal(observed.previews, mode === 'guest' ? 0 : 1)
+    assert.equal(observed.previews, mode === 'guest' ? 0 : 2)
     assert.equal(observed.submissions.length, 0)
     await page.close()
     return
@@ -88,12 +89,26 @@ async function scenario(browser, mode) {
     await page.locator('.iv3-history-video-preview').waitFor()
   }
   await offer.click()
-  await page.getByText(/4,01/).waitFor()
+  if (mode === 'nano-locked') {
+    await page.getByLabel('Модель изображения').selectOption(nano)
+    const upgrade = page.getByRole('link',{name:/Nano Banana.*Профи\+/})
+    assert.equal(await upgrade.getAttribute('href'), '/profile/tariffs')
+    assert.equal(await page.getByRole('button',{name:'Создать через Пользу ИИ'}).isDisabled(), true)
+    assert.equal(observed.submissions.length,0)
+    await page.close()
+    return
+  }
+  if (mode === 'nano-lost') {
+    await page.getByLabel('Модель изображения').selectOption(nano)
+    await page.getByText(/Nano Banana.*4,84/).waitFor()
+  } else {
+    await page.getByText(/4,01/).waitFor()
+  }
   assert.equal(observed.submissions.length, 0)
   await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
   if (rejectedPrompt) {
     await page.getByRole('status').filter({ hasText: /1200/ }).waitFor()
-    assert.equal(observed.submissions.length, 1)
+    assert.equal(observed.submissions.length, 0)
     if (mode === 'multiline') {
       await page.reload({ waitUntil: 'networkidle' })
       await offer.click()
@@ -104,6 +119,10 @@ async function scenario(browser, mode) {
     await page.getByText(/Не получено подтверждение/).waitFor()
     await page.reload({ waitUntil: 'networkidle' })
     await offer.click()
+    if (mode === 'nano-lost') {
+      assert.equal(await page.getByLabel('Модель изображения').inputValue(), nano)
+      assert.equal(await page.getByLabel('Модель изображения').isDisabled(), true)
+    }
     await prompt.fill('Changed description')
     const retry = page.getByRole('button', { name: 'Проверить тот же запрос' })
     await retry.click()
@@ -118,12 +137,13 @@ async function scenario(browser, mode) {
     await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
   }
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.preview-panel img')).some((img) => img.complete && img.naturalWidth && img.src.startsWith('data:image/png')))
-  assert.equal(observed.submissions.length, 2)
+  assert.equal(observed.submissions.length, rejectedPrompt ? 1 : 2)
   assert.ok(observed.polls >= 1)
   assert.equal(await page.locator('.iv3-history-video-preview').count(), 0)
-  assert.equal(observed.submissions[0].body.prompt, rejectedPrompt ? invalidPrompt : 'Green square')
-  assert.equal(observed.submissions[1].body.prompt, 'Green square')
-  if (uncertain) {
+  assert.ok(observed.submissions.every(item => item.body.prompt === 'Green square'))
+  if (rejectedPrompt) {
+    assert.equal(observed.submissions[0].quote, 'a'.repeat(64))
+  } else if (uncertain) {
     assert.equal(observed.submissions[1].id, observed.submissions[0].id)
     assert.deepEqual(observed.submissions[1].body, observed.submissions[0].body)
   } else {
@@ -133,11 +153,70 @@ async function scenario(browser, mode) {
   await page.close()
 }
 
+const platform = {
+  ok: true,
+  apiVersion: 'v1',
+  defaultRoute: '/phone/image',
+  shell: { nativeReact: true, resumeJobs: true, offlineDrafts: true, notificationHost: true },
+  contracts: { capabilities: 'v1', jobs: 'v1', media: 'v1', billing: 'v1' },
+  workspaces: [
+    { id: 'image', label: 'Картинка', shortLabel: 'Фото', route: '/phone/image', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'video', label: 'Видео', shortLabel: 'Видео', route: '/phone/video', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'chat', label: 'Чат', shortLabel: 'Чат', route: '/phone/chat', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'audio', label: 'Звук', shortLabel: 'Звук', route: '/phone/audio', enabled: true, stage: 'partial', navigation: 'primary', operations: [] },
+    { id: '3d', label: '3D-модель', shortLabel: '3D', route: '/phone/3d', enabled: false, stage: 'planned', navigation: 'menu', operations: [] },
+  ],
+}
+
+async function independentQuote(browser, slowModel) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  const requests = new Set()
+  let sends = 0
+  const fast = slowModel === nano ? model : nano
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const { pathname } = new URL(req.url())
+    if (pathname === '/api/auth/bootstrap-v2') return route.fulfill({ json: { installation_id: 'pza-quote-test', anonymous_id: 'pza-quote-test' } })
+    if (['/api/me-v2', '/api/auth/session/refresh-v2'].includes(pathname)) return route.fulfill({ json: {
+      internal_user_id: 'pza-quote-account', profile: { display_name: 'Synthetic IZO' }, account: { role: 'user', plan: 'plus', token_balance: 100 },
+    } })
+    if (pathname === '/api/phone/v1/platform') return route.fulfill({ json: platform })
+    if (pathname === '/api/generate') {
+      if (!req.headers()['x-izo-image-quote-only']) { sends++; return route.fulfill({ status: 500, json: {} }) }
+      const id = req.postDataJSON().modelProfile
+      requests.add(id)
+      if (id === slowModel) await held
+      return route.fulfill({ json: { model: id, unit: 'image', quote: 'f'.repeat(64), priceRub: id === nano ? '4.84' : '4.01', tokens: 9 } })
+    }
+    return route.fulfill({ json: { ok: true, items: [] } })
+  })
+  try {
+    await page.goto(origin + '/phone/image', { waitUntil: 'domcontentloaded' })
+    const button = page.getByRole('button', { name: 'Изображения · Польза ИИ' })
+    await button.click({ timeout: 5000 })
+    const price = page.getByText(fast === nano ? /Nano Banana.*4,84/ : /Seedream 4.*4,01/)
+    await price.waitFor({ timeout: 2000 })
+    assert.deepEqual(requests, new Set([model, nano]))
+    assert.equal(await page.getByLabel('Модель изображения').count(), 0)
+    release()
+    const picker = page.getByLabel('Модель изображения')
+    await picker.waitFor({ timeout: 2000 })
+    assert.equal(await picker.inputValue(), fast, 'later quote must not replace the visible chosen model')
+    assert.equal(await price.count(), 1)
+    assert.equal(sends, 0)
+    console.log('INDEPENDENT_PHONE_QUOTE_OK', slowModel)
+  } finally { release(); await page.close() }
+}
+
 try {
   await ready()
   const browser = await chromium.launch()
   try {
-    for (const mode of ['guest', 'offline', 'lost', 'unknown422', 'price', 'multiline', 'long']) await scenario(browser, mode)
+    for (const mode of ['guest', 'offline', 'lost', 'unknown422', 'price', 'multiline', 'long', 'nano-lost', 'nano-locked']) await scenario(browser, mode)
+    await independentQuote(browser, nano)
+    await independentQuote(browser, model)
     console.log('POLZA_IMAGE_STUDIO_BROWSER_OK guest offline durable retry unknown 422 changed quote invalid multiline and long corrected gallery preview')
   } finally { await browser.close() }
 } finally { child.kill() }

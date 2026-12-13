@@ -14,7 +14,7 @@ import re
 import sqlite3
 import uuid
 
-from .polza_image_quote import MODEL_ID
+from .polza_image_quote import MODEL_ID, NANO_BANANA_ID
 
 MARKER = "polzaImageDispatchV1"
 _ID = re.compile(r"(?:aig_[A-Za-z0-9_-]{1,96}|gen_[0-9]{8,32})\Z")
@@ -70,8 +70,9 @@ def _row(conn, job_id, user_id, ledger_id):
     except (ValueError, RecursionError):
         raise ValueError("POLZA_IMAGE_RESERVATION_MISMATCH") from None
     billing = meta.get("billing") if isinstance(meta, dict) else None
-    expected = {"provider": "polza", "model_id": MODEL_ID, "currency": "RUB", "unit": "image"}
+    expected = {"provider": "polza", "currency": "RUB", "unit": "image"}
     if (not isinstance(billing, dict) or any(billing.get(key) != value for key, value in expected.items())
+            or billing.get("model_id") not in (MODEL_ID, NANO_BANANA_ID)
             or meta.get("jobId") != job_id or meta.get("provider") != "polza"
             or type(meta.get("daily_part")) is not int or meta["daily_part"] != 0
             or type(meta.get("balance_part")) is not int or meta["balance_part"] != -row[2]):
@@ -117,12 +118,13 @@ def claim(
 ) -> Dispatch:
     """Commit persisted first-submit intent before HTTP, never grant it again."""
     quote = _rub(quote_rub, zero=False)
-    if (type(fingerprint) is not str or not _HASH.fullmatch(fingerprint) or model_id != MODEL_ID
+    if (type(fingerprint) is not str or not _HASH.fullmatch(fingerprint) or model_id not in (MODEL_ID, NANO_BANANA_ID)
             or user_id == "demo_user" or any(type(x) is not str or not 1 <= len(x) <= 200 for x in (job_id,user_id,ledger_id))):
         raise ValueError("POLZA_IMAGE_DISPATCH_IDENTITY")
     with _write(connect) as conn:
         status, stored_fingerprint, meta = _row(conn, job_id, user_id, ledger_id)
-        if stored_fingerprint != fingerprint or meta["billing"].get("quote_rub") != quote:
+        if (stored_fingerprint != fingerprint or meta["billing"].get("model_id") != model_id
+                or meta["billing"].get("quote_rub") != quote):
             raise ValueError("POLZA_IMAGE_RESERVATION_MISMATCH")
         if MARKER in meta:
             marker = meta[MARKER]

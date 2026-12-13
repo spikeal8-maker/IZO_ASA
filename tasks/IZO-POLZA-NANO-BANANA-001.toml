@@ -1,0 +1,111 @@
+manifestVersion = 1
+id = "IZO-POLZA-NANO-BANANA-001"
+baseSha = "45ece80fa4b07befa680e6ceb0445f66a605ff8c"
+goal = "Make classic Nano Banana usable through IZO using one reviewed, fixed-unit Polza image route."
+userOutcome = "The owner sees buy/sell estimates and controls; eligible users select Nano Banana and get one image with safe retry."
+beforeScenario = "Nano Banana has a catalogue quote but cannot be selected in IZO."
+afterScenario = "A real allowlisted route is available only under explicit owner model settings and existing trusted tariff and payment gates, with closed QA option."
+nonGoals = [
+  "No arbitrary media IDs or formats, no global publication, no automatic price/rate edits, no alternate image provider.",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/integrations/polza_media.py",
+  "backend/app/services/polza_image_dispatch.py",
+  "backend/app/services/polza_image_policy_admin.py",
+  "backend/app/services/polza_image_quote.py",
+  "backend/app/services/polza_image_runtime.py",
+  "backend/test_polza_admin.py",
+  "backend/test_polza_image_dispatch.py",
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_relay.py",
+  "backend/test_polza_media_contract.py",
+  "backend/test_polza_image_runtime.py",
+  "ops/docker/dev/polza_image_relay.py",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+  "frontend/e2e-polza-image-offer.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "docs/generated/backend-map.json",
+  "docs/generated/backend-map.md",
+  "tasks/IZO-POLZA-NANO-BANANA-001.toml",
+]
+allowedPatterns = [
+  "docs/polza-image-runbook.md",
+  "docs/admin-mutation-audit.md",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-seedream-tariff-scenario.mjs",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 13
+maxChangedLines = 950
+acceptance = [
+  "An independently isolated Nano Banana row has confirmed fixed RUB quote, separate policy and admin controls, matching authenticated tariff visibility.",
+  "Same persisted model on public selection, quote and ledger through supplier status, one submit and one receipt, no cross-model or unknown replay.",
+  "Existing local and Seedream image routes unchanged. When QA scope is set, another eligible account cannot obtain the payable offer.",
+  "Correct strict private relay handling for two named routes, no arbitrary endpoint, credentials, unbounded spend or public activation.",
+]
+requiredEvidence = [
+  "Exact native scope, generated maps, offline backend/runtime/relay tests and desktop/mobile admin plus user browser proofs, exact CI and independent review.",
+]
+targetedTests = [
+  "backend/test_polza_admin.py",
+  "backend/test_polza_image_dispatch.py",
+  "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_relay.py",
+  "backend/test_polza_media_contract.py",
+  "backend/test_polza_image_runtime.py",
+  "frontend/e2e-polza-image-offer.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "Scoped typed extensions to existing small admin and image-specific modules; no growth in backend/main.py.",
+]
+forbiddenOperations = [
+  "Do not publish to any live tariff, spend money, change secrets or alter production in test.",
+]
+rollbackBoundary = "Isolated code, private image relay, web and backend; existing model flags, DB rows and archive are retained."
+
+[[scopeExpansions]]
+path = "docs/polza-image-runbook.md"
+reason = "Keep image relay and per-model administration, isolated test and rollback reproducible"
+recordedAtUtc = "2026-12-13T16:19:00.588753Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh generated symbol map evidence fingerprint while preserving the original admin audit scope"
+recordedAtUtc = "2026-12-13T16:32:38.540289Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-image-model-availability.mjs"
+reason = "Verify accurate supplier identity and ordinary-user phone and tariff visibility."
+recordedAtUtc = "2026-12-13T16:57:28.916193Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-seedream-tariff-scenario.mjs"
+reason = "Verify accurate supplier identity and ordinary-user phone and tariff visibility."
+recordedAtUtc = "2026-12-13T16:57:30.006047Z"

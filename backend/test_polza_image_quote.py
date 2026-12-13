@@ -6,7 +6,7 @@ import sqlite3
 import pytest
 
 from app.services.polza_catalog import CATALOG_SETTINGS_KEY
-from app.services.polza_image_quote import MODEL_ID, SETTINGS_KEY, quote_image
+from app.services.polza_image_quote import MODEL_ID, NANO_BANANA_ID, SETTINGS_KEY, image_policy_key, quote_image
 
 NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 BASE_POLICY = {"enabled": True, "plans": ["plus"], "retailRub": "4.01", "creditRub": "0.5", "supplierCapRub": "3.25"}
@@ -48,6 +48,23 @@ def test_preflight_fails_closed(opts,plan,code):
     with pytest.raises(ValueError,match=code):
         quote_image(db(**opts),plan=plan,now=NOW)
 
+def test_nano_banana_requires_own_policy_and_exact_catalog_identity():
+    model = BASE_MODEL | {"id": NANO_BANANA_ID, "upstreamId": NANO_BANANA_ID.removeprefix("polza:"),
+                         "quotedUnits": [{"unit": "per_request", "amount": "2.90"}]}
+    conn = db(model=model)
+    with pytest.raises(ValueError, match="DISABLED"):
+        quote_image(conn, plan="plus", now=NOW, model_id=NANO_BANANA_ID)
+    conn.execute("INSERT INTO admin_settings VALUES (?,?)",
+                 (image_policy_key(NANO_BANANA_ID), json.dumps(BASE_POLICY | {"retailRub": "4.84"})))
+    quote = quote_image(conn, plan="plus", now=NOW, model_id=NANO_BANANA_ID)
+    assert quote.supplier_rub == Decimal("2.90") and quote.tokens == 10
+    assert quote.ledger_snapshot()["model_id"] == NANO_BANANA_ID
+    with pytest.raises(ValueError, match="UNVERIFIED_PRICE"):
+        quote_image(conn, plan="plus", now=NOW)
+    with pytest.raises(ValueError, match="MODEL_UNSUPPORTED"):
+        quote_image(conn, plan="plus", now=NOW, model_id="polza:unrouted/model")
+
+
 def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch):
     from types import SimpleNamespace
     from app.services import polza_image_runtime as runtime
@@ -77,3 +94,30 @@ def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch)
     with pytest.raises(PermissionError, match="POLZA_IMAGE_QUOTE_CHANGED"):
         preview("fixture-b", a.fingerprint)
     assert a.fingerprint != quote_image(conn, plan="plus").fingerprint
+
+
+def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import polza_image_runtime as runtime
+
+    model = BASE_MODEL | {"id": NANO_BANANA_ID, "upstreamId": NANO_BANANA_ID.removeprefix("polza:"),
+                         "quotedUnits": [{"unit": "per_request", "amount": "2.90"}]}
+    conn = db(model=model, observed=datetime.now(timezone.utc))
+    conn.execute("INSERT INTO admin_settings VALUES (?,?)",
+                 (image_policy_key(NANO_BANANA_ID), json.dumps(BASE_POLICY | {"retailRub": "4.84"})))
+    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, 'plus')", [("fixture-qa",), ("fixture-other",)])
+    env = {"IZO_POLZA_IMAGE_ADMISSION_ENABLED": "1", "IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED": "1",
+           "IZO_POLZA_NANO_BANANA_QA_OWNER": "fixture-qa", runtime.SOCKET_ENV: runtime.SOCKET_PATH}
+    monkeypatch.setattr(runtime, "os", SimpleNamespace(
+        getenv=env.get, stat=lambda _: SimpleNamespace(st_mode=0o140000),
+    ))
+    monkeypatch.setattr(runtime, "PolzaImagePrivateTransport", lambda **_: object())
+    req = SimpleNamespace(mode="text_to_image", modelProfile=NANO_BANANA_ID, prompt="Green square",
+                          width=1024, height=1024, inputImage1=None, inputImage2=None, inputImages=[],
+                          maskImage=None, outpaintMask=None, canvas=None, outpaint=None,
+                          loras=[], negativePrompt="")
+    quote = runtime.admission_preflight(conn, req=req, user_id="fixture-qa", expected_quote=None, api_key="fixture_only")
+    assert quote.model_id == NANO_BANANA_ID and quote.account_scope == "fixture-qa"
+    with pytest.raises(PermissionError, match="POLZA_IMAGE_DISABLED"):
+        runtime.admission_preflight(conn, req=req, user_id="fixture-other", expected_quote=None, api_key="fixture_only")

@@ -43,8 +43,9 @@ def _policy(raw: object) -> dict:
     return result
 
 
-def read_policy(conn: Connection) -> dict:
-    row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (quotes.SETTINGS_KEY,)).fetchone()
+def read_policy(conn: Connection, *, model_id: str = quotes.MODEL_ID) -> dict:
+    key = _model_key(model_id)
+    row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (key,)).fetchone()
     raw = row[0] if row else ""
     if type(raw) is not str or len(raw) > 4000:
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID", status_code=503)
@@ -52,16 +53,25 @@ def read_policy(conn: Connection) -> dict:
         data = _policy(json.loads(raw)) if row else {"enabled": False, "plans": [], **dict.fromkeys(_FIELDS, "")}
     except (ValueError, RecursionError):
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID", status_code=503) from None
-    return {"revision": sha256(raw.encode("utf-8")).hexdigest(), "policy": data, "model": quotes.MODEL_ID}
+    return {"revision": sha256(raw.encode("utf-8")).hexdigest(), "policy": data, "model": model_id}
 
 
-def save_policy(conn: Connection, payload: object, *, now_iso: str, audit: Callable[[dict], None]) -> dict:
+def _model_key(model_id: str) -> str:
+    try:
+        return quotes.image_policy_key(model_id)
+    except ValueError as exc:
+        raise ImagePolicyError(str(exc)) from None
+
+
+def save_policy(conn: Connection, payload: object, *, now_iso: str, audit: Callable[[dict], None],
+                model_id: str = quotes.MODEL_ID) -> dict:
     """Must share a transaction with the caller's admin audit writer."""
     if not conn.in_transaction:
         raise RuntimeError("The image-policy writer transaction is required.")
     if not isinstance(payload, dict) or set(payload) != {"revision", "policy"}:
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID")
-    previous = read_policy(conn)
+    key = _model_key(model_id)
+    previous = read_policy(conn, model_id=model_id)
     if payload["revision"] != previous["revision"]:
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_STALE", status_code=409)
     policy = _policy(payload["policy"])
@@ -71,15 +81,15 @@ def save_policy(conn: Connection, payload: object, *, now_iso: str, audit: Calla
         conn.execute(
             "INSERT INTO admin_settings(key,value_json,updated_at) VALUES (?,?,?) "
             "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
-            (quotes.SETTINGS_KEY, frozen, now_iso),
+            (key, frozen, now_iso),
         )
         if policy["enabled"]:
             try:
-                quotes.quote_image(conn, plan=policy["plans"][0])
+                quotes.quote_image(conn, plan=policy["plans"][0], model_id=model_id)
             except ValueError as exc:
                 raise ImagePolicyError(str(exc)) from None
         audit(policy)
-        current = read_policy(conn)
+        current = read_policy(conn, model_id=model_id)
         conn.execute("RELEASE image_policy_admin")
         return current
     except BaseException:

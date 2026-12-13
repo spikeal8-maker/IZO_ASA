@@ -92,7 +92,11 @@ try {
         }
         if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') { putBodies++ }
         if (pathname === '/api/admin/polza/image-policy' || pathname === '/api/admin/polza/video-policy') {
-          return route.fulfill(json({ ok: true, model: 'x', revision: 'r', policy: { enabled: false, plans: [], retailRub: '', creditRub: '', supplierCapRub: '' }, supplierRub: null }))
+          const imageModel = new URL(request.url()).searchParams.get('model')
+          const nano = imageModel === 'polza:google/gemini-2.5-flash-image'
+          return route.fulfill(json({ ok: true, model: nano ? imageModel : 'x', revision: 'r',
+            policy: { enabled: false, plans: [], retailRub: '', creditRub: '', supplierCapRub: '' },
+            supplierRub: nano ? '2.90' : null, ...(nano ? {routeReady:false} : {}) }))
         }
         return route.fulfill(json({ ok: true }))
       })
@@ -254,10 +258,10 @@ try {
       const costTabs = page.locator('nav.polza-tabs')
       await costTabs.getByRole('button', { name: /^Изображения/ }).click()
       const banana = matrix.locator('tr', { hasText: 'google/gemini-2.5-flash-image' })
-      await banana.getByText('2.90 ₽', { exact: true }).waitFor()
-      await banana.getByText('4.84 ₽', { exact: true }).waitFor()
-      await banana.getByText('ориентир · не подключена', { exact: true }).waitFor()
-      assert.equal(await banana.getByRole('checkbox').count(), 0)
+      await banana.locator('.polza-cell-buy').filter({ hasText: '2.90 ₽' }).waitFor()
+      await banana.locator('.polza-cell-sell').filter({ hasText: '4.84 ₽' }).waitFor()
+      await banana.getByText('Генерация пока не включена', { exact: true }).waitFor()
+      assert.equal(await banana.getByRole('checkbox', { name: /На сайте:/ }).isDisabled(), true)
       await costTabs.getByRole('button', { name: /^Текст/ }).click()
       // 12b. Optional default-off focus filter: real routed image/video plus
       // verified text; catalogue-only, unverified and unsupported rows never pass.

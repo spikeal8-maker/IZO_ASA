@@ -24,6 +24,9 @@ const model = 'polza:bytedance/seedream-4', upstreamId = model.replace('polza:',
 const category = 'Изображения', media = 'image', price = '5.00', buying = '3.00'
 const rowFixture = { id:model, upstreamId, name:label, supplier:'Polza', modelType:media, group:media,
   currency:'RUB', pricingVerified:true, pricingConditional:false }
+const nano = 'polza:google/gemini-2.5-flash-image'
+const nanoFixture = { ...rowFixture, id:nano, upstreamId:nano.slice(6), name:'Nano Banana', pricingVerified:false,
+  quotedUnits:[{unit:'per_request',amount:'2.90'}] }
 const catalogueOnly = { ...rowFixture, id:'polza:fixture/unrouted', upstreamId:'fixture/unrouted', name:'Не подключена: QA' }
 try {
   await ready()
@@ -32,6 +35,7 @@ try {
     for (const viewport of [{width:1880,height:962},{width:390,height:844}]) {
       const initial = {enabled:false,plans:[],retailRub:'',creditRub:'',supplierCapRub:''}
       let revision='a', policy=initial, writes=0, paidCalls=0, supplier='3'
+      let nanoReady=false, nanoPolicy=initial, nanoRevision='n0', nanoWrites=0
       const page=await browser.newPage({viewport})
       await page.route('**/api/**', route=>{
         const req=route.request(), path=new URL(req.url()).pathname
@@ -40,8 +44,18 @@ try {
         if (path==='/api/auth/bootstrap-v2') return send({installation_id:'qa',anonymous_id:'qa'})
         if (path==='/api/me-v2'||path==='/api/auth/session/refresh-v2') return send({internal_user_id:'qa',account:{role:'admin',plan:'business'},profile:{display_name:'QA'}})
         if (path==='/api/admin/polza/settings') return send({configured:true,targetMarginBps:4000,pricing:{revision:1,rows:[]}})
-        if (path==='/api/admin/polza/catalog') return send({catalog:{revision:1,rows:[catalogueOnly,rowFixture],lastError:null}})
+        if (path==='/api/admin/polza/catalog') return send({catalog:{revision:1,rows:[catalogueOnly,rowFixture,nanoFixture],lastError:null}})
         if(path!=='/api/admin/polza/'+media+'-policy') return send({ok:true})
+        if(new URL(req.url()).searchParams.get('model')===nano) {
+          if(req.method()==='PUT') {
+            assert.equal(nanoReady,true)
+            const payload=req.postDataJSON()
+            if(payload.revision!==nanoRevision) return send({detail:'POLZA_IMAGE_CONFIG_STALE'},409)
+            nanoWrites++; nanoRevision='n'+nanoWrites
+            nanoPolicy={...payload.policy,supplierCapRub:'2.90'}
+          }
+          return send({model:nano,policy:nanoPolicy,revision:nanoRevision,supplierRub:'2.90',routeReady:nanoReady})
+        }
         if(req.method()==='PUT'){
           const payload=req.postDataJSON()
           if(payload.revision!==revision) return send({detail:media==='image'?'POLZA_IMAGE_CONFIG_STALE':'VIDEO_POLICY_STALE'},409)
@@ -104,6 +118,20 @@ try {
       await showing.uncheck()
       await apply.click()
       await row.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([writes,policy.enabled,paidCalls],[3,false,0])
+      const nanoRow=matrix.locator('tr',{hasText:'Nano Banana'})
+      const nanoToggle=nanoRow.getByRole('checkbox',{name:/На сайте:/})
+      await nanoRow.getByText('Генерация пока не включена',{exact:true}).waitFor()
+      assert.equal(await nanoToggle.isDisabled(),true)
+      await nanoRow.locator('.polza-cell-buy').filter({hasText:'2.90 ₽'}).waitFor()
+      await nanoRow.locator('.polza-cell-sell').filter({hasText:'4.84 ₽'}).waitFor()
+      nanoReady=true
+      await page.reload({waitUntil:'networkidle'})
+      await nanoToggle.check()
+      await nanoRow.getByRole('checkbox',{name:/Тариф plus:/}).check()
+      await nanoRow.getByRole('button',{name:/Применить:/}).click()
+      await nanoRow.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([nanoWrites,nanoPolicy.enabled,nanoPolicy.plans,nanoPolicy.retailRub],[1,true,['plus'],'4.84'])
       assert.deepEqual([writes,policy.enabled,paidCalls],[3,false,0])
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
       await page.close()

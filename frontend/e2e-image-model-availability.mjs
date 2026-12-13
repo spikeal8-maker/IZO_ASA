@@ -212,7 +212,7 @@ async function runPolzaPhoneScenario(browser) {
   const fill=tab.locator('.phone-image-prompt textarea')
   const panel=tab.locator('section[aria-label="Генерация изображений через Пользу ИИ"]')
   await panel.getByRole('button',{name:'Изображения · Польза ИИ'}).click()
-  assert(/Flux2.*₽/.test(await panel.innerText()) && !(await panel.innerText()).includes('Seedream 4'), 'public branding or verified price incorrect')
+  assert(/Seedream 4.*₽/.test(await panel.innerText()) && !(await panel.innerText()).includes('Flux2'), 'public branding or verified price incorrect')
   await fill.fill('bad\nprompt')
   await panel.getByRole('button',{name:'Создать через Пользу ИИ'}).click()
   await panel.getByRole('status').waitFor()
