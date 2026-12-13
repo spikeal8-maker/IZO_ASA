@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { exactStudioResult, pollStudioImageJob } from './src/studio/studioJobPolling.ts'
+import { boundedStudioRead, exactStudioResult, pollStudioImageJob, studioJobPollError } from './src/studio/studioJobPolling.ts'
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('matching gallery results never substitute a previous image', () => {
@@ -51,3 +51,28 @@ test('a late response after cleanup cannot replace the preview', async () => {
   assert.equal(applied,0)
 })
 let startCleanup:()=>void=()=>undefined
+
+test('a permanently missing or inaccessible result is terminal, a temporary outage is not', async () => {
+  for (const code of [401,403,404,410]) assert.ok(studioJobPollError(code))
+  for (const code of [429,503]) assert.equal(studioJobPollError(code),undefined)
+  let calls = 0
+  const stop = pollStudioImageJob('gone', async () => {
+    calls++
+    return {id:'gone',status:'failed',error:studioJobPollError(404)}
+  }, async next => next.status !== 'failed', 1)
+  await pause(28)
+  stop()
+  assert.equal(calls,1)
+})
+
+test('gallery timeout resolves even if the request never settles and aborts its read', async () => {
+  const parent = new AbortController()
+  let child: AbortSignal | undefined
+  const data = await boundedStudioRead(parent.signal, signal => {
+    child = signal
+    return new Promise<string>(()=>undefined)
+  }, 'no file', 10)
+  assert.equal(data,'no file')
+  assert.equal(child?.aborted,true)
+  assert.equal(parent.signal.aborted,false)
+})

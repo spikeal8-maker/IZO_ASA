@@ -51,7 +51,7 @@ import ResilientRegion from './RuntimeBoundary'
 import HistoryVideoPreview from './HistoryVideoPreview'
 import OfficialSocialLinks from './studio/OfficialSocialLinks'
 import PolzaImageOffer from './studio/PolzaImageOffer'
-import { exactStudioResult, pollStudioImageJob } from './studio/studioJobPolling'
+import { boundedStudioRead, exactStudioResult, pollStudioImageJob, studioJobPollError } from './studio/studioJobPolling'
 import { useProfileAuthNavigation } from './useProfileAuthNavigation'
 import {
   normalizeFeedPayload,
@@ -727,11 +727,11 @@ export default function NewStudio(): ReactElement {
   // пустой ответ (транзиентный 401 при refresh и т.п.) больше не затирает историю,
   // чтобы лента-фолбэк не «перебивал» уже показанную пользовательскую галерею.
   const ownGallerySeenRef = useRef(false)
-  const fetchGallery = useCallback(async () => {
+  const fetchGallery = useCallback(async (signal?: AbortSignal) => {
     try {
-      const data = await apiFetch('/gallery/items?limit=24').then((r) => (r.ok ? r.json() : null))
+      const data = await apiFetch('/gallery/items?limit=24', { signal }).then((r) => (r.ok ? r.json() : null))
       const arr = normalizeGalleryPayload(data)
-      if (arr.length === 0 && ownGallerySeenRef.current) return []
+      if (signal?.aborted || (arr.length === 0 && ownGallerySeenRef.current)) return []
       if (arr.length > 0) ownGallerySeenRef.current = true
       setGallery(arr)
       return arr
@@ -787,10 +787,8 @@ export default function NewStudio(): ReactElement {
     if (!activeJobId) return
     return pollStudioImageJob(activeJobId, async (signal) => {
         const response = await apiFetch(`/jobs/${encodeURIComponent(activeJobId)}`, { signal, cache: 'no-store' })
-        if (!response.ok) {
-          if (!signal.aborted && response.status === 404) setNotice('Задача не найдена. Обновите историю, если результат уже сохранился.')
-          return null
-        }
+        const error = studioJobPollError(response.status)
+        if (!response.ok) return error ? { id: activeJobId, status: 'failed', error } : null
         return normalizeGeneration(await response.json())
     }, async (next, signal) => {
         if (next.status === 'completed') {
@@ -820,7 +818,7 @@ export default function NewStudio(): ReactElement {
             }
           }
           if (completedImageId) setDockImageId(completedImageId)
-          const freshGallery = await fetchGallery()
+          const freshGallery = await boundedStudioRead(signal, fetchGallery, [])
           if (signal.aborted) return false
           const fallbackImage = exactStudioResult(freshGallery, next.resultImageId)
           if (!completedUrl && fallbackImage?.url) {

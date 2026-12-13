@@ -101,12 +101,12 @@ async def _comfyui_flux_klein_probe(
     ComfyUI node set reported by the scoped bridge; anything else is False."""
 
     try:
-        payload = await _get_json(
+        payload = await asyncio.wait_for(_get_json(
             base_url=base_url,
             path="/object_info",
             timeout_seconds=timeout_seconds,
             transport=transport,
-        )
+        ), timeout=timeout_seconds)
     except Exception:
         return False
     if not isinstance(payload, dict):

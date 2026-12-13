@@ -56,3 +56,21 @@ def test_independent_comfy_sources_do_not_share_readiness():
         assert outcomes == [True, False]
 
     asyncio.run(case())
+
+
+def test_total_deadline_cancels_stalled_transport():
+    async def case():
+        cancelled = asyncio.Event()
+        async def handler(request):
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        result = await comfyui_flux_klein_available(
+            base_url="http://test", transport=httpx.MockTransport(handler), timeout_seconds=0.02,
+        )
+        assert result is False
+        assert cancelled.is_set()
+
+    asyncio.run(case())
