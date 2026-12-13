@@ -83,6 +83,7 @@
         "frontend/src/DesktopAudioWorkspace.tsx",
         "frontend/src/HistoryVideoPreview.tsx",
         "frontend/src/PaintWorkbench.tsx",
+        "frontend/src/ProfileChatTextRates.tsx",
         "frontend/src/ProfilePage.tsx",
         "frontend/src/RuntimeBoundary.tsx",
         "frontend/src/TopBarV3.tsx",
@@ -101,6 +102,7 @@
         "frontend/src/phone/features/chat/format.ts",
         "frontend/src/phone/features/image/api.ts",
         "frontend/src/phone/features/video/api.ts",
+        "frontend/src/profileChatRates.ts",
         "frontend/src/profileSupport.ts",
         "frontend/src/publicVoicePolza.ts",
         "frontend/src/releaseIdentity.ts",
@@ -198,6 +200,7 @@
         "frontend/src/newUi.css",
         "frontend/src/paymentCheckout.css",
         "frontend/src/profileAccount.css",
+        "frontend/src/profileChatRates.css",
         "frontend/src/videoStudio.css"
       ],
       "tests": [
@@ -302,6 +305,7 @@
         "frontend/src/HistoryVideoPreview.tsx",
         "frontend/src/LegacyApp.tsx",
         "frontend/src/PaintWorkbench.tsx",
+        "frontend/src/ProfileChatTextRates.tsx",
         "frontend/src/ProfilePage.tsx",
         "frontend/src/RuntimeBoundary.tsx",
         "frontend/src/TopBarV3.tsx",
@@ -335,6 +339,7 @@
         "frontend/src/phone/features/chat/format.ts",
         "frontend/src/phone/features/image/api.ts",
         "frontend/src/phone/features/video/api.ts",
+        "frontend/src/profileChatRates.ts",
         "frontend/src/profileSupport.ts",
         "frontend/src/publicVoicePolza.ts",
         "frontend/src/releaseIdentity.ts",
@@ -469,6 +474,7 @@
         "frontend/src/newUi.css",
         "frontend/src/paymentCheckout.css",
         "frontend/src/profileAccount.css",
+        "frontend/src/profileChatRates.css",
         "frontend/src/videoStudio.css"
       ],
       "tests": []

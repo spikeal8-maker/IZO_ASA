@@ -1,0 +1,59 @@
+manifestVersion = 1
+id = "IZO-PROFILE-TEXT-RATES-002"
+baseSha = "93fcb4138620f40cd2aef66acc012d5c0ae7c637"
+goal = "Show read-only per-million product-token rates for titled available chat models in Profile / Models."
+userOutcome = "Authenticated users see how much each available text model costs in IZO product tokens per million input and output tokens; unknown rates stay clearly unconfirmed."
+beforeScenario = "Profile / Models lists image and video models with rates, but text chat model pricing is nowhere in the profile."
+afterScenario = "A keyed, abortable read of the existing same-origin chat catalog renders titled available models with input/output rates via profileModelRate; explicit free requires tokenKind=free and tokenCost=0."
+nonGoals = [
+  "No chat picker change, no billing/entitlement/debit change, no backend change, no supplier price or priceGuidance display, no aggregate-cost fallback.",
+]
+declaredFiles = [
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "frontend/src/ProfilePage.tsx",
+  "frontend/src/ProfileChatTextRates.tsx",
+  "frontend/src/profileChatRates.ts",
+  "frontend/src/profileChatRates.css",
+  "frontend/profileChatTextRates.test.ts",
+  "frontend/e2e-profile-auth.mjs",
+  "frontend/e2e-profile-text-rates.mjs",
+  "tasks/IZO-PROFILE-TEXT-RATES-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+  "frontend/src/desktopChat/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+]
+domain = "profile"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 4
+maxChangedLines = 320
+acceptance = [
+  "Only titled, available models are listed; rates are IZO product tokens per million input/output tokens with at most one decimal via the existing formatter.",
+  "Explicit free requires tokenKind=free and tokenCost=0; missing or malformed rates render as unconfirmed and never as zero; supplier RUB/USD and priceGuidance never render; no aggregate-cost fallback.",
+  "The mount is keyed by authenticated internal_user_id, the request aborts on unmount, no cross-session cache, and debit history, paid confirmation and account behavior are untouched.",
+]
+requiredEvidence = [
+  "Focused projection unit test including unknown-versus-zero, and authenticated profile browser coverage through the user entry point; no real charge or provider call.",
+]
+targetedTests = [
+  "frontend/profileChatTextRates.test.ts",
+  "frontend/tokenVisual.test.ts",
+  "frontend/e2e-profile-auth.mjs",
+]
+fileGrowthExpectations = [
+  "Bounded new module owns the projection; ProfilePage grows only by the keyed mount; chat picker untouched.",
+]
+forbiddenOperations = [
+  "No push, deploy, paid/live requests, provider mutation, configuration change or unrelated worktree.",
+]
+rollbackBoundary = "Revert the keyed Profile / Models rates mount and its bounded module; no data or billing state."
