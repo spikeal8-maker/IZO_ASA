@@ -264,7 +264,8 @@ def test_nano_banana_admin_policy_is_model_scoped_and_closed_by_default(admin_ap
     initial = api.get(path, params=params).json()
     assert initial["supplierRub"] == "2.90" and initial["routeReady"] is False
     assert not initial["policy"]["enabled"]
-    body = {"revision":initial["revision"],"policy":{"enabled":True,"plans":["plus"],"retailRub":"4.84"}}
+    body = {"revision":initial["revision"],"policy":{"enabled":True,"plans":["plus"],"retailRub":"4.84",
+                                                    "previewQuoteRub":"2.90"}}
     assert api.put(path, params=params, json=body).status_code == 503
     monkeypatch.setenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED", "1")
     assert api.put(path, params=params, json=body).status_code == 503

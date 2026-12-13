@@ -87,10 +87,26 @@ def test_inline_first_media_publication_uses_exact_quote_and_project_credit(tmp_
             endpoint = f"/polza/{route}-policy"
             rev = client.get(endpoint).json()["revision"]
             draft = {"enabled":True,"plans":["pro"],"retailRub":retail}
-            under = client.put(endpoint, json={"revision":rev,"policy":draft | {"retailRub":"2"}})
+            under = client.put(endpoint, json={"revision":rev,"policy":draft | {"retailRub":"2","previewQuoteRub":cap}})
             assert under.status_code == 422
             assert client.get(endpoint).json()["revision"] == rev
-            first = client.put(endpoint, json={"revision":rev,"policy":draft})
+            baseline_policy = client.get(endpoint).json()["policy"]
+            audit_count = len(entries)
+            new_cap, new_retail = ("3.3", "5.5") if route == "image" else ("3.12", "5.2")
+            if route == "image":
+                rows[0]["quotedUnits"][0]["amount"] = new_cap
+            else:
+                rows[1][OBSERVED_FIELD]["maxKnownClipRub"] = new_cap
+            save_quotes(8 if route == "image" else 10)
+            still = client.get(endpoint).json()
+            assert still["revision"] == rev
+            for candidate in (draft, draft | {"previewQuoteRub":123}, draft | {"previewQuoteRub":cap}):
+                refused = client.put(endpoint, json={"revision":rev,"policy":candidate})
+                assert refused.status_code == 409 and refused.json()["detail"] == "POLZA_MEDIA_SUPPLIER_PRICE_CHANGED"
+                assert client.get(endpoint).json()["policy"] == baseline_policy and len(entries) == audit_count
+            cap, retail = new_cap, new_retail
+            draft = draft | {"retailRub":retail}
+            first = client.put(endpoint, json={"revision":rev,"policy":draft | {"previewQuoteRub":cap}})
             assert first.status_code == 200 and first.json()["policy"] == draft | {"creditRub":"2.5","supplierCapRub":cap}
             stale = client.put(endpoint, json={"revision":rev,"policy":draft})
             assert stale.status_code == 409 and stale.json()["detail"] == code
@@ -103,7 +119,7 @@ def test_inline_first_media_publication_uses_exact_quote_and_project_credit(tmp_
                 rows[0]["quotedUnits"][0]["amount"] = bumped
             else:
                 rows[1][OBSERVED_FIELD]["maxKnownClipRub"] = bumped
-            save_quotes(2 if route == "image" else 3)
+            save_quotes(9 if route == "image" else 11)
             current = draft | {"plans":["plus"]}
             blocked = client.put(endpoint, json={"revision":saved["revision"],"policy":current | {"plans":["pro"]}})
             assert blocked.status_code == 422

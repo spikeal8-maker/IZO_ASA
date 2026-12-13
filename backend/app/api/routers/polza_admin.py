@@ -265,12 +265,16 @@ def create_polza_admin_router(
 
     inline_media_fields = {"enabled", "plans", "retailRub"}
     reprice_media_fields = inline_media_fields | {"repriceSupplierRub"}
+    first_price_fields = inline_media_fields | {"previewQuoteRub"}
 
     def is_inline_media(raw: Any) -> bool:
-        return type(raw) is dict and set(raw) in (inline_media_fields, reprice_media_fields)
+        return type(raw) is dict and set(raw) in (inline_media_fields, reprice_media_fields, first_price_fields)
 
     def media_quick_policy(conn: Any, raw: dict, previous: dict, *, video: bool, model_id: str = polza_image_quote.MODEL_ID) -> dict:
         reprice = "repriceSupplierRub" in raw
+        set_initial_cap = raw["enabled"] is True and not previous.get("supplierCapRub")
+        if "previewQuoteRub" in raw and not set_initial_cap:
+            raise HTTPException(422, "POLZA_MEDIA_REPRICE_SEPARATE")
         full = previous | {key: raw[key] for key in inline_media_fields}
         if reprice and (not previous.get("retailRub") or raw["enabled"] is not previous["enabled"]
                         or raw["plans"] != previous["plans"]):
@@ -287,15 +291,16 @@ def create_polza_admin_router(
                 full["creditRub"] = format(credit.quantize(Decimal("0.00000001")).normalize(), "f")
             except (AttributeError, ArithmeticError, KeyError, TypeError, ValueError):
                 raise HTTPException(503, "POLZA_MEDIA_ECONOMY_UNAVAILABLE") from None
-        if reprice or not full.get("supplierCapRub"):
+        if reprice or set_initial_cap:
             try:
                 limit = (polza_video_sale.confirmed_quote(conn).highest_known_clip_rub if video
                          else polza_image_quote.supplier_image_quote(conn, model_id=model_id)[0])
             except (ValueError, PolzaCatalogError):
                 raise HTTPException(422, "POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED") from None
-            if reprice:
+            if reprice or set_initial_cap:
+                # Compare to the price read under this PUT's BEGIN IMMEDIATE.
                 try:
-                    quoted = raw["repriceSupplierRub"]
+                    quoted = raw.get("repriceSupplierRub" if reprice else "previewQuoteRub")
                     if type(quoted) is not str or len(quoted) > 24 or Decimal(quoted) != limit:
                         raise ValueError
                 except (ArithmeticError, ValueError):

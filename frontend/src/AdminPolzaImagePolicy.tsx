@@ -13,7 +13,7 @@ const dirtyPolicy = (state: State | null, draft: Policy | null) =>
 const POLICY_LOAD_TIMEOUT_MS = 8_000
 const errors: Record<string,string> = {
   POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Можно сбросить черновик и обновить строку.',
-  POLZA_MEDIA_SUPPLIER_PRICE_CHANGED:'Цена поставщика изменилась. Обновите страницу и проверьте расчёт.',
+  POLZA_MEDIA_SUPPLIER_PRICE_CHANGED:'Цена поставщика изменилась. Проверьте новый расчёт и нажмите «Применить».',
   POLZA_MEDIA_REPRICE_SEPARATE:'Примените новую цену отдельно от показа и тарифов.',
   POLZA_IMAGE_ROUTE_DISABLED:'Генерация этой моделью ещё не включена.',
   POLZA_MEDIA_ECONOMY_UNAVAILABLE:'Не подтверждён курс токена ИЗО.',
@@ -83,12 +83,19 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     if(stop || running.current || !state || !draft)return
     running.current=true;readEpoch.current++;setSaving(true);setNotice('')
     try{
+      const quote=typeof supplier==='string' ? providerRubLabel(supplier) : null
+      const firstPrice=draft.enabled && !state.policy.supplierCapRub
       const payload={enabled:draft.enabled,plans:draft.plans,retailRub:price??current,
-        ...(reprice && typeof supplier==='string' ? {repriceSupplierRub:providerRubLabel(supplier)} : {})}
+        ...(reprice && quote!==null ? {repriceSupplierRub:quote} :
+          firstPrice && quote!==null ? {previewQuoteRub:quote} : {})}
       const res=await adminFetch(route,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:state.revision,policy:payload})})
       const reply=await res.json()
       if(!res.ok || reply.model!==model){
         if(res.status===409 && (reply?.detail==='POLZA_IMAGE_CONFIG_STALE' || reply?.detail==='VIDEO_POLICY_STALE'))setConflicted(true)
+        if(res.status===409 && reply?.detail==='POLZA_MEDIA_SUPPLIER_PRICE_CHANGED'){
+          setEditor(current=>({...current,catalogue:null}))
+          setPolicyLoad('loading')
+        }
         setNotice(errors[reply?.detail]||'Настройки не сохранены.')
         return
       }
