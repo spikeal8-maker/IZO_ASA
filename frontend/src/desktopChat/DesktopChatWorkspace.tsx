@@ -1264,7 +1264,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                       </span>
                       <span className="model-item-copy">
                         <b>{model.name}</b>
-                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
+                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : 'Доступна'}</small>
                       </span>
                       {model.id === modelId && <Check />}
                     </button>
