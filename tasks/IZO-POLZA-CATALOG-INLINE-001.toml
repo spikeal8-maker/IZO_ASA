@@ -31,6 +31,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-CATALOG-INLINE-001.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -65,3 +66,8 @@ forbiddenOperations = [
   "Do not modify live pricing, configuration or spend.",
 ]
 rollbackBoundary = "Compatible source only; never rewind retail settings."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh generated symbol map fingerprint only after Polza router line changes; no audited route, security scope or test weakening"
+recordedAtUtc = "2026-12-13T14:38:40.162419Z"
