@@ -36,6 +36,8 @@ const catalogRows = [
   { id: 'polza:grok-imagine-video-1-5', upstreamId: 'grok-imagine-video-1-5', name: 'Grok Imagine Video', supplier: 'xai', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.4' }] },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Acme Video', supplier: 'acme', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }] },
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', pricingConditional: false, currency: 'RUB', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null },
+  { id: 'polza:acme/unrouted', upstreamId: 'acme/unrouted', name: 'Unrouted', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, pricingConditional: false },
+  { id: 'polza:openai/gpt-6-luna', upstreamId: 'openai/gpt-6-luna', name: 'GPT-6 Luna', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '6.26', outputPerMillionRub: '31.32', pricingVerified: true, pricingConditional: true },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', pricingVerified: false },
 ]
 
@@ -56,6 +58,9 @@ try {
       const page = await browser.newPage({ viewport })
       let slowNext = false, settingsDown = false, providerRefreshes = 0
       const seed = 'polza:bytedance/seedream-4'
+      const deepseek = 'polza:deepseek/v4-chat'
+      const savedText = { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 }
+      let textPolicy = savedText, textWrites = 0, routeGone = false
       let seedReady = false, seedWrites = 0
       let seedPolicy = { enabled: false, plans: [], retailRub: '' }
       await page.route('**/api/**', async (route) => {
@@ -73,11 +78,16 @@ try {
           return route.fulfill(json({ catalog: { revision: 3, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } }))
         }
         if (pathname === '/api/admin/polza/catalog/refresh') { providerRefreshes++; return }
-        if (pathname === '/api/admin/polza/retail' && request.method() === 'GET') {
+        if (pathname === '/api/admin/polza/retail') {
           if (retailMode === 'reject') return route.fulfill(json({ detail: 'boom' }, 500))
-          // Server-derived routed ids in the real envelope; the listed chat row
-          // keeps its checkbox so the retail-retry recovery stays observable.
-          return route.fulfill(json({ ok: true, routedModels: ['polza:deepseek/v4-chat'], retail: { revision: 'rev-1', rows: {} } }))
+          if (request.method() === 'PUT') {
+            assert.deepEqual(request.postDataJSON(), { revision: 'rev-0', modelId: deepseek,
+              entry: { enabled: false, plans: savedText.plans, retailInRub: savedText.retailInRub, retailOutRub: savedText.retailOutRub } })
+            textPolicy = { ...savedText, enabled: false }
+            textWrites++
+          }
+          return route.fulfill(json({ ok: true, routedModels: routeGone ? ['polza:openai/gpt-6-luna'] : [deepseek, 'polza:openai/gpt-6-luna'],
+            retail: { revision: 'rev-' + textWrites, rows: { [deepseek]: textPolicy } } }))
         }
         if (pathname.includes('-policy')) {
           const model = new URL(request.url()).searchParams.get('model') || (pathname.endsWith('/image-policy') ? seed : 'polza:grok-imagine-video-1-5')
@@ -192,6 +202,28 @@ try {
       await retailRetry.click()
       await failure.waitFor({ state: 'detached', timeout: 15000 })
       await page.locator('tr', { hasText: 'deepseek/v4-chat' }).locator('input[aria-label^="На сайте:"]').waitFor({ timeout: 15000 })
+
+      // Verify routing and purchase state through real DOM controls without a paid request.
+      const plain = page.locator('tr', { hasText: 'acme/unrouted' })
+      const luna = page.locator('tr', { hasText: 'openai/gpt-6-luna' })
+      await plain.getByText('?????? ?? ?????????? ? ???', { exact: true }).waitFor()
+      await luna.getByText('????? ????????????? ????', { exact: true }).waitFor()
+      assert.equal(await plain.getByRole('checkbox').count(), 0)
+      assert.equal(await luna.getByRole('checkbox').count(), 0)
+      routeGone = true
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      const stale = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+      const check = stale.getByRole('checkbox', { name: '?? ?????: DeepSeek V4' })
+      await check.waitFor()
+      assert.equal(await check.isChecked(), true)
+      assert.equal(await stale.getByRole('checkbox').count(), 1)
+      assert.equal(await stale.getByRole('button', { name: /^?????????/ }).count(), 0)
+      await check.uncheck()
+      assert.equal(textWrites, 0)
+      await stale.getByRole('button', { name: '????????? ?????? ??????' }).click()
+      await check.waitFor({ state: 'detached' })
+      assert.equal(textWrites, 1)
+      assert.deepEqual(textPolicy, { ...savedText, enabled: false })
 
       // 6. No overflow and no paid calls at either viewport.
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `${label}: horizontal overflow`)
