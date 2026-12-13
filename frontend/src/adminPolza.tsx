@@ -428,7 +428,7 @@ export default function AdminPolza() {
           return (
             <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={media} row={row}
               supplierDate={catalogDateLabel(row)} busy={busy || accessSaving}
-              marginInput={margin} onDirtyChange={onMediaDirty} />
+              marginInput={margin} catalogRevision={catalog?.revision ?? 0} onDirtyChange={onMediaDirty} />
           )
         }}
         busy={busy || accessSaving}

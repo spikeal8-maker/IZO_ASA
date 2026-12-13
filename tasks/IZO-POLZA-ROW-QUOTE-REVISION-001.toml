@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-POLZA-ROW-QUOTE-REVISION-001"
+baseSha = "b33cd759bb8c401e8c2d7bfc89b95117fc1f6f51"
+goal = "Refresh each existing media quote after the admin catalog revision changes without losing an in-progress draft."
+userOutcome = "Price and publication controls update after a catalog refresh without silently saving or resetting selections."
+beforeScenario = "An open row may retain missing or old economics after a successful catalogue refresh."
+afterScenario = "The open row shows the new price and retains the draft plus its original optimistic revision."
+nonGoals = [
+  "No paid request, provider route change or production settings changes.",
+]
+declaredFiles = [
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/e2e-polza-quote-revision-001.mjs",
+  "tasks/IZO-POLZA-ROW-QUOTE-REVISION-001.toml",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+]
+allowedPatterns = [
+  "docs/context/admin-control-center.md",
+]
+forbiddenPatterns = [
+  "backend/**",
+  "ops/**",
+  ".github/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+  "frontend/src/adminPolza.tsx",
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 470
+acceptance = [
+  "Mounted supported row recovers a previously missing supplier quote on a new catalogue revision.",
+  "An edited draft retains its original policy revision and remains safe against concurrent updates.",
+  "Catalogue reload does not write prices or unmount the row; explicit save is still required.",
+]
+requiredEvidence = [
+  "Native verify, lint, build, mobile browser fixture and existing admin browser regressions.",
+]
+targetedTests = [
+  "frontend/e2e-polza-quote-revision-001.mjs",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "A single bounded read lifecycle and no new admin global control.",
+]
+forbiddenOperations = [
+  "No paid sends, keys, public tariff edits or deploy from this workspace.",
+]
+rollbackBoundary = "Frontend release only. No DB restore."
