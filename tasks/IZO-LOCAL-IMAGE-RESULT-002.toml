@@ -33,6 +33,7 @@ declaredFiles = [
 allowedPatterns = [
   "docs/admin-mutation-audit.md",
   "docs/polza-image-runbook.md",
+  "frontend/e2e-desktop-exact-image-scenario.mjs",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -69,3 +70,8 @@ forbiddenOperations = [
   "Do not make paid calls, widen any provider gateway, or change live data and settings.",
 ]
 rollbackBoundary = "Frontend assets and backend integration code only; no data restore."
+
+[[scopeExpansions]]
+path = "frontend/e2e-desktop-exact-image-scenario.mjs"
+reason = "Separate desktop artifact and timeout cases into a bounded reusable fixture."
+recordedAtUtc = "2026-12-13T17:41:07.245483Z"
