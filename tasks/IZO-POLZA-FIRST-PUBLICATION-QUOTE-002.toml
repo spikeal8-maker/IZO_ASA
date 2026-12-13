@@ -22,6 +22,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-FIRST-PUBLICATION-QUOTE-002.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -58,3 +59,8 @@ forbiddenOperations = [
   "No supplier requests, credentials, real publication or deploy from this checkout.",
 ]
 rollbackBoundary = "Paired IZO frontend/backend release, without DB restoration or policy mutation."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh only the source-map fingerprint after route line positions moved; preserve all boundary evidence and assertions."
+recordedAtUtc = "2026-12-13T21:26:48.479367Z"
