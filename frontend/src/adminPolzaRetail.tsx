@@ -15,9 +15,9 @@ export function RetailAccessEditor(p: Props) {
   const [notice, setNotice] = useState('')
   const enabled = p.requestedEnabled ?? p.entry?.enabled ?? false
   const plans = p.requestedPlans ?? p.entry?.plans ?? []
-  const withdrawing = p.entry?.enabled === true && !enabled
-  const priceIn = withdrawing ? p.entry!.retailInRub : p.suggestedPrices.priceIn
-  const priceOut = withdrawing ? p.entry!.retailOutRub : p.suggestedPrices.priceOut
+  const accessOnly = p.hasDraft ? p.entry : undefined
+  const priceIn = accessOnly?.retailInRub ?? p.suggestedPrices.priceIn
+  const priceOut = accessOnly?.retailOutRub ?? p.suggestedPrices.priceOut
   const pricesChanged = Boolean(p.entry && priceIn !== null && priceOut !== null &&
     (Number(priceIn) !== Number(p.entry.retailInRub) || Number(priceOut) !== Number(p.entry.retailOutRub)))
   const blocked = enabled && plans.length === 0 ? 'Выберите тариф' : priceIn === null || priceOut === null ? 'Проверьте цену и маржу' : ''
@@ -31,10 +31,10 @@ export function RetailAccessEditor(p: Props) {
       setNotice(outcome.message)
     } finally { running.current = false; setSaving(false); p.onSavingChange(false) }
   }
-  const status = (p.hasDraft ? blocked : '') || notice
+  const status = (p.hasDraft ? blocked : '') || notice || (accessOnly ? 'Цена не изменится' : '')
   return <div className="polza-retail-editor" aria-label={`Доступ: ${p.name}`} aria-busy={saving}>
     <div className="polza-inline-actions">
-      <button type="button" aria-label="Применить доступ и цены" disabled={p.busy || saving || !!blocked || (!p.hasDraft && !pricesChanged)} onClick={() => void apply()}>Применить</button>
+      <button type="button" aria-label={accessOnly ? "Применить только доступ" : p.entry ? "Применить цены" : "Применить доступ и цены"} disabled={p.busy || saving || !!blocked || (!p.hasDraft && !pricesChanged)} onClick={() => void apply()}>Применить</button>
       <button type="button" disabled={!p.hasDraft || saving} onClick={() => {setNotice(''); p.onClose()}}>Отмена</button>
     </div>
     <small className="polza-retail-status" title={status} role="status">{status || String.fromCharCode(160)}</small>
