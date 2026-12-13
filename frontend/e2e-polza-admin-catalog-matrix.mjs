@@ -181,7 +181,7 @@ try {
 
       // Exact fresh DeepSeek path: no conditions, manual limits or hidden setup.
       const flash = page.locator('tr', { hasText: 'deepseek/deepseek-v4.1-flash-1017' })
-      const apply = flash.getByRole('button', { name: 'Применить доступ и цены' })
+      const apply = flash.getByRole('button', { name: /^Применить/ })
       const margin = page.getByLabel('Целевая маржа, процентов')
       await flash.getByText('16.15 ₽', { exact: true }).waitFor()
       await flash.getByText('20.19 ₽', { exact: true }).waitFor()
@@ -198,7 +198,7 @@ try {
       assert.equal(await flash.locator('input:not([type=checkbox])').count(), 0)
       await margin.fill('50')
       await flash.getByText('19.38 ₽', { exact: true }).waitFor()
-      assert.equal(await row.getByRole('button', { name: 'Применить доступ и цены' }).isDisabled(), true)
+      assert.equal(await row.getByRole('button', { name: 'Применить цены' }).isDisabled(), true)
       await apply.scrollIntoViewIfNeeded()
       const atApply = await geometry()
       rejectRetail = true
@@ -243,6 +243,19 @@ try {
       await pages.getByRole('button', { name: 'Вперёд' }).click()
       await pages.getByText(/^Стр. 2 /).waitFor()
       assert.equal(putBodies, 0)
+      await pages.getByRole('button', { name: 'Назад' }).click()
+      const old = 'polza:deepseek/v4-chat'
+      await row.getByRole('checkbox', { name: /Тариф plus:/ }).check()
+      await row.getByText('Цена не изменится', { exact: true }).waitFor()
+      await row.getByRole('button', { name: 'Применить только доступ' }).click()
+      await row.getByText('Доступ и цены применены.', { exact: true }).waitFor()
+      assert.equal(currentRetail.rows[old].retailInRub, '12.25')
+      assert.equal(currentRetail.rows[old].retailOutRub, '30')
+      assert.deepEqual(currentRetail.rows[old].plans, ['pro','plus'])
+      await row.getByRole('button', { name: 'Применить цены' }).click()
+      await row.locator('[title="Действующая цена"]').filter({hasText: '12.50 ₽'}).waitFor()
+      assert.equal(currentRetail.rows[old].retailInRub, '12.50')
+      assert.deepEqual(currentRetail.rows[old].plans, ['pro','plus'])
       assert.equal(paidCalls, 0, label + ': no paid calls')
       await page.close()
     }

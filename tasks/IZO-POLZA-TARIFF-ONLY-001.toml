@@ -1,0 +1,46 @@
+manifestVersion = 1
+id = "IZO-POLZA-TARIFF-ONLY-001"
+baseSha = "5406023fd7f7dbdf585ab23eb6f161b5ff0fd4bd"
+goal = "Keep prior sale rates when applying access-only changes to existing Polza text models."
+userOutcome = "Changing plans does not change prices; repricing is explicit."
+beforeScenario = "An Apply after a tariff-only checkbox can also overwrite the current sale rates."
+afterScenario = "Existing tariff changes preserve actual rates; separate Apply without an access draft reprices from margin."
+nonGoals = [
+  "No billing, provider, or backend changes. No live tariff or rate writes.",
+]
+declaredFiles = [
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "tasks/IZO-POLZA-TARIFF-ONLY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 125
+acceptance = [
+  "Adding a tier preserves existing prices, applying current margin separately updates only rates, fresh rows and disable remain intact.",
+]
+requiredEvidence = [
+  "Authenticated mocked desktop/mobile matrix, changed versus saved rates, one revision-safe write per action.",
+]
+targetedTests = [
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "One production file, no new imports.",
+]
+forbiddenOperations = [
+  "No real provider requests or setting changes.",
+]
+rollbackBoundary = "Frontend admin row semantics only."
