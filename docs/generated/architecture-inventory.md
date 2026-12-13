@@ -7,7 +7,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 - Routes: 276
 - Registered workers: 12
-- Registered ephemeral tasks: 6
+- Registered ephemeral tasks: 7
 - SQLite tables: 70
 - SQLite indexes: 99
 - Foreign-key declarations: 3
@@ -30,6 +30,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 | ID | Kind | Owner | Persistence | Recovery | Watchdog |
 |---|---|---|---|---|---|
+| comfy-image-readiness-single-flight | ephemeral | backend.app.integrations.comfyui_client event-loop source readiness coordinator | No DB, credentials, or cached completed result | A later request starts a new probe after success, timeout, or ordinary failure | One live probe per loop, source and timeout; eight-second total default deadline; waiter cancellation does not cancel other waiters |
 | openrouter-tariff-picker-key-check | ephemeral | FastAPI app state for OpenRouter chat, image and video catalogue reads | App-local key digest and task result; transient recovery uses only the existing sanitized runtime availability row and bounded CAS lease; no credentials or public wallet data | Bounded client catalogue retry; replaced or rotated digest never publishes old result | One current task per modality per app; 32 second chat and 40 second media upstream deadlines; 2 second client wait, 15 second completed observation TTL; stale key tasks retired |
 | polza-account-health-probe | ephemeral | backend.app.integrations.polza_health.ProviderHealth | In-memory status and last confirmed same-key balances only; no durable task, credentials or raw response body | No restart recovery; refresh after short TTL, discard late old-key results and let a new check establish status | One deduplicated current probe and at most one obsolete in flight; vendor probe deadline 18 seconds; client wait may end early |
 | generation-consumer | worker | backend.app.services.application_lifespan.GenerationConsumerOwner | SQLite jobs and admission receipts plus an in-process asyncio queue | Transactional generation_recovery, excluding sealed historical jobs and settling new trial reservations | Single owned task; lifespan cancels and awaits it before shutdown; repeated starts are bounded |
@@ -170,7 +171,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `frontend/src/index.css` | frontend-shell | frontend-style-hotspot | true | true | 2501 | 2650 | 149 |
 | `frontend/src/newStudioV3.css` | frontend-studio | frontend-style-hotspot | true | true | 6071 | 6400 | 329 |
 | `frontend/src/newUi.css` | frontend-studio | frontend-style-hotspot | true | true | 3143 | 3400 | 257 |
-| `frontend/src/newUi.tsx` | frontend-studio | frontend-ui-hotspot | true | true | 3695 | 3950 | 255 |
+| `frontend/src/newUi.tsx` | frontend-studio | frontend-ui-hotspot | true | true | 3688 | 3950 | 262 |
 
 ## Symbol budgets
 

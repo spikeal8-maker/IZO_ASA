@@ -1,0 +1,89 @@
+manifestVersion = 1
+id = "IZO-LOCAL-IMAGE-RESULT-002"
+baseSha = "2b5ca4ce17814d7200e5f309732edd23bef03fa5"
+goal = "Fix false local image unavailability and display only the current job artifact."
+userOutcome = "An ordinary user's local text image generates and renders the exact new file."
+beforeScenario = "Concurrent readiness reads time out; the desktop could display an unrelated old image."
+afterScenario = "One bounded concurrent probe and serial job polling serve the exact fresh artifact."
+nonGoals = [
+  "Do not edit other image modes, providers, tariffs, secrets or production settings.",
+]
+declaredFiles = [
+  "architecture/contract.json",
+  "tools/test_generate_architecture_inventory.py",
+  "backend/app/integrations/comfyui_client.py",
+  "backend/test_comfyui_readiness_single_flight.py",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/src/newUi.tsx",
+  "frontend/src/studio/studioJobPolling.ts",
+  "frontend/studioJobPolling.test.ts",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "docs/generated/backend-map.json",
+  "docs/generated/backend-map.md",
+  "tasks/IZO-LOCAL-IMAGE-RESULT-002.toml",
+]
+allowedPatterns = [
+  "docs/admin-mutation-audit.md",
+  "docs/polza-image-runbook.md",
+  "frontend/e2e-desktop-exact-image-scenario.mjs",
+  "frontend/e2e-chat-media-tariff-scenario.mjs",
+  "backend/test_integrations_comfyui_client.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+  "architecture/contract.json",
+]
+domain = "image-generation"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 500
+acceptance = [
+  "Only the exact current image renders; no unrelated old history fallback.",
+  "Concurrent readiness checks share one bounded request without caching finished outcomes.",
+  "A regular Mini account completes precisely one local job and one daily debit, with no paid call.",
+]
+requiredEvidence = [
+  "Focused units, ordinary-user desktop and phone browser cases, exact authentic local test, CI and independent review.",
+]
+targetedTests = [
+  "backend/test_comfyui_readiness_single_flight.py",
+  "backend/test_integrations_comfyui_client.py",
+  "frontend/studioJobPolling.test.ts",
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "No growth in frontend/src/newUi.tsx; small shared helpers.",
+]
+forbiddenOperations = [
+  "Do not make paid calls, widen any provider gateway, or change live data and settings.",
+]
+rollbackBoundary = "Frontend assets and backend integration code only; no data restore."
+
+[[scopeExpansions]]
+path = "frontend/e2e-desktop-exact-image-scenario.mjs"
+reason = "Separate desktop artifact and timeout cases into a bounded reusable fixture."
+recordedAtUtc = "2026-12-13T17:41:07.245483Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-chat-media-tariff-scenario.mjs"
+reason = "Separate the existing chat tariff fixture without reducing coverage."
+recordedAtUtc = "2026-12-13T17:41:41.555708Z"
+
+[[scopeExpansions]]
+path = "backend/test_integrations_comfyui_client.py"
+reason = "Verify the measured eight-second standard Comfy readiness deadline."
+recordedAtUtc = "2026-12-13T17:50:41.273815Z"
