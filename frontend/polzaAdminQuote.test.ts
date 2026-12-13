@@ -113,7 +113,12 @@ test('media estimate only for the exact quoted unit, never conflated or defaulte
   assert.equal(estimate?.suggestedExact, '16.66666667')
   assert.equal(mediaEstimate(STT_ROW, 'per_request', 2500n), null)
   assert.equal(mediaEstimate(STT_ROW, 'stt_per_minute', null)?.suggested, null)
-  assert.equal(mediaEstimate({ ...STT_ROW, pricingVerified: false }, 'stt_per_minute', 2500n), null)
+  assert.equal(mediaEstimate({ ...STT_ROW, pricingVerified: false }, 'stt_per_minute', 2500n)?.suggested, '16.67 ₽')
+  const banana = { upstreamId: 'google/gemini-2.5-flash-image', name: 'Nano Banana', pricingVerified: false,
+    quotedUnits: [{ unit: 'per_request', amount: '2.90' }], pricingConditional: false }
+  assert.equal(mediaEstimate(banana, 'per_request', 4000n)?.suggested, '4.84 ₽')
+  assert.equal(mediaEstimate({ ...banana, quotedUnits: null }, 'per_request', 4000n), null)
+  assert.equal(mediaEstimate({ ...banana, quotedUnits: [...banana.quotedUnits, ...banana.quotedUnits] }, 'per_request', 4000n), null)
   assert.equal(mediaEstimate({ ...STT_ROW, pricingConditional: true }, 'stt_per_minute', 2500n), null)
 })
 

@@ -28,6 +28,8 @@ const me = {
 }
 
 const catalogRows = [
+  { id: 'polza:google/gemini-2.5-flash-image', upstreamId: 'google/gemini-2.5-flash-image', name: 'Nano Banana', group: 'image', modelType: 'image',
+    pricingVerified: false, pricingConditional: false, quotedUnits: [{ unit: 'per_request', amount: '2.90' }] },
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', currency: 'RUB', ownedBy: 'DeepSeek', catalogDate: '2026-02-22', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:deepseek/deepseek-v4.1-flash-1017', upstreamId: 'deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash 1017', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '9.68856000', outputPerMillionRub: '12.11070000', pricingVerified: true, quotedUnits: null, pricingConditional: false },
@@ -248,6 +250,15 @@ try {
       assert.equal(await matrix.getByText('Page model 29',{exact:true}).count(),0)
       await matrix.getByRole('button',{name:'Очистить поиск'}).click()
 
+      // A verified per-request quote remains useful before an adapter is available.
+      const costTabs = page.locator('nav.polza-tabs')
+      await costTabs.getByRole('button', { name: /^Изображения/ }).click()
+      const banana = matrix.locator('tr', { hasText: 'google/gemini-2.5-flash-image' })
+      await banana.getByText('2.90 ₽', { exact: true }).waitFor()
+      await banana.getByText('4.84 ₽', { exact: true }).waitFor()
+      await banana.getByText('ориентир · не подключена', { exact: true }).waitFor()
+      assert.equal(await banana.getByRole('checkbox').count(), 0)
+      await costTabs.getByRole('button', { name: /^Текст/ }).click()
       // 12b. Optional default-off focus filter: real routed image/video plus
       // verified text; catalogue-only, unverified and unsupported rows never pass.
       const focus = matrix.getByRole('button', { name: 'Только с настройками' })
