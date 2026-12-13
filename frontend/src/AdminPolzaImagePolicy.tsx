@@ -7,48 +7,65 @@ const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['busine
 type Tier = typeof tiers[number][0]
 type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
 type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean}
+type PolicyEditor = {state: State | null; draft: Policy | null; catalogue: number | null}
+const dirtyPolicy = (state: State | null, draft: Policy | null) =>
+  !!state && !!draft && (draft.enabled !== state.policy.enabled || draft.plans.join(',') !== state.policy.plans.join(','))
 const POLICY_LOAD_TIMEOUT_MS = 8_000
 const errors: Record<string,string> = {
-  POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
-  VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
+  POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Можно сбросить черновик и обновить строку.',
   POLZA_MEDIA_SUPPLIER_PRICE_CHANGED:'Цена поставщика изменилась. Обновите страницу и проверьте расчёт.',
   POLZA_MEDIA_REPRICE_SEPARATE:'Примените новую цену отдельно от показа и тарифов.',
   POLZA_IMAGE_ROUTE_DISABLED:'Генерация этой моделью ещё не включена.',
   POLZA_MEDIA_ECONOMY_UNAVAILABLE:'Не подтверждён курс токена ИЗО.',
   POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED:'Не подтверждена цена поставщика.',
   POLZA_IMAGE_ABOVE_CONFIGURED_PRICE:'Цена поставщика выше сохранённого предела.',
+  VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Можно сбросить черновик и обновить строку.',
   VIDEO_POLICY_UNCONFIRMED:'Не подтверждена цена или доступность видео.',
 }
-export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,onDirtyChange}: {
+export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,catalogRevision,onDirtyChange}: {
   media:'image'|'video'; row:{upstreamId:string;name:string;supplier?:string}; supplierDate:string
-  busy:boolean; marginInput:string; onDirtyChange:(model:string,dirty:boolean)=>void
+  busy:boolean; marginInput:string; catalogRevision:number; onDirtyChange:(model:string,dirty:boolean)=>void
 }) {
   const video=media==='video', model='polza:'+row.upstreamId
   const route='/admin/polza/'+media+'-policy'+(!video&&model!=='polza:bytedance/seedream-4'?'?model='+encodeURIComponent(model):'')
-  const [state,setState]=useState<State|null>(null)
-  const [draft,setDraft]=useState<Policy|null>(null)
+  const [{state,draft,catalogue},setEditor]=useState<PolicyEditor>({state:null,draft:null,catalogue:null})
   const [notice,setNotice]=useState('')
+  const [conflicted,setConflicted]=useState(false)
   const [policyLoad,setPolicyLoad]=useState<'loading'|'ready'|'failed'>('loading')
   const [policyAttempt,setPolicyAttempt]=useState(0)
   const [saving,setSaving]=useState(false)
   const running=useRef(false)
-  const dirty=!!state && !!draft && (draft.enabled!==state.policy.enabled || draft.plans.join(',')!==state.policy.plans.join(','))
+  const readEpoch=useRef(0)
+  const dirty=dirtyPolicy(state,draft)
+  const refreshing=catalogue!==catalogRevision
+  function setDraft(next:Policy){setEditor(current=>({...current,draft:next}))}
   useEffect(()=>onDirtyChange(model,dirty),[model,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
+    const epoch=++readEpoch.current
+    const isCurrent=()=>!controller.signal.aborted && epoch===readEpoch.current && !running.current
     const timeout=setTimeout(()=>{
+      if(isCurrent())setPolicyLoad('failed')
       controller.abort()
-      setPolicyLoad('failed')
     }, POLICY_LOAD_TIMEOUT_MS)
     void adminFetch(route,{signal:controller.signal}).then(async res=>{
       if(!res.ok) throw Error()
       const next:State=await res.json()
       if(next.model!==model) throw Error()
-      if(!controller.signal.aborted){setState(next);setDraft(next.policy);setNotice('');setPolicyLoad('ready')}
-    }).catch(()=>{if(!controller.signal.aborted)setPolicyLoad('failed')})
+      if(!isCurrent())return
+      setEditor(current=>{
+        // Fetch newer economics, but never rebase an unsaved policy on a concurrent write.
+        if(current.state && dirtyPolicy(current.state,current.draft)){
+          const {supplierRub,maximumKnownRub,routeReady}=next
+          return {state:{...current.state,supplierRub,maximumKnownRub,routeReady},draft:current.draft,catalogue:catalogRevision}
+        }
+        return {state:next,draft:next.policy,catalogue:catalogRevision}
+      })
+      setPolicyLoad('ready')
+    }).catch(()=>{if(isCurrent())setPolicyLoad('failed')})
       .finally(()=>clearTimeout(timeout))
     return ()=>{clearTimeout(timeout);controller.abort()}
-  },[route,model,policyAttempt])
+  },[route,model,policyAttempt,catalogRevision])
 
   const supplier=video ? state?.maximumKnownRub : state?.supplierRub
   const cost=typeof supplier==='string' ? parseRubScaled(providerRubLabel(supplier)) : null
@@ -60,38 +77,54 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const currentCap=parseRubScaled(state?.policy.supplierCapRub)
   const reprice=!dirty && !!current && cost!==null && suggested!==null && price!==null && (parseRubScaled(price)!==parseRubScaled(current) ||
     (currentCap!==null && cost>currentCap))
-  const stop=busy || saving || !state || !draft || (!dirty && !reprice) ||
+  const stop=busy || saving || conflicted || refreshing || !state || !draft || (!dirty && !reprice) ||
     (draft.enabled && (state.routeReady===false || !draft.plans.length || cost===null || !price))
   async function save(){
     if(stop || running.current || !state || !draft)return
-    running.current=true;setSaving(true);setNotice('')
+    running.current=true;readEpoch.current++;setSaving(true);setNotice('')
     try{
       const payload={enabled:draft.enabled,plans:draft.plans,retailRub:price??current,
         ...(reprice && typeof supplier==='string' ? {repriceSupplierRub:providerRubLabel(supplier)} : {})}
       const res=await adminFetch(route,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:state.revision,policy:payload})})
       const reply=await res.json()
-      if(!res.ok || reply.model!==model){setNotice(errors[reply?.detail]||'Настройки не сохранены.');return}
-      setState(reply);setDraft(reply.policy);setNotice('Настройки сохранены.')
+      if(!res.ok || reply.model!==model){
+        if(res.status===409 && (reply?.detail==='POLZA_IMAGE_CONFIG_STALE' || reply?.detail==='VIDEO_POLICY_STALE'))setConflicted(true)
+        setNotice(errors[reply?.detail]||'Настройки не сохранены.')
+        return
+      }
+      setEditor({state:reply,draft:reply.policy,catalogue:catalogRevision});setNotice('Настройки сохранены.')
     }catch{setNotice('Не удалось подтвердить сохранение.')}
-    finally{running.current=false;setSaving(false)}
+    finally{running.current=false;setSaving(false);setPolicyAttempt(attempt=>attempt+1)}
+  }
+  function resetConflictedDraft(){
+    if(busy || running.current || !conflicted)return
+    readEpoch.current++
+    setEditor(current=>({...current,draft:current.state?.policy ?? null,catalogue:null}))
+    setConflicted(false)
+    setNotice('')
+    setPolicyLoad('loading')
+    setPolicyAttempt(attempt=>attempt+1)
   }
   const buying=cost===null ? null : formatRubTwoDecimals(cost)
   const sale=parseRubScaled(price), saved=parseRubScaled(current)
   const selling=sale===null ? null : formatRubTwoDecimals(sale)
   const unit=video?'за ролик 1 с, 480p':'за изображение'
-  const hint=(policyLoad==='failed' ? 'Не загрузились настройки этой модели.' :
-    policyLoad==='loading' ? 'Загрузка настроек модели…' : notice) || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
+  const hint=(conflicted ? notice : policyLoad==='failed' ? 'Не загрузились настройки этой модели.' :
+    policyLoad==='loading' || refreshing ? 'Загрузка настроек модели…' : notice) || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
   return <tr className="polza-media-policy-row" data-media={media} aria-busy={saving}>
     <td className="polza-cell-model"><strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
     <td className="api-enabled">{draft && <label className="polza-publish-toggle">
-      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||(state?.routeReady===false&&!draft.enabled)}
+      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||conflicted||policyLoad==='loading'||(state?.routeReady===false&&!draft.enabled)}
         onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></label>}</td>
     <td>{draft && <div className="tier-checks">{tiers.map(([key,label])=><label key={key}>
-      <input type="checkbox" aria-label={`Тариф ${key}: ${row.name}`} checked={draft.plans.includes(key)} disabled={busy||saving}
+      <input type="checkbox" aria-label={`Тариф ${key}: ${row.name}`} checked={draft.plans.includes(key)} disabled={busy||saving||conflicted||policyLoad==='loading'}
         onChange={e=>setDraft({...draft,plans:e.target.checked?[...draft.plans,key]:draft.plans.filter(p=>p!==key)})}/><span>{label}</span>
     </label>)}</div>}</td>
     <td><div className="polza-retail-editor"><div className="polza-inline-actions">
-      {policyLoad==='failed'
+      {conflicted
+        ? <button type="button" disabled={busy||saving} aria-label={`Сбросить черновик и обновить: ${row.name}`}
+            onClick={resetConflictedDraft}>Сбросить черновик</button>
+        : policyLoad==='failed'
         ? <button type="button" aria-label={`Повторить загрузку настроек: ${row.name}`}
             onClick={()=>{setPolicyLoad('loading');setPolicyAttempt(attempt=>attempt+1)}}>Повторить</button>
         : <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>}
