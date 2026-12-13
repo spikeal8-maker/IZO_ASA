@@ -18,10 +18,10 @@ const rub = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB',
 
 export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout, ownerSignal }: Props): ReactElement | null {
   const [offers, setOffers] = useState<Partial<Record<PolzaImageModel, PolzaQuote | LockedPolzaOffer>>>({})
-  const [chosen, setChosen] = useState<PolzaImageModel>(DEFAULT_POLZA_IMAGE)
+  const [chosen, setChosen] = useState<PolzaImageModel | null>(null)
   const [pendingModel, setPendingModel] = useState<PolzaImageModel | null>(null)
   const offered = (Object.keys(POLZA_IMAGE_MODELS) as PolzaImageModel[]).filter(model => offers[model])
-  const model = pendingModel ?? (offers[chosen] ? chosen : offered[0]) ?? DEFAULT_POLZA_IMAGE
+  const model = pendingModel ?? chosen ?? offered[0] ?? DEFAULT_POLZA_IMAGE
   const offer = offers[model]
   const quote = offer && 'quote' in offer ? offer : null
   const locked = offer && 'requiredPlanLabels' in offer ? offer : null
@@ -50,10 +50,15 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
       }
     }).catch(() => undefined)
     const models = Object.keys(POLZA_IMAGE_MODELS) as PolzaImageModel[]
-    void Promise.all(models.map(async (id) => [id, await fetchPolzaQuote(controller.signal, id).catch(() => null)] as const))
-      .then(rows => {
-        if (!controller.signal.aborted && !ownerSignal?.aborted) setOffers(Object.fromEntries(rows.filter(([, value]) => value)))
+    for (const id of models) {
+      const ownedSignals = ownerSignal ? [controller.signal, ownerSignal] : [controller.signal]
+      const signal = AbortSignal.any([...ownedSignals, AbortSignal.timeout(6000)])
+      void fetchPolzaQuote(signal, id).catch(() => null).then(value => {
+        if (controller.signal.aborted || ownerSignal?.aborted) return
+        setOffers(previous => ({ ...previous, [id]: value ?? undefined }))
+        if (value) setChosen(previous => previous ?? id)
       })
+    }
     return () => controller.abort()
   }, [account, run, ownerSignal])
 
@@ -104,7 +109,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
     </a>
   </section> : null
   if (locked && offered.length === 1 && !pending && !notice) return lockedRow
-  if (!offer && !pending && !notice) return null
+  if (!offer && !offered.length && !pending && !notice) return null
   return (<>
     {lockedRow}
     <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label={locked ? "Проверка предыдущего запроса через Пользу ИИ" : "Генерация изображений через Пользу ИИ"}>
@@ -112,9 +117,10 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         Изображения · Польза ИИ
       </button>
       {open && <>
-        {offered.length > 1 && <label>Модель изображения
-          <select aria-label="Модель изображения" value={model} disabled={disabled || busy || pending}
+        {(offered.length > 1 || (offered.length > 0 && !offer)) && <label>Модель изображения
+          <select aria-label="Модель изображения" value={offer ? model : ""} disabled={disabled || busy || pending}
             onChange={(event) => { if (isPolzaImageModel(event.target.value)) setChosen(event.target.value) }}>
+            {!offer && <option value="" disabled>Выберите доступную модель</option>}
             {offered.map(id => <option key={id} value={id}>{POLZA_IMAGE_MODELS[id]}{'requiredPlans' in offers[id]! ? ' · другой тариф' : ''}</option>)}
           </select>
         </label>}

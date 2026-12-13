@@ -153,11 +153,70 @@ async function scenario(browser, mode) {
   await page.close()
 }
 
+const platform = {
+  ok: true,
+  apiVersion: 'v1',
+  defaultRoute: '/phone/image',
+  shell: { nativeReact: true, resumeJobs: true, offlineDrafts: true, notificationHost: true },
+  contracts: { capabilities: 'v1', jobs: 'v1', media: 'v1', billing: 'v1' },
+  workspaces: [
+    { id: 'image', label: 'Картинка', shortLabel: 'Фото', route: '/phone/image', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'video', label: 'Видео', shortLabel: 'Видео', route: '/phone/video', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'chat', label: 'Чат', shortLabel: 'Чат', route: '/phone/chat', enabled: true, stage: 'ready', navigation: 'primary', operations: [] },
+    { id: 'audio', label: 'Звук', shortLabel: 'Звук', route: '/phone/audio', enabled: true, stage: 'partial', navigation: 'primary', operations: [] },
+    { id: '3d', label: '3D-модель', shortLabel: '3D', route: '/phone/3d', enabled: false, stage: 'planned', navigation: 'menu', operations: [] },
+  ],
+}
+
+async function independentQuote(browser, slowModel) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  let release
+  const held = new Promise(resolve => { release = resolve })
+  const requests = new Set()
+  let sends = 0
+  const fast = slowModel === nano ? model : nano
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const { pathname } = new URL(req.url())
+    if (pathname === '/api/auth/bootstrap-v2') return route.fulfill({ json: { installation_id: 'pza-quote-test', anonymous_id: 'pza-quote-test' } })
+    if (['/api/me-v2', '/api/auth/session/refresh-v2'].includes(pathname)) return route.fulfill({ json: {
+      internal_user_id: 'pza-quote-account', profile: { display_name: 'Synthetic IZO' }, account: { role: 'user', plan: 'plus', token_balance: 100 },
+    } })
+    if (pathname === '/api/phone/v1/platform') return route.fulfill({ json: platform })
+    if (pathname === '/api/generate') {
+      if (!req.headers()['x-izo-image-quote-only']) { sends++; return route.fulfill({ status: 500, json: {} }) }
+      const id = req.postDataJSON().modelProfile
+      requests.add(id)
+      if (id === slowModel) await held
+      return route.fulfill({ json: { model: id, unit: 'image', quote: 'f'.repeat(64), priceRub: id === nano ? '4.84' : '4.01', tokens: 9 } })
+    }
+    return route.fulfill({ json: { ok: true, items: [] } })
+  })
+  try {
+    await page.goto(origin + '/phone/image', { waitUntil: 'domcontentloaded' })
+    const button = page.getByRole('button', { name: 'Изображения · Польза ИИ' })
+    await button.click({ timeout: 5000 })
+    const price = page.getByText(fast === nano ? /Nano Banana.*4,84/ : /Seedream 4.*4,01/)
+    await price.waitFor({ timeout: 2000 })
+    assert.deepEqual(requests, new Set([model, nano]))
+    assert.equal(await page.getByLabel('Модель изображения').count(), 0)
+    release()
+    const picker = page.getByLabel('Модель изображения')
+    await picker.waitFor({ timeout: 2000 })
+    assert.equal(await picker.inputValue(), fast, 'later quote must not replace the visible chosen model')
+    assert.equal(await price.count(), 1)
+    assert.equal(sends, 0)
+    console.log('INDEPENDENT_PHONE_QUOTE_OK', slowModel)
+  } finally { release(); await page.close() }
+}
+
 try {
   await ready()
   const browser = await chromium.launch()
   try {
     for (const mode of ['guest', 'offline', 'lost', 'unknown422', 'price', 'multiline', 'long', 'nano-lost', 'nano-locked']) await scenario(browser, mode)
+    await independentQuote(browser, nano)
+    await independentQuote(browser, model)
     console.log('POLZA_IMAGE_STUDIO_BROWSER_OK guest offline durable retry unknown 422 changed quote invalid multiline and long corrected gallery preview')
   } finally { await browser.close() }
 } finally { child.kill() }

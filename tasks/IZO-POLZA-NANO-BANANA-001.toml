@@ -47,6 +47,8 @@ declaredFiles = [
 allowedPatterns = [
   "docs/polza-image-runbook.md",
   "docs/admin-mutation-audit.md",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-seedream-tariff-scenario.mjs",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -97,3 +99,13 @@ recordedAtUtc = "2026-12-13T16:19:00.588753Z"
 path = "docs/admin-mutation-audit.md"
 reason = "Refresh generated symbol map evidence fingerprint while preserving the original admin audit scope"
 recordedAtUtc = "2026-12-13T16:32:38.540289Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-image-model-availability.mjs"
+reason = "Verify accurate supplier identity and ordinary-user phone and tariff visibility."
+recordedAtUtc = "2026-12-13T16:57:28.916193Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-seedream-tariff-scenario.mjs"
+reason = "Verify accurate supplier identity and ordinary-user phone and tariff visibility."
+recordedAtUtc = "2026-12-13T16:57:30.006047Z"

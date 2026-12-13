@@ -2,7 +2,7 @@ import { normalizeGeneration } from '../runtimeContracts'
 import { apiFetch } from './studioApi'
 
 export const POLZA_IMAGE_MODELS = {
-  'polza:bytedance/seedream-4': 'Flux2',
+  'polza:bytedance/seedream-4': 'Seedream 4',
   'polza:google/gemini-2.5-flash-image': 'Nano Banana',
 } as const
 export type PolzaImageModel = keyof typeof POLZA_IMAGE_MODELS
