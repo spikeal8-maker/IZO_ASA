@@ -57,7 +57,7 @@ def test_repository_inventory_is_valid_deterministic_and_semantically_complete()
         "all-dev-current-monolith"
     }
     assert first["tasks"]["worker_count"] == 12
-    assert first["tasks"]["ephemeral_count"] == 6
+    assert first["tasks"]["ephemeral_count"] == 7
     assert {item["id"] for item in first["tasks"]["items"]} == {
         "generation-consumer",
         "generation-consumer-compatibility",
@@ -67,6 +67,7 @@ def test_repository_inventory_is_valid_deterministic_and_semantically_complete()
         "polza-catalog-autorefresh",
         "polza-account-health-probe",
         "openrouter-tariff-picker-key-check",
+        "comfy-image-readiness-single-flight",
         "feed-video-publication",
         "avatar-cache",
         "openrouter-catalog-refresh",

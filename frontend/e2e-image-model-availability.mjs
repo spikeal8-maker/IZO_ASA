@@ -88,6 +88,15 @@ function installMocks(page, state) {
       state.jobs=(state.jobs||0)+1
       return route.fulfill(json({job:{id:'qa-paid-image', modality:'image', status:'completed', progress:100, terminal:true,result:{type:'image',id:'qa-image-result',url:'/phone-preview-placeholder.jpg'}}}))
     }
+    if (state.targetedResult && url.pathname === '/api/jobs/qa-local-image') {
+      state.localJobs=(state.localJobs||0)+1
+      return route.fulfill(json({id:'qa-local-image',status:'completed',progress:100,resultImageId:'qa-target-image'}))
+    }
+    if (state.targetedResult && url.pathname === '/api/gallery/items') {
+      const old = {id:'qa-unrelated-image',url:'/phone-preview-placeholder.jpg?old=1', width:1024,height:1024,promptOriginal:'Unrelated prior work'}
+      const fresh = {...old,id:'qa-target-image',url:'/phone-preview-placeholder.jpg?target=1',promptOriginal:'Current QA image'}
+      return route.fulfill(json({items:state.localJobs&&state.targetedResult==='exact-history'?[old,fresh]:[old]}))
+    }
     if (url.pathname === '/api/gallery/items' && state.reservations===1) return route.fulfill(json({items:[{id:'qa-image-result',url:'/phone-preview-placeholder.jpg',width:1024,height:1024}]}))
     if (url.pathname === '/api/generate' && method === 'POST' && !route.request().headers()['x-izo-image-quote-only']) {
       const body=route.request().postDataJSON()
@@ -307,6 +316,26 @@ async function runPolzaPhoneScenario(browser) {
   assert(desktop===1 && phone===1,'eligible panel must be present in both browsers')
 }
 
+async function runDesktopExactImageScenario(browser, targetedResult) {
+  const page=await browser.newPage({viewport:{width:1440,height:900}})
+  try {
+    const state={mobile:false,localEnabled:true,modelGets:0,dispatches:0,targetedResult}
+    await installMocks(page,state)
+    await page.goto(webOrigin+'/#text-to-image',{waitUntil:'networkidle'})
+    await page.locator('.prompt-section textarea').first().fill('Current QA image')
+    await page.getByRole('button',{name:/^Сгенерировать/}).click()
+    if(targetedResult==='exact-history') {
+      await page.getByRole('img',{name:'Результат генерации'}).and(page.locator('img[src*="target=1"]')).waitFor()
+      assert(await page.locator('.preview-panel img[src*="old=1"]').count()===0,'latest unrelated history incorrectly shown as fresh result')
+    } else {
+      await page.getByRole('alert').filter({ hasText: 'Задача завершилась, но файл пока не найден. Проверьте этот результат в истории.' }).waitFor()
+      assert(await page.locator('.preview-panel img[src*="old=1"]').count()===0,'missing current file substituted an unrelated old image')
+    }
+    assert(state.localDispatches===1 && state.localJobs>=1,'single user request and owned status expected')
+    console.log('DESKTOP_EXACT_IMAGE_RESULT_OK '+targetedResult)
+  } finally { await page.close() }
+}
+
 // Vite binds to localhost only.
 const windows = process.platform === 'win32'
 const web = spawn(process.execPath, [
@@ -326,6 +355,8 @@ try {
   counts.push(await runScenario(browser, { label: 'desktop', viewport: { width: 1440, height: 900 }, path: '/chat', mobile: false }))
   counts.push(await runScenario(browser, { label: 'phone', viewport: { width: 390, height: 844 }, path: '/phone/chat', mobile: true }))
   await runChatMediaScenario(browser)
+  await runDesktopExactImageScenario(browser, 'wrong-history')
+  await runDesktopExactImageScenario(browser, 'exact-history')
   await runPolzaPhoneScenario(browser)
   await verifySeedreamTariffBadge(browser, { webOrigin, installMocks, assert })
   await verifyInitialPhoneImageIdentity(browser,{webOrigin,installMocks,assert})

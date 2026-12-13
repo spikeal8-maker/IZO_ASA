@@ -51,6 +51,7 @@ import ResilientRegion from './RuntimeBoundary'
 import HistoryVideoPreview from './HistoryVideoPreview'
 import OfficialSocialLinks from './studio/OfficialSocialLinks'
 import PolzaImageOffer from './studio/PolzaImageOffer'
+import { exactStudioResult, pollStudioImageJob } from './studio/studioJobPolling'
 import { useProfileAuthNavigation } from './useProfileAuthNavigation'
 import {
   normalizeFeedPayload,
@@ -781,22 +782,17 @@ export default function NewStudio(): ReactElement {
       : cur)
   }, [gallery, resultUrl])
 
-  // Поллинг активной задачи — тот же контракт, что в основном UI (resultUrl).
+  const activeJobId = job && JOB_ACTIVE.includes(job.status) ? job.id : null
   useEffect(() => {
-    if (!job || !JOB_ACTIVE.includes(job.status)) return
-    const timer = window.setInterval(async () => {
-      try {
-        const response = await apiFetch(`/jobs/${job.id}`)
+    if (!activeJobId) return
+    return pollStudioImageJob(activeJobId, async (signal) => {
+        const response = await apiFetch(`/jobs/${encodeURIComponent(activeJobId)}`, { signal, cache: 'no-store' })
         if (!response.ok) {
-          if (response.status === 404) setNotice('Задача не найдена. Обновите историю, если результат уже сохранился.')
-          return
+          if (!signal.aborted && response.status === 404) setNotice('Задача не найдена. Обновите историю, если результат уже сохранился.')
+          return null
         }
-        const next = normalizeGeneration(await response.json())
-        if (!next) {
-          setNotice('Сервер вернул неполные данные задачи. Повторите проверку истории.')
-          return
-        }
-        setJob(next)
+        return normalizeGeneration(await response.json())
+    }, async (next, signal) => {
         if (next.status === 'completed') {
           const completedUrl = next.resultUrl
           const completedImageId = next.resultImageId
@@ -825,7 +821,8 @@ export default function NewStudio(): ReactElement {
           }
           if (completedImageId) setDockImageId(completedImageId)
           const freshGallery = await fetchGallery()
-          const fallbackImage = freshGallery.find((item) => item.resultImageId === next.resultImageId || item.id === next.resultImageId) || freshGallery[0]
+          if (signal.aborted) return false
+          const fallbackImage = exactStudioResult(freshGallery, next.resultImageId)
           if (!completedUrl && fallbackImage?.url) {
             const fallbackImageId = next.resultImageId || fallbackImage.id
             setResultError(false)
@@ -852,7 +849,7 @@ export default function NewStudio(): ReactElement {
             }
             setDockImageId(fallbackImageId)
           } else if (!completedUrl) {
-            setNotice('Генерация завершилась, но результат ещё сохраняется. Обновляю историю...')
+            setNotice('Задача завершилась, но файл пока не найден. Проверьте этот результат в истории.')
           } else if (fallbackImage?.promptOriginal && completedImageId) {
             setPreviewByMode((cur) => {
               const coreMode = jobMode as CoreStudioMode
@@ -870,12 +867,10 @@ export default function NewStudio(): ReactElement {
             setPreviewByMode((cur) => ({ ...cur, [coreMode]: { ...cur[coreMode], error: true } }))
           }
         }
-      } catch {
-        /* сеть мигнула — следующий тик */
-      }
-    }, 900)
-    return () => window.clearInterval(timer)
-  }, [fetchGallery, job, jobMode])
+        setJob(next)
+        return JOB_ACTIVE.includes(next.status)
+    })
+  }, [fetchGallery, activeJobId, jobMode])
 
   const promptKey: StudioMode = tab === 'i2i' ? 'i2i' : tab === 'edit' ? 'edit' : tab === 'paint' ? 'paint' : 'text'
   const setPrompt = useCallback(

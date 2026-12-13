@@ -7,7 +7,7 @@ The application accepts two reviewed text-to-image routes through the private Po
 | `polza:bytedance/seedream-4` | One square image, `image_resolution=1K` | `polza_image_retail_v1` |
 | `polza:google/gemini-2.5-flash-image` (Nano Banana) | One square image, no Seedream-only resolution parameter | `polza_image_nano_banana_retail_v1` |
 
-The existing public Seedream offer retains its established Flux2 label; its vendor identity remains Seedream 4 in admin and the ledger. Both require a nonempty one-line prompt, use the same verified Polza Media endpoint and return measured dimensions. No attachments, caller-supplied URLs, alternate routes or fallback. A supplier response must identify the same model and job; download is allowed only from the verified supplier image CDN via the existing socket. The relay has no public port, sends no credentials to the CDN and never follows redirects.
+The public Seedream offer is labelled Seedream 4, matching its vendor identity in admin and the ledger. Both require a nonempty one-line prompt, use the same verified Polza Media endpoint and return measured dimensions. No attachments, caller-supplied URLs, alternate routes or fallback. A supplier response must identify the same model and job; download is allowed only from the verified supplier image CDN via the existing socket. The relay has no public port, sends no credentials to the CDN and never follows redirects.
 
 ## Admin controls and rollout
 

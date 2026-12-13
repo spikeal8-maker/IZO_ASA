@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import asyncio
 import httpx
 
 # Native ComfyUI class types the approved text_to_image topology depends on.
@@ -88,7 +89,7 @@ async def _get_json(
         return response.json()
 
 
-async def comfyui_flux_klein_available(
+async def _comfyui_flux_klein_probe(
     *,
     base_url: str,
     timeout_seconds: float = 4,
@@ -111,6 +112,33 @@ async def comfyui_flux_klein_available(
     if not isinstance(payload, dict):
         return False
     return "FluxKleinOneNode" in payload or NATIVE_T2I_NODES <= set(payload)
+
+
+# Concurrent catalog and generation reads share the same bounded probe.
+# Completed observations are not cached: a later request still checks health.
+_comfyui_readiness_in_flight = {}
+
+
+async def comfyui_flux_klein_available(
+    *,
+    base_url: str,
+    timeout_seconds: float = 4,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> bool:
+    key = (asyncio.get_running_loop(), base_url.rstrip("/"), timeout_seconds, id(transport))
+    pending = _comfyui_readiness_in_flight.get(key)
+    if pending is None or pending.done():
+        pending = asyncio.create_task(_comfyui_flux_klein_probe(
+            base_url=base_url, timeout_seconds=timeout_seconds, transport=transport,
+        ))
+        _comfyui_readiness_in_flight[key] = pending
+
+        def forget(completed):
+            if _comfyui_readiness_in_flight.get(key) is completed:
+                _comfyui_readiness_in_flight.pop(key, None)
+
+        pending.add_done_callback(forget)
+    return await asyncio.shield(pending)
 
 
 async def fetch_comfyui_node_names(

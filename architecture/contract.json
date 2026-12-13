@@ -126,6 +126,18 @@
   ],
   "task_registrations": [
     {
+      "id": "comfy-image-readiness-single-flight",
+      "call_source": "backend/app/integrations/comfyui_client.py",
+      "target": "_comfyui_flux_klein_probe",
+      "kind": "ephemeral",
+      "owner": "backend.app.integrations.comfyui_client event-loop source readiness coordinator",
+      "role": "Read-only ComfyUI node capability check shared by concurrent image requests",
+      "persistence": "No DB, credentials, or cached completed result",
+      "startup": "Lazy catalogue or generation readiness read for the configured ComfyUI source",
+      "recovery": "A later request starts a new probe after success, timeout, or ordinary failure",
+      "watchdog": "One live probe per loop, source and timeout; four-second default HTTP deadline; waiter cancellation does not cancel other waiters"
+    },
+    {
       "id": "openrouter-tariff-picker-key-check",
       "call_source": "backend/app/api/routers/phone_chat.py",
       "target": "_read_openrouter_picker_key",
