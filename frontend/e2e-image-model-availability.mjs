@@ -138,7 +138,9 @@ async function runScenario(browser, { viewport, mobile }) {
     const page = await context.newPage()
     const state = { mobile, modelGets:0, dispatches:0 }
     await installMocks(page, state)
+    const catalogueResponse = mobile ? page.waitForResponse(response => new URL(response.url()).pathname === '/api/model-access' && response.ok()) : null
     await page.goto(webOrigin + (mobile ? '/phone/image' : '/'), {waitUntil:'domcontentloaded'})
+    if (catalogueResponse) await catalogueResponse
     if (!mobile) {
       await page.locator('.quality-pro-toggle').click()
       await page.locator('.studio-model-row').filter({hasText:'QA Allowed Image'}).waitFor({timeout:10000})
