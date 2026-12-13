@@ -1,0 +1,66 @@
+manifestVersion = 1
+id = "IZO-POLZA-FIRST-PUBLICATION-QUOTE-002"
+baseSha = "a7c3a3f686493f914f84a705ac2c01101bc34e68"
+goal = "Bind first inline media publication to the exact supplier quote used in the preview."
+userOutcome = "Admins never save a sale using an unseen supplier cost."
+beforeScenario = "An unrelated catalogue refresh during first publication accepts stale retail amounts."
+afterScenario = "Changed economics leaves policy and audit untouched, refreshes the row and preserves the draft for explicit confirmation."
+nonGoals = [
+  "No paid calls, new publication or changes to tariffs, goals, and currently stored prices.",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_admin.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "backend/test_polza_image_policy_admin.py",
+  "backend/test_polza_video_admin.py",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "frontend/e2e-polza-quote-revision-001.mjs",
+  "tasks/IZO-POLZA-FIRST-PUBLICATION-QUOTE-002.toml",
+]
+allowedPatterns = [
+  "docs/admin-mutation-audit.md",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/src/phone/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 440
+acceptance = [
+  "A first inline enable agrees with the exact transactional model quote and otherwise returns a conflict with no write.",
+  "Price-only conflict refreshes quotes without wiping the draft, only a fresh deliberate Apply saves.",
+  "Existing policies, separate repricing and client compatibility remain explicitly tested.",
+]
+requiredEvidence = [
+  "Real isolated SQLite router economics and Chromium at 390px, immutable build checks and full CI.",
+]
+targetedTests = [
+  "backend/test_polza_image_policy_admin.py",
+  "backend/test_polza_video_admin.py",
+  "frontend/e2e-polza-quote-revision-001.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "Put quote validation in the existing policy transaction and reuse the row reload lifecycle.",
+]
+forbiddenOperations = [
+  "No supplier requests, credentials, real publication or deploy from this checkout.",
+]
+rollbackBoundary = "Paired IZO frontend/backend release, without DB restoration or policy mutation."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh only the source-map fingerprint after route line positions moved; preserve all boundary evidence and assertions."
+recordedAtUtc = "2026-12-13T21:26:48.479367Z"

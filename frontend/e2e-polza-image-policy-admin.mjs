@@ -52,14 +52,18 @@ try {
             const payload=req.postDataJSON()
             if(payload.revision!==nanoRevision) return send({detail:'POLZA_IMAGE_CONFIG_STALE'},409)
             nanoWrites++; nanoRevision='n'+nanoWrites
-            nanoPolicy={...payload.policy,supplierCapRub:'2.90'}
+            const {previewQuoteRub,...values}=payload.policy
+            assert.equal(Number(previewQuoteRub),2.9)
+            nanoPolicy={...values,supplierCapRub:'2.90'}
           }
           return send({model:nano,policy:nanoPolicy,revision:nanoRevision,supplierRub:'2.90',routeReady:nanoReady})
         }
         if(req.method()==='PUT'){
           const payload=req.postDataJSON()
           if(payload.revision!==revision) return send({detail:media==='image'?'POLZA_IMAGE_CONFIG_STALE':'VIDEO_POLICY_STALE'},409)
-          const {repriceSupplierRub,...values}=payload.policy
+          const {repriceSupplierRub,previewQuoteRub,...values}=payload.policy
+          if (values.enabled && !policy.supplierCapRub) assert.equal(Number(previewQuoteRub),Number(supplier))
+          else assert.equal(previewQuoteRub,undefined)
           assert.deepEqual(Object.keys(values).sort(),['enabled','plans','retailRub'])
           if (repriceSupplierRub!==undefined) assert.equal(repriceSupplierRub,supplier)
           writes++; policy={...policy,...values,supplierCapRub:repriceSupplierRub||(policy.supplierCapRub||supplier)};revision=String(writes)

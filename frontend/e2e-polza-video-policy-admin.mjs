@@ -45,7 +45,9 @@ try {
         if(req.method()==='PUT'){
           const payload=req.postDataJSON()
           if(payload.revision!==revision) return send({detail:media==='image'?'POLZA_IMAGE_CONFIG_STALE':'VIDEO_POLICY_STALE'},409)
-          const {repriceSupplierRub,...values}=payload.policy
+          const {repriceSupplierRub,previewQuoteRub,...values}=payload.policy
+          if (values.enabled && !policy.supplierCapRub) assert.equal(Number(previewQuoteRub),Number(supplier))
+          else assert.equal(previewQuoteRub,undefined)
           assert.deepEqual(Object.keys(values).sort(),['enabled','plans','retailRub'])
           if (repriceSupplierRub!==undefined) assert.equal(repriceSupplierRub,supplier)
           writes++; policy={...policy,...values,supplierCapRub:repriceSupplierRub||(policy.supplierCapRub||supplier)};revision=String(writes)

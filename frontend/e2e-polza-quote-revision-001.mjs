@@ -68,7 +68,10 @@ try {
           const payload = req.postDataJSON()
           lastAttempt = payload.revision
           if (payload.revision !== policyRevision) return send({ detail: 'POLZA_IMAGE_CONFIG_STALE' }, 409)
-          const { repriceSupplierRub, ...values } = payload.policy
+          const { repriceSupplierRub, previewQuoteRub, ...values } = payload.policy
+          if (values.enabled && !policy.supplierCapRub && Number(previewQuoteRub) !== Number(supplier)) {
+            return send({ detail: 'POLZA_MEDIA_SUPPLIER_PRICE_CHANGED' }, 409)
+          }
           writes++
           policy = { ...values, supplierCapRub: repriceSupplierRub || supplier }
           policyRevision = 'w' + writes
@@ -117,14 +120,26 @@ try {
       'the row control must remain the same DOM node after the in-place policy re-read')
     assert.ok(await publish.isChecked(), 'second refresh must not touch the unsaved selection')
 
-    // 4. One intentional Apply saves the draft once at 40% margin (3.00 -> 5.00).
+    // A different tab changed the catalogue without notifying this mounted row.
+    supplier = '3.30'
+    const supplierConflict = page.waitForResponse((res) => new URL(res.url()).pathname.endsWith('/image-policy')
+      && res.request().method() === 'PUT')
+    await apply.click()
+    const supplierReply = await supplierConflict
+    assert.equal(supplierReply.status(), 409)
+    assert.equal(supplierReply.request().postDataJSON().policy.previewQuoteRub, '3.00')
+    await buy.filter({ hasText: '3.30 ₽' }).waitFor()
+    await row.locator('.polza-cell-sell').filter({ hasText: '5.50 ₽' }).waitFor()
+    assert.ok(await mini.isChecked() && await publish.isChecked(), 'price-only conflict must retain the draft')
+    assert.equal(writes, 0, 'quote conflict and recovery may not apply')
+    // One fresh deliberate Apply accepts the revised 40% calculation.
     await apply.click()
     await row.getByText('Настройки сохранены.').waitFor()
     assert.equal(writes, 1)
     assert.equal(policy.enabled, true)
     assert.deepEqual(policy.plans, ['mini'])
-    assert.equal(policy.retailRub, '5.00')
-    assert.equal(policy.supplierCapRub, '3.00')
+    assert.equal(policy.retailRub, '5.50')
+    assert.equal(policy.supplierCapRub, '3.30')
 
     // 5. Separate supplier quote 3.00 -> 4.00: the row re-reads the new cost
     //    read-only and must never auto-save the price.
@@ -132,7 +147,7 @@ try {
     await page.getByRole('button', { name: 'Обновить каталог' }).click()
     await buy.filter({ hasText: '4.00 ₽' }).waitFor()
     assert.equal(writes, 1, 'a new supplier price must never auto-save')
-    assert.equal(policy.retailRub, '5.00', 'active price must not change by itself')
+    assert.equal(policy.retailRub, '5.50', 'active price must not change by itself')
     assert.ok(await publish.isChecked(), 'refresh must not touch the published state')
     // Explicit re-apply of the reprice stays available (cost 4.00 at 40% -> 6.67).
     await apply.click()
