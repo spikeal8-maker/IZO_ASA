@@ -5,7 +5,7 @@ import { RetailAccessEditor } from './adminPolzaRetail'
 import { PolzaCatalogMatrix, type RetailChange } from './adminPolzaCatalogMatrix'
 import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
 import {
-  isRetailEligible, loadRetail, publicPolzaId, type RetailState,
+  hasRetailPrice, loadRetail, publicPolzaId, retailControl, type RetailState,
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
 import {
@@ -123,7 +123,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown, signal?:
 /** Kopeck-rounded proposed price as a plain decimal string, or null when not computable. */
 function suggestedPriceFor(row: CatalogBusinessRow, direction: Direction, marginInput: string): string | null {
   const marginBps = parseMarginPercent(marginInput)
-  if (marginBps === null || !isRetailEligible(row)) return null
+  if (marginBps === null || !hasRetailPrice(row)) return null
   const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
   if (typeof price !== 'string') return null
   const cost = parseRubScaled(providerRubLabel(price))
@@ -455,13 +455,17 @@ export default function AdminPolza() {
           if (accessSaving) return
           if (editing?.id !== row.upstreamId && accessDirty && !window.confirm('Не сохранены настройки этой модели. Отменить изменения?')) return
           setAccessDirty(true)
+          if (retailControl(row, retail) === 'disable-only' && change.enabled === false) {
+            setEditing({ id: row.upstreamId, enabled: false }); return
+          }
           setEditing((current) => ({
             ...(current?.id === row.upstreamId ? current : { id: row.upstreamId }),
             ...change,
           }))
         }}
         editingToggle={editing}
-        renderAccess={(row) => retail && isRetailEligible(row) ? (
+        renderAccess={(row) => retail && (retailControl(row, retail) === 'full' ||
+          (retailControl(row, retail) === 'disable-only' && editing?.id === row.upstreamId && editing.enabled === false)) ? (
           <RetailAccessEditor key={row.upstreamId} modelId={row.upstreamId} name={row.name} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy || accessSaving || (editing !== null && editing.id !== row.upstreamId)}
             hasDraft={editing?.id === row.upstreamId} requestedEnabled={editing?.id === row.upstreamId ? editing.enabled : undefined}
             requestedPlans={editing?.id === row.upstreamId ? editing.plans : undefined} onSavingChange={setAccessSaving}

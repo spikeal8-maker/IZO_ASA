@@ -396,7 +396,8 @@ def create_polza_admin_router(
         with closing(deps.db()) as conn, conn:
             try:
                 revision, rows = polza_retail_admin.read_retail(conn)
-                return result({"ok": True, "retail": {"revision": revision, "rows": rows}})
+                return result({"ok": True, "retail": {"revision": revision, "rows": rows},
+                               "routedModels": polza_retail_admin.routed_retail_models()})
             except PolzaRetailAdminError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
 
@@ -431,7 +432,8 @@ def create_polza_admin_router(
                     record_audit_fn=deps.record_audit,
                     economy=getattr(deps, "openrouter_economy_settings", None),
                 )
-                return result({"ok": True, "retail": {"revision": new_rev, "rows": rows}})
+                return result({"ok": True, "retail": {"revision": new_rev, "rows": rows},
+                               "routedModels": polza_retail_admin.routed_retail_models()})
             except PolzaRetailAdminError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
 

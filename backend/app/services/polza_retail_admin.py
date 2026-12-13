@@ -19,13 +19,26 @@ RATES = ("retailInRub", "retailOutRub", "creditRub")
 _RELAY_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,199}", re.ASCII)
 
 
-def relay_model_allowed(public_model_id: str) -> bool:
-    """Same bounded deployment model list as the private relay; unset means off."""
+def relay_allowed_models() -> tuple[str, ...] | None:
+    """Canonical routed public ids from the same bounded env list; invalid or unset means off."""
     raw = os.getenv("POLZA_CHAT_RELAY_MODELS", "")
     values = [part.strip() for part in raw.split(",")]
-    return (len(values) <= 16 and len(set(values)) == len(values)
-            and all(_RELAY_ID.fullmatch(item) for item in values)
-            and public_model_id.startswith("polza:") and public_model_id[6:] in values)
+    if not (len(values) <= 16 and len(set(values)) == len(values)
+            and all(_RELAY_ID.fullmatch(item) for item in values)):
+        return None
+    return tuple("polza:" + value for value in values)
+
+
+def relay_model_allowed(public_model_id: str) -> bool:
+    """Same bounded deployment model list as the private relay; unset means off."""
+    routed = relay_allowed_models()
+    return routed is not None and public_model_id in routed
+
+
+def routed_retail_models() -> list[str]:
+    """Sorted canonical routed ids, only when the deployment list validates."""
+    routed = relay_allowed_models()
+    return sorted(routed) if routed is not None else []
 
 
 

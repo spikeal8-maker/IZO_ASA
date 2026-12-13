@@ -88,7 +88,7 @@ try {
             const technical = currentRetail.rows[modelId] ?? { creditRub: '5', maxInputTokens: 262144, maxOutputTokens: 512, maxReserveMilli: 1024 }
             currentRetail = { revision: 'rev-' + (retailWrites + 1), rows: { ...currentRetail.rows, [modelId]: { ...technical, ...entry } } }
           }
-          return route.fulfill(json({ ok: true, retail: currentRetail }))
+          return route.fulfill(json({ ok: true, retail: currentRetail, routedModels: ['polza:deepseek/v4-chat', 'polza:deepseek/deepseek-v4.1-flash-1017'] }))
         }
         if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') { putBodies++ }
         if (pathname === '/api/admin/polza/image-policy' || pathname === '/api/admin/polza/video-policy') {
