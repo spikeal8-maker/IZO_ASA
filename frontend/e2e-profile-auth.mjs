@@ -1,3 +1,4 @@
+import { mockProfileTextRates, verifyProfileTextRates } from './e2e-profile-text-rates.mjs'
 import { chromium } from 'playwright'
 
 const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:5173'
@@ -183,6 +184,7 @@ async function mockApi(page, { authenticated = true } = {}) {
       await route.fulfill({ json: { ok: true, profiles: [] } })
       return
     }
+    if (url.pathname === '/api/phone/chat/models') return mockProfileTextRates(route, authState)
     if (url.pathname === '/api/video/config') {
       await route.fulfill({
         json: {
@@ -291,7 +293,7 @@ async function run() {
     ]) {
       const page = await browser.newPage({ viewport: device.viewport, isMobile: device.isMobile, hasTouch: device.isMobile })
       page.setDefaultTimeout(20000)
-      await mockApi(page)
+      const authState = await mockApi(page)
 
       await page.goto(`${base}/profile?profile_auth=${Date.now()}`, { waitUntil: 'networkidle' })
       await page.locator('.account-page').waitFor()
@@ -331,6 +333,9 @@ async function run() {
       if (device.name === 'mobile') {
         await page.getByRole('button', { name: 'Модели' }).click()
         await page.locator('.profile-video-catalog').waitFor()
+
+        await verifyProfileTextRates(page, authState, assert)
+
         const catalogInitial = await page.evaluate(() => ({
           groupCount: document.querySelectorAll('.profile-video-catalog > details').length,
           openGroups: document.querySelectorAll('.profile-video-catalog > details[open]').length,
