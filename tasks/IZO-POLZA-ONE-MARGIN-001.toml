@@ -1,0 +1,63 @@
+manifestVersion = 1
+id = "IZO-POLZA-ONE-MARGIN-001"
+baseSha = "cb0271472b86c68e2b1b5b55d36fdf2cf81378a8"
+goal = "Make publication of a verified routed Polza text model possible from the compact stable model row."
+userOutcome = "Choose tier and show, use the 40% default or saved margin, apply once without technical fields."
+beforeScenario = "New DeepSeek rows require manual billing fields and expanding conditions displaces the table."
+afterScenario = "One inline apply calculates the current verified sale price and server derives technical settings under existing guards."
+nonGoals = [
+  "Do not publish live models, change provider keys, charge accounts or touch media scopes.",
+]
+declaredFiles = [
+  "backend/app/services/polza_retail_admin.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_retail_admin.py",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/polzaRetailPolicy.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "tasks/IZO-POLZA-ONE-MARGIN-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/src/phone/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/services/polza_retail_admin.py",
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 7
+maxChangedLines = 680
+acceptance = [
+  "Exact DeepSeek 1017 new row saves once at current margin; tariff scoped; layout stable; existing technical settings retained.",
+]
+requiredEvidence = [
+  "Pinned native gates, exact same production routes with mocked provider, no real billing; narrow and desktop browser tests.",
+]
+targetedTests = [
+  "backend/test_polza_retail_admin.py",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "No growing giant main module; remove obsolete text editor fields.",
+]
+forbiddenOperations = [
+  "No real provider, global enabling or changes to live credits or prices.",
+]
+rollbackBoundary = "Compatible new request shape; restore only source, never rewind retail settings."

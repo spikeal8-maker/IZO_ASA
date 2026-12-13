@@ -195,9 +195,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
         aria-label={`Тариф ${plan}: ${row.name}`} onChange={(event) => onOpenRetail(row, { plans: event.target.checked
           ? [...activePlans, plan] : activePlans.filter((current) => current !== plan) })} /><span>{planLabel[plan]}</span></label>
     )}</div> : <span className="polza-margin-unavailable" title={retailError}>—</span>}</td>
-    <td>{editor ?? (eligible && retail
-      ? <button type="button" disabled={busy} onClick={() => onOpenRetail(row, {})}>Условия</button>
-      : <small className="polza-margin-unavailable">—</small>)}</td></>}
+    <td>{editor ?? <small className="polza-margin-unavailable">—</small>}</td></>}
     <td className="polza-cell-buy">
       <small className="polza-phone-price-title">Покупаем</small>
       {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
@@ -245,8 +243,8 @@ function sellCell(row: CatalogBusinessRow, entry: RetailState['rows'][string] | 
   const applied = active === null ? null : formatRubTwoDecimals(active)
   return <>
     <span title={applied ? 'Действующая цена' : undefined}>{applied ?? suggestion ?? '—'}</span>
-    {suggestion && suggestion !== applied && <small className="polza-cell-sell-note">
-      {applied ? suggestion + ' · не применено' : 'расчёт · не применён'}
-    </small>}
+    <small className="polza-cell-sell-note" aria-hidden={!suggestion || suggestion === applied}>
+      {suggestion && suggestion !== applied ? (applied ? suggestion + ' · не применено' : 'расчёт · не применён') : String.fromCharCode(160)}
+    </small>
   </>
 }

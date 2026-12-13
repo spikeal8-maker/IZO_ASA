@@ -116,8 +116,11 @@ export async function loadRetail(fetcher: Fetcher): Promise<RetailLoadOutcome> {
   }
 }
 
-export async function saveRetailEntry(fetcher: Fetcher, revision: string, modelId: string, entry: RetailEntry): Promise<RetailSaveOutcome> {
-  if (retailEntryError(entry) !== null) return { status: 'failed', message: 'Проверь цены, кредит и лимиты перед применением.' }
+type QuickRetailEntry = Pick<RetailEntry, "enabled" | "plans" | "retailInRub" | "retailOutRub">
+export async function saveRetailEntry(fetcher: Fetcher, revision: string, modelId: string, entry: RetailEntry | QuickRetailEntry): Promise<RetailSaveOutcome> {
+  const bad = 'creditRub' in entry ? retailEntryError(entry) :
+    [entry.retailInRub, entry.retailOutRub].some((price) => parseRubScaled(price) === null) || (entry.enabled && !entry.plans.length)
+  if (bad) return { status: 'failed', message: 'Проверьте цену и тариф перед применением.' }
   try {
     const response = await fetcher(RETAIL_PATH, {
       method: 'PUT',
@@ -129,6 +132,8 @@ export async function saveRetailEntry(fetcher: Fetcher, revision: string, modelI
     }
     if (!response.ok) {
       const error = await response.json().catch(() => null)
+      if (error?.detail === 'POLZA_RETAIL_ECONOMY_UNAVAILABLE') return { status: 'failed', message: 'Курс токена ИЗО не подтверждён.' }
+      if (error?.detail === 'POLZA_RETAIL_RESERVE_OUTSIDE_BUDGET') return { status: 'failed', message: 'Цена превышает резерв этой модели.' }
       if (error?.detail === 'POLZA_RETAIL_MODEL_NOT_ROUTED') return { status: 'failed', message: 'Эта модель пока не подключена к платному маршруту на сервере.' }
       return { status: 'failed', message: error?.detail === 'POLZA_RETAIL_BELOW_SUPPLIER'
         ? 'Не опубликовано: цена ИЗО ниже цены Polza. Увеличьте цену входа или выхода.'
