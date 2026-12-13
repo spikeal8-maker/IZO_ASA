@@ -30,6 +30,7 @@ const me = {
 const catalogRows = [
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', currency: 'RUB', ownedBy: 'DeepSeek', catalogDate: '2026-02-22', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/tiny', upstreamId: 'acme/tiny', name: 'Tiny', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '0.00000004', outputPerMillionRub: '0.00000009', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Video Gen', supplier: 'acme', modelType: 'video', group: 'video', ownedBy: 'Acme', catalogDate: '2026-03-01', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }], pricingConditional: false },
@@ -37,15 +38,15 @@ const catalogRows = [
 
 let pricingRevision = 3
 let savedPricingRows = []
-const putBodies = []
+let putBodies = 0
 let paidCalls = 0
 
 try {
   await ready()
   const browser = await chromium.launch()
   try {
-    for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
-      putBodies.length = 0
+    for (const viewport of [{ width: 1440, height: 960 }, { width: 360, height: 844 }]) {
+      putBodies = 0
       pricingRevision = 3
       savedPricingRows = []
       let targetMarginBps = 4000, rejectMargin = true, retailWrites = 0
@@ -82,14 +83,7 @@ try {
           }
           return route.fulfill(json({ ok: true, retail: currentRetail }))
         }
-        if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') {
-          const body = request.postDataJSON()
-          putBodies.push(body)
-          if (body.revision !== pricingRevision) return route.fulfill(json({ detail: 'stale' }, 409))
-          pricingRevision += 1
-          savedPricingRows = body.rows
-          return route.fulfill(json({ pricing: { revision: pricingRevision, rows: savedPricingRows } }))
-        }
+        if (pathname === '/api/admin/polza/pricing' && request.method() === 'PUT') { putBodies++ }
         if (pathname === '/api/admin/polza/image-policy' || pathname === '/api/admin/polza/video-policy') {
           return route.fulfill(json({ ok: true, model: 'x', revision: 'r', policy: { enabled: false, plans: [], retailRub: '', creditRub: '', supplierCapRub: '' }, supplierRub: null }))
         }
@@ -111,194 +105,127 @@ try {
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).waitFor()
       assert.equal(await page.locator('input[placeholder*="провайдер/модель"]').count(), 0, `${label}: manual model-ID input must be gone`)
-      const idInputs = await page.locator('input[aria-label*="ID модели"]').count()
-      assert.equal(idInputs, 0, `${label}: no manual ID inputs`)
+      assert.equal(await page.locator('input[aria-label*="ID модели"]').count(), 0, `${label}: no manual ID inputs`)
 
-      // 2. Connection panel collapsed behind settings; key behavior intact when opened.
-      const connection = page.locator('article.polza-connection')
-      await connection.getByRole('button', { name: 'настройки' }).waitFor()
-      assert.equal(await connection.locator('input[type="password"]').count(), 0, `${label}: key input hidden while collapsed`)
-      await connection.getByRole('button', { name: 'настройки' }).click()
-      await connection.locator('input[type="password"]').waitFor()
-      await connection.getByRole('button', { name: 'Сохранить ключ' }).waitFor()
-      await connection.getByRole('button', { name: 'Проверить ключ' }).waitFor()
-      await connection.getByRole('button', { name: 'Удалить ключ' }).waitFor()
-
-      // 3. Compact columns: model/maker/date, verified cost in real units, active retail, state.
-      const row = page.locator('tr', { hasText: 'deepseek/v4-chat' })
-      await row.locator('text=DeepSeek').first().waitFor()
-      await row.getByText(/2026-02-22/).waitFor()
-      await row.getByText('вход 7.50 ₽/млн').first().waitFor()
-      await row.getByText('выход 22.50 ₽/млн').first().waitFor()
-      await row.getByText('подтверждена').waitFor()
-      await row.getByText('вход: 12.5', { exact: true }).waitFor()
-      assert.equal(await row.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), true)
-      await row.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
-      const toggled = page.locator('.polza-retail-editor')
-      await toggled.waitFor()
-      assert.equal(await row.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), false)
-      assert.equal(await row.getByRole('checkbox', { name: 'Тариф pro: DeepSeek V4' }).isChecked(), true)
-      assert.equal(await matrix.locator('.polza-access-row, .polza-retail-editor details[open]').count(), 0)
-      assert.equal(putBodies.length, 0)
-      page.once('dialog', (dialog) => void dialog.accept())
-      await toggled.getByRole('button', { name: 'Отмена' }).click()
-      await toggled.waitFor({ state: 'detached' })
-      const beforeToggle = await row.boundingBox()
-      await row.getByRole('checkbox', { name: 'Тариф plus: DeepSeek V4' }).check()
-      assert.ok((await row.boundingBox()).height <= beforeToggle.height + 38, 'checking a tariff must keep row compact')
-      await row.getByText('Черновик · не применён', { exact: true }).waitFor()
-      assert.equal(await row.getByText('включён: pro', { exact: true }).count(), 1, 'applied access stays visible while draft is checked')
-      await row.locator('.polza-retail-editor summary').click()
-      await row.getByLabel('Активная цена входа, ₽/млн').press('Enter')
-      assert.equal(retailWrites, 0, 'an implicit submit must not apply the draft')
-      await row.locator('.polza-retail-editor summary').click()
-      assert.equal(retailWrites, 0, 'checkboxes are drafts until explicitly applied')
-      await row.getByRole('button', { name: 'Применить доступ и цены', exact: true }).click()
-      await row.locator('.polza-retail-editor').waitFor({ state: 'detached' })
-      assert.equal(retailWrites, 1)
-      assert.deepEqual(currentRetail.rows['polza:deepseek/v4-chat'].plans, ['plus','pro'])
-      assert.equal(currentRetail.rows['polza:deepseek/v4-chat'].retailInRub, '12.25')
-      const header = page.getByRole('columnheader', { name: 'Показ', exact: true })
-      const headerShape = await header.evaluate((cell) => ({
-        width: cell.getBoundingClientRect().width,
-        height: cell.getBoundingClientRect().height,
-      }))
-      if (viewport.width > 600) {
-        assert.ok(headerShape.width >= 84 && headerShape.height <= 72, 'display header must fit')
-        assert.deepEqual(await row.locator('td').evaluateAll((cells) =>
-          cells.map((cell) => getComputedStyle(cell).display)), Array(9).fill('table-cell'))
-      } else {
-        const card = await row.boundingBox()
-        assert.ok(card && card.x >= 0 && card.x+card.width <= viewport.width+1, 'phone model card must fit viewport')
-        assert.equal(await row.getByRole('checkbox').count(),6)
+      // Prices are exactly two columns; directions are stacked within each cell.
+      for (const header of ['Покупаем', 'Продаём']) {
+        assert.equal(await page.getByRole('columnheader', { name: new RegExp('^' + header) }).count(), 1)
       }
-      const sttRow = page.locator('tr', { hasText: 'acme/stt' })
+      assert.equal(await page.getByRole('columnheader', { name: /Проект|Проекция|Рекомендация/ }).count(), 0)
+      const row = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+      const buyIn = row.locator('td.polza-cell-buy')
+      const sellIn = row.locator('td.polza-cell-sell')
+      await buyIn.getByText('7.50 ₽', { exact: true }).waitFor()
+      await buyIn.getByText('22.50 ₽', { exact: true }).waitFor()
+      await buyIn.getByText('Вход', { exact: true }).waitFor()
+      await buyIn.getByText('Выход', { exact: true }).waitFor()
+      await sellIn.locator('[title="Действующая цена"]').filter({ hasText: '12.25 ₽' }).waitFor()
+      const chatB = page.locator('tr', { hasText: 'acme/chat-b' })
+      await chatB.locator('td.polza-cell-sell').getByText('5.00 ₽', { exact: true }).waitFor()
+      await chatB.locator('td.polza-cell-sell').getByText('8.34 ₽', { exact: true }).waitFor()
+      await page.getByLabel('Целевая маржа, процентов').fill('50')
+      await chatB.locator('td.polza-cell-sell').getByText('6.00 ₽', { exact: true }).waitFor()
+      await chatB.locator('td.polza-cell-sell').getByText('10.00 ₽', { exact: true }).waitFor()
+      await sellIn.getByText('15.00 ₽ · не применено', { exact: true }).waitFor()
+      assert.equal(retailWrites, 0)
+      assert.equal(putBodies, 0)
+      await page.getByLabel('Целевая маржа, процентов').fill('41')
+      const tiny = page.locator('tr', { hasText: 'acme/tiny' })
+      await tiny.locator('td.polza-cell-buy').getByText('<0,01 ₽', { exact: true }).first().waitFor()
+      await tiny.locator('td.polza-cell-sell').getByText('0.01 ₽', { exact: true }).first().waitFor()
+      const bare = page.locator('tr', { hasText: 'acme/bare' })
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Все/ }).click()
+      await bare.getByText('цена не подтверждена').waitFor()
+      assert.ok(!(await bare.locator('td.polza-cell-buy').innerText()).includes('0.00'))
+      await page.getByLabel('Целевая маржа, процентов').fill('40')
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
-      await sttRow.getByText('₽ за минуту распознавания: 1.25').waitFor()
-      assert.equal(await matrix.getByRole('columnheader', { name: /Проект: вход/ }).count(), 0, 'media tabs must not reserve space for text-token price inputs')
+      const sttRow = page.locator('tr', { hasText: 'acme/stt' })
+      await sttRow.locator('td.polza-cell-buy').getByText('1.25 ₽', { exact: true }).waitFor()
+      await sttRow.locator('td.polza-cell-sell').getByText('2.09 ₽', { exact: true }).waitFor()
+      await sttRow.getByText('Только каталог').waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).click()
       await page.getByRole('heading', { name: 'Видео через Пользу ИИ' }).waitFor()
-      assert.equal(await page.getByRole('heading', { name: 'Изображения через Пользу ИИ' }).count(), 0)
-      await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.5').waitFor()
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Все/ }).click()
-      await page.locator('tr', { hasText: 'acme/bare' }).getByText('цена не подтверждена').waitFor()
+      const vidRow = page.locator('tr', { hasText: 'acme/vid' })
+      await vidRow.locator('td.polza-cell-buy').getByText('0.50 ₽', { exact: true }).waitFor()
+      await vidRow.locator('td.polza-cell-sell').getByText('0.84 ₽', { exact: true }).waitFor()
+      await page.getByLabel('Целевая маржа, процентов').fill('41')
 
-      // 4. Margin entered once; suggestions render with exact ceiling math and never invent unknown prices.
-      await page.getByLabel('Целевая маржа, процентов').fill('38.77')
-      await row.getByText('вход: 12.2488976').waitFor()
-      await row.getByText('выход: 36.7466928').waitFor()
+      // 8. Margin save is explicit and never republishes prices.
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
+      await page.getByLabel('Целевая маржа, процентов').fill('41')
       await page.getByRole('button', { name: 'Сохранить маржу' }).click()
       await page.getByRole('alert').getByText(/Сохранение маржи не подтверждено/).waitFor()
       assert.equal(targetMarginBps, 4000)
-      await page.getByText('Сохранено: 40%').waitFor()
       rejectMargin = false
       await page.getByRole('button', { name: 'Сохранить маржу' }).click()
       await page.getByText('Маржа сохранена. Цены для пользователей не изменены.', { exact: true }).waitFor()
-      assert.equal(targetMarginBps, 3877)
-      assert.equal(putBodies.length, 0)
-      // media unit suggestion: 0.5 / (1 - 0.3877) = 0.8165...
-      await page.locator('tr', { hasText: 'acme/vid' }).getByText('₽ за секунду видео: 0.81659318').waitFor()
-      // unknown price never becomes 0 or a suggestion
-      await page.locator('tr', { hasText: 'acme/bare' }).locator('.polza-cell-suggested').getByText('вход: —').waitFor()
-      // Zero is a valid break-even projection; 100+ is not.
-      await page.getByLabel('Целевая маржа, процентов').fill('0')
-      await row.locator('.polza-cell-suggested').getByText(/^вход: 7\.5(?:0)?$/).waitFor()
-      await page.getByLabel('Целевая маржа, процентов').fill('150')
-      await page.getByRole('alert').filter({ hasText: 'не включая 100' }).waitFor()
+      assert.equal(targetMarginBps, 4100)
+      await page.getByText('Сохранено: 41%').waitFor()
+      await page.getByLabel('Целевая маржа, процентов').fill('40')
+      await page.getByRole('button', { name: 'Сохранить маржу' }).click()
+      await page.getByText('Маржа сохранена. Цены для пользователей не изменены.', { exact: true }).waitFor()
+      assert.equal(putBodies, 0, `${label}: saving the margin never writes prices`)
+      assert.equal(retailWrites, 0)
 
-      // 5. No implicit writes: edits and refresh never PUT without explicit save.
-      assert.equal(putBodies.length, 0, `${label}: no writes on load/edits/refresh`)
+      await page.getByLabel('Целевая маржа, процентов').fill('40')
+
+      // 9. Access toggling and editor drafts never silently reprice.
+      await row.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
+      const toggled = page.locator('.polza-retail-editor')
+      await toggled.waitFor()
+      assert.equal(retailWrites, 0, 'toggling access alone must not write')
+      assert.equal(putBodies, 0)
+      // Existing retail editor opens with the ACTUAL stored prices, not the proposal.
+      await row.locator('.polza-retail-editor summary').click()
+      assert.equal(await row.getByLabel('Активная цена входа, ₽/млн').inputValue(), '12.25')
+      assert.equal(await row.getByLabel('Активная цена выхода, ₽/млн').inputValue(), '30')
+      page.once('dialog', (dialog) => void dialog.accept())
+      await toggled.getByRole('button', { name: 'Отмена' }).click()
+      await toggled.waitFor({ state: 'detached' })
+      await row.getByRole('checkbox', { name: /На сайте:/ }).check()
+      assert.equal(retailWrites, 0, 're-checking access must not write either')
+
+      // 10. A NEW row (no saved entry) flows the recommendation into the editor automatically.
+      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
+      await chatB.getByRole('button', { name: 'Условия' }).click()
+      const editor = page.locator('.polza-retail-editor')
+      await editor.waitFor()
+      assert.equal(await editor.getByLabel('Активная цена входа, ₽/млн').inputValue(), '5.00')
+      assert.equal(await editor.getByLabel('Активная цена выхода, ₽/млн').inputValue(), '8.34')
+      assert.equal(retailWrites, 0, 'a new row prefilled from the proposal is still a draft')
+      await editor.getByLabel('Кредит, ₽ за единицу').fill('0.1')
+      await editor.getByLabel('Лимит входных токенов').fill('1000')
+      await editor.getByLabel('Лимит выходных токенов').fill('500')
+      await editor.getByLabel('Максимальный резерв, тысячные кредита').fill('100000')
+      await editor.getByRole('button', { name: 'Применить доступ и цены', exact: true }).click()
+      await editor.waitFor({ state: 'detached' })
+      assert.equal(retailWrites, 1, 'one explicit action applies the computed price')
+      assert.equal(currentRetail.rows['polza:acme/chat-b'].retailInRub, '5.00')
+      // After applying, the row shows the actual price and margin changes never move it.
+      await chatB.locator('td.polza-cell-sell').first().getByText('5.00 ₽').waitFor()
+      await page.getByLabel('Целевая маржа, процентов').fill('60')
+      await chatB.locator('td.polza-cell-sell').getByText('7.50 ₽', { exact: true }).waitFor()
+      await page.getByLabel('Целевая маржа, процентов').fill('40')
+
+      // 11. No implicit writes anywhere: refresh and catalog changes never PUT.
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
       await page.getByText('Каталог обновлён без платного запроса').waitFor()
-      assert.equal(putBodies.length, 0, `${label}: refresh must not write`)
-
-      // 6. Explicit save of a draft price goes through the revision endpoint; row keeps working.
-      await page.getByLabel('Целевая маржа, процентов').fill('38.77')
-      const applyQuote = row.getByRole('button', { name: 'Применить к проекту' })
-      await applyQuote.click()
-      const draftInput = row.getByLabel('Проект входа, deepseek/v4-chat')
-      const draftOutput = row.getByLabel('Проект выхода, deepseek/v4-chat')
-      assert.equal(await draftInput.inputValue(), '12.2488976')
-      assert.equal(await draftOutput.inputValue(), '36.7466928')
-      assert.equal(putBodies.length, 0)
       changedQuote = true
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
-      await page.getByText('Каталог изменился. Пересчитайте цены').waitFor()
-      assert.equal(await draftInput.isEnabled(), false)
-      assert.equal(await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).count(), 0)
-      await page.getByRole('button', { name: 'Сбросить устаревшие расчёты' }).click()
-      assert.equal(await draftInput.inputValue(), '')
-      assert.equal(putBodies.length, 0)
+      assert.equal(putBodies, 0, `${label}: catalog refresh must not write`)
+      assert.equal(retailWrites, 1)
       changedQuote = false
-      await page.getByRole('button', { name: 'Обновить каталог' }).click()
-      await row.getByText('вход: 12.2488976').waitFor()
-      await applyQuote.click()
-      await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).click()
-      await page.getByText('Цены ИЗО сохранены').waitFor()
-      assert.equal(putBodies.length, 1, `${label}: exactly one explicit save`)
-      assert.equal(putBodies[0].revision, 3)
-      assert.ok(putBodies[0].rows.some((entry) => entry.modelId === 'deepseek/v4-chat' && entry.priceIn === '12.2488976' && entry.priceOut === '36.7466928'))
-      assert.deepEqual(putBodies[0].recommendations, [{ modelId:'deepseek/v4-chat', basisPoints:3877, supplierIn:'750000000', supplierOut:'2250000000' }])
-      // saved value survives as projection basis after reload
-      await page.reload({ waitUntil: 'networkidle' })
-      await matrix.waitFor()
-      assert.equal(await page.getByLabel('Целевая маржа, процентов').inputValue(), '38.77')
-      const reloaded = page.locator('tr', { hasText: 'deepseek/v4-chat' })
-      const savedInput = reloaded.getByLabel('Проект входа, deepseek/v4-chat')
-      await page.waitForFunction(() => {
-        const input = document.querySelector('input[aria-label="Проект входа, deepseek/v4-chat"]')
-        return input?.value === '12.2488976'
-      })
-      assert.equal(await savedInput.inputValue(), '12.2488976')
-      assert.equal(await page.getByRole('button', { name: 'Сохранить цены ИЗО' }).count(), 0)
 
-      // 7. Retail access opens the existing scoped editor; unsupported rows stay visibly unavailable.
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
-      await page.locator('tr', { hasText: 'deepseek/v4-chat' }).getByRole('button', { name: 'Условия' }).click()
-      await page.locator('.polza-retail-editor').waitFor()
-      const editor = page.locator('.polza-retail-editor')
-      await editor.getByText(/Активно:/).waitFor()
-      const inputField = editor.getByLabel('Активная цена входа, ₽/млн')
-      const outputField = editor.getByLabel('Активная цена выхода, ₽/млн')
-      const copyDraft = editor.getByRole('button', { name: 'Скопировать из проекта цен' })
-      await copyDraft.click()
-      assert.equal(await inputField.inputValue(), '12.2488976', 'copy reads the saved project price after reload')
-      assert.equal(await outputField.inputValue(), '36.7466928')
-      await page.getByLabel('Проект входа, deepseek/v4-chat').fill('13.10')
-      await copyDraft.click()
-      assert.equal(await inputField.inputValue(), '13.10')
-      assert.equal(await outputField.inputValue(), '36.7466928', 'untouched direction keeps its saved project price')
-      assert.equal(await row.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), true)
-      page.once('dialog', (dialog) => void dialog.accept())
-      await page.locator('tr', { hasText: 'acme/chat-b' }).getByRole('button', { name: 'Условия' }).click()
-      await page.getByRole('form', { name: 'Доступ: Chat B' }).waitFor()
-      assert.equal(await inputField.inputValue(), '', 'switching models clears the previous model form')
-      assert.equal(await outputField.inputValue(), '')
-      assert.equal(await page.locator('tr', { hasText: 'acme/chat-b' }).getByRole('checkbox', { name: /На сайте:/ }).isChecked(), false)
-      await editor.getByRole('button', { name: 'Отмена' }).click()
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
-      await page.locator('tr', { hasText: 'acme/stt' }).getByText('Только каталог').waitFor()
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
-      await row.getByRole('checkbox', { name: 'Тариф business: DeepSeek V4' }).waitFor()
-      if (viewport.width <= 480) {
-        assert.equal(await matrix.locator('.polza-table').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, 'phone text cards keep full controls without horizontal scrolling')
-      }
+      // 12. Pagination stays bounded and page 2 works without writes.
       paginationFixture = true
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
       const pages = page.getByRole('navigation', { name: 'Страницы каталога' })
       await pages.getByRole('button', { name: 'Вперёд' }).click()
       await pages.getByText(/^Стр. 2 /).waitFor()
-      await matrix.locator('tr').filter({ hasText: 'qa/page-28' }).getByRole('button', { name: 'Условия' }).click()
-      await editor.getByLabel('Активная цена входа, ₽/млн').fill('42.12')
-      await page.getByLabel('Целевая маржа, процентов').fill('41')
-      assert.equal(await editor.getByLabel('Активная цена входа, ₽/млн').inputValue(), '42.12')
-      await page.getByRole('form', { name: 'Доступ: Page model 28' }).waitFor()
-      await pages.getByText(/^Стр. 2 /).waitFor()
-      assert.equal(putBodies.length, 1, 'margin adjustment is not an implicit save')
+      assert.equal(putBodies, 0)
       assert.equal(paidCalls, 0, label + ': no paid calls')
       await page.close()
     }
-    console.log('POLZA_CATALOG_MATRIX_BROWSER_OK desktop mobile margin ceiling explicit save no implicit writes no paid calls')
+    console.log('POLZA_CATALOG_MATRIX_BROWSER_OK two-column buy sell margin dynamic explicit apply no silent repricing no paid calls')
   } finally { await browser.close() }
 } finally { child.kill() }

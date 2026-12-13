@@ -8,6 +8,7 @@ import {
 } from './polzaCatalogBusiness.ts'
 
 const SCALE = 100_000_000n
+const KOPECK = 1_000_000n // 0.01 ₽ in scale-8 units: proposed prices round UP to the kopeck
 const PERCENT = 10_000n // basis points of revenue: 10000 = 100%
 const MAX_RETAIL = 999_999_999n
 
@@ -44,6 +45,51 @@ export function suggestedRubLabel(costScaled: bigint, marginBps: bigint | null):
   if (marginBps === null) return null
   const suggested = suggestedPriceScaled(costScaled, marginBps)
   return suggested === null ? null : formatRubScaled(suggested)
+}
+
+/**
+ * Proposed retail in whole kopecks (integer arithmetic only): cost scaled by
+ * 10⁸, divided by (1 − margin/100), rounded UP to the kopeck so a markup can
+ * never round a sale below cost (3 ₽ at 40% → 5 ₽; 0.10 ₽ at 40% → 0.17 ₽,
+ * never 0). Returns null for negative costs, a margin outside [0, 100) or a
+ * result above the sane retail ceiling.
+ */
+export function proposedKopecks(costScaled: bigint, marginBps: bigint): bigint | null {
+  if (costScaled < 0n || costScaled > MAX_RETAIL * SCALE) return null
+  if (marginBps < 0n || marginBps >= PERCENT) return null
+  const numerator = costScaled * PERCENT
+  const denominator = (PERCENT - marginBps) * KOPECK
+  const kopecks = (numerator + denominator - 1n) / denominator
+  return kopecks > MAX_RETAIL * 100n ? null : kopecks
+}
+
+/**
+ * Two-decimal display of a proposed price. Positive amounts below one kopeck
+ * show "<0,01 ₽" — never a fabricated 0 — while the full supplier precision
+ * stays untouched in storage and is only revealed by the hover title.
+ */
+export function formatRubTwoDecimals(scaled: bigint): string {
+  if (scaled > 0n && scaled < KOPECK) return '<0,01 ₽'
+  const kopecks = (scaled + KOPECK / 2n) / KOPECK
+  const whole = kopecks / 100n
+  const fraction = String(kopecks % 100n).padStart(2, '0')
+  return `${whole}.${fraction} ₽`
+}
+
+/** Proposed kopeck price as a two-decimal label, or null when not computable. */
+export function suggestedKopeckLabel(costScaled: bigint, marginBps: bigint | null): string | null {
+  if (marginBps === null) return null
+  const kopecks = proposedKopecks(costScaled, marginBps)
+  return kopecks === null ? null : formatRubTwoDecimals(kopecks * KOPECK)
+}
+
+/**
+ * Full supplier cost as a two-decimal label for the "Покупаем" column. Exact
+ * precision is preserved via the caller-provided title; a positive cost that
+ * rounds below one kopeck shows "<0,01 ₽" instead of a misleading 0.
+ */
+export function costTwoDecimalLabel(costScaled: bigint | null): string | null {
+  return costScaled === null ? null : formatRubTwoDecimals(costScaled)
 }
 
 /**
@@ -89,19 +135,24 @@ export function simpleProviderCost(row: CatalogBusinessRow, direction: Direction
  * Media catalogue estimate for one explicit quoted unit. Only a verified,
  * unconditional quote in the exact unit produces a suggestion; the estimate
  * never binds a sale and never mixes units (a per-second quote never becomes
- * a per-clip price or vice versa).
+ * a per-clip price or vice versa). Suggestions are kopeck-rounded for the
+ * two-decimal display while the exact 8-decimal cost stays untouched.
  */
 export function mediaEstimate(
   row: CatalogBusinessRow,
   unit: string,
   marginBps: bigint | null,
-): { costScaled: bigint; suggested: string | null } | null {
+): { costScaled: bigint; suggested: string | null; suggestedExact: string | null } | null {
   if (!row.pricingVerified || row.pricingConditional) return null
   const quote = row.quotedUnits?.find((entry) => entry.unit === unit)
   if (!quote) return null
   const costScaled = parseRubScaled(providerRubLabel(quote.amount))
   if (costScaled === null) return null
-  return { costScaled, suggested: suggestedRubLabel(costScaled, marginBps) }
+  return {
+    costScaled,
+    suggested: suggestedKopeckLabel(costScaled, marginBps),
+    suggestedExact: suggestedRubLabel(costScaled, marginBps),
+  }
 }
 
 /**

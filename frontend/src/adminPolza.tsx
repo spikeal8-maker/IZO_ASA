@@ -1,15 +1,16 @@
-import { stillMatchesRecommendation, type Recommendation } from './polzaQuoteFingerprint.ts'
 import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
 import { PolzaCatalogMatrix, type RetailChange } from './adminPolzaCatalogMatrix'
-import { parseMarginPercent } from './polzaAdminQuote.ts'
+import { parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
 import {
   isRetailEligible, loadRetail, publicPolzaId, type RetailState,
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
-import { GROUP_ORDER, type CatalogBusinessRow, type CatalogGroup } from './polzaCatalogBusiness.ts'
+import {
+  GROUP_ORDER, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
+} from './polzaCatalogBusiness.ts'
 import './adminPolza.css'
 
 const endpoint = '/admin/polza'
@@ -73,8 +74,6 @@ function healthTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ru-RU')
 }
 
-type DraftEdit = { priceIn?: string | null; priceOut?: string | null }
-
 const messages: Record<string, string> = {
   NO_KEY: 'Сначала сохрани API-ключ.',
   KEY_REJECTED: 'Polza AI не приняла этот ключ.',
@@ -96,7 +95,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     const detail = typeof payload?.detail === 'string' ? payload.detail : ''
-    if (detail === 'POLZA_RECOMMENDATION_STALE') throw new Error('Себестоимость изменилась. Обнови каталог и снова примени расчёт к проекту.')
+    if (detail === 'POLZA_RECOMMENDATION_STALE') throw new Error('Себестоимость изменилась. Обнови каталог перед следующим применением.')
     throw new Error(response.status === 409
       ? 'Цены были изменены в другой вкладке. Обнови страницу перед сохранением.'
       : response.status === 422 ? 'Проверь формат ключа, ID модели и цен.'
@@ -104,6 +103,19 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
           : response.status === 502 ? catalogErrorText(detail) : 'Операцию не удалось подтвердить. Обнови страницу и проверь состояние.')
   }
   return response.json() as Promise<T>
+}
+
+/** Kopeck-rounded proposed price as a plain decimal string, or null when not computable. */
+function suggestedPriceFor(row: CatalogBusinessRow, direction: Direction, marginInput: string): string | null {
+  const marginBps = parseMarginPercent(marginInput)
+  if (marginBps === null || !isRetailEligible(row)) return null
+  const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
+  if (typeof price !== 'string') return null
+  const cost = parseRubScaled(providerRubLabel(price))
+  if (cost === null) return null
+  const kopecks = proposedKopecks(cost, marginBps)
+  if (kopecks === null) return null
+  return `${kopecks / 100n}.${String(kopecks % 100n).padStart(2, '0')}`
 }
 
 export default function AdminPolza() {
@@ -119,8 +131,6 @@ export default function AdminPolza() {
     const value = new URLSearchParams(window.location.search).get('polzaType')
     return value === 'all' || GROUP_ORDER.includes(value as CatalogGroup) ? value as CatalogGroup | 'all' : 'text'
   })
-  const [drafts, setDrafts] = useState<Record<string, DraftEdit>>({})
-  const [approvedQuotes, setApprovedQuotes] = useState<Record<string, Recommendation>>({})
   const [retail, setRetail] = useState<RetailState | null>(null)
   const [retailError, setRetailError] = useState('')
   const [editing, setEditing] = useState<({ id: string; details: boolean } & RetailChange) | null>(null)
@@ -183,32 +193,6 @@ export default function AdminPolza() {
   }, [])
 
   const catalogRows = useMemo(() => catalog?.rows ?? [], [catalog])
-  const savedPrices = useMemo(() => new Map(settings?.pricing.rows.map((row) => [row.modelId, row])), [settings?.pricing.rows])
-  const dirtyDrafts = Object.entries(drafts).some(([id, edit]) => {
-    const saved = savedPrices.get(id)
-    return (['priceIn', 'priceOut'] as const).some((field) =>
-      edit[field] !== undefined && edit[field] !== (saved?.[field] ?? null))
-  })
-  const byId = useMemo(() => new Map(catalogRows.map((row) => [row.upstreamId, row])), [catalogRows])
-  const staleIds = new Set(Object.values(approvedQuotes).filter((quote) =>
-    !!catalog?.lastError || !stillMatchesRecommendation(byId.get(quote.modelId), quote),
-  ).map((quote) => quote.modelId))
-
-  // Prefill eligible text rows with their saved draft prices once, without saving.
-  const prefilled = useMemo(() => {
-    if (!settings) return {}
-    const result: Record<string, DraftEdit> = {}
-    for (const row of catalogRows) {
-      if (!isRetailEligible(row)) continue
-      const saved = savedPrices.get(row.upstreamId)
-      if (saved?.priceIn || saved?.priceOut) result[row.upstreamId] = { priceIn: saved.priceIn, priceOut: saved.priceOut }
-    }
-    return result
-  }, [settings, catalogRows, savedPrices])
-  const displayDrafts = { ...prefilled }
-  for (const [id, edit] of Object.entries(drafts)) {
-    displayDrafts[id] = { ...prefilled[id], ...edit }
-  }
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -253,66 +237,6 @@ export default function AdminPolza() {
       const outcome = await loadRetail(adminFetch)
       if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setMessage('Состояние активной публикации обновлено.') }
       else setMessage(outcome.message)
-    })
-  }
-
-  function updateDraft(upstreamId: string, field: 'priceIn' | 'priceOut', value: string) {
-    if (staleIds.has(upstreamId)) return
-    // Typing is a deliberate switch to a manual project price.
-    setApprovedQuotes((current) => {
-      if (!(upstreamId in current)) return current
-      const next = { ...current }
-      delete next[upstreamId]
-      return next
-    })
-    setDrafts((current) => ({
-      ...current,
-      [upstreamId]: { ...current[upstreamId], [field]: value || null },
-    }))
-  }
-
-  function applyRecommendation(quote: Recommendation) {
-    if (catalog?.lastError || !stillMatchesRecommendation(byId.get(quote.modelId), quote)) return
-    setDrafts((current) => ({ ...current, [quote.modelId]: { priceIn: quote.priceIn, priceOut: quote.priceOut } }))
-    setApprovedQuotes((current) => ({ ...current, [quote.modelId]: quote }))
-  }
-
-  function discardStaleQuotes() {
-    setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !staleIds.has(id))))
-    setApprovedQuotes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !staleIds.has(id))))
-  }
-
-  function saveDrafts(edits: Record<string, DraftEdit>) {
-    if (!settings || !catalog || staleIds.size) return
-    const allowed = new Set(catalog.rows.map((row) => row.upstreamId))
-    const saved = new Map(settings.pricing.rows.map((row) => [row.modelId, row]))
-    const merged = new Map(saved)
-    for (const [modelId, edit] of Object.entries(edits)) {
-      if (!allowed.has(modelId)) continue
-      const previous = saved.get(modelId)
-      merged.set(modelId, {
-        modelId,
-        costIn: previous?.costIn ?? null,
-        costOut: previous?.costOut ?? null,
-        priceIn: edit.priceIn !== undefined ? edit.priceIn : previous?.priceIn ?? null,
-        priceOut: edit.priceOut !== undefined ? edit.priceOut : previous?.priceOut ?? null,
-      })
-    }
-    if (merged.size > 120) {
-      setMessage('Строк цен слишком много (не больше 120). Убери лишние модели из проекта цен.')
-      return
-    }
-    void run(async () => {
-      const recommendations = Object.values(approvedQuotes).map(({ modelId, basisPoints, supplierIn, supplierOut }) =>
-        ({ modelId, basisPoints, supplierIn, supplierOut }))
-      const state = await request<{ pricing: Pricing }>('/pricing', 'PUT', {
-        revision: settings.pricing.revision, rows: [...merged.values()],
-        ...(recommendations.length ? { recommendations } : {}),
-      })
-      setSettings((current) => current && { ...current, pricing: state.pricing })
-      setDrafts({})
-      setApprovedQuotes({})
-      setMessage('Цены ИЗО сохранены. Списания не изменились.')
     })
   }
 
@@ -404,7 +328,7 @@ export default function AdminPolza() {
         <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
       </div>
       <PolzaCatalogMatrix
-        rows={catalogRows}
+        rows={catalogRows} catalogCurrent={!!catalog && !catalog.lastError}
         group={group}
         onGroupChange={(value) => {
           if (accessSaving) return false
@@ -438,14 +362,6 @@ export default function AdminPolza() {
             setMessage('Маржа сохранена. Цены для пользователей не изменены.')
           })
         }}
-        drafts={displayDrafts}
-        onDraft={updateDraft}
-        onSaveDrafts={() => saveDrafts(drafts)}
-        canSaveDrafts={dirtyDrafts && staleIds.size === 0}
-        onApply={applyRecommendation}
-        canRecommend={!catalog?.lastError}
-        staleIds={staleIds}
-        onDiscardStale={discardStaleQuotes}
         retail={retail}
         retailError={retailError}
         onOpenRetail={(row, change) => {
@@ -462,8 +378,7 @@ export default function AdminPolza() {
         renderAccess={(row) => editing?.id === row.upstreamId && retail && isRetailEligible(row) ? (
           <RetailAccessEditor key={row.upstreamId} row={row} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy}
             requestedEnabled={editing.enabled} requestedPlans={editing.plans} openDetails={editing.details} onSavingChange={setAccessSaving} onDirtyChange={setAccessDirty}
-            draftPrices={staleIds.has(row.upstreamId) ? { priceIn: null, priceOut: null }
-              : { priceIn: displayDrafts[row.upstreamId]?.priceIn ?? null, priceOut: displayDrafts[row.upstreamId]?.priceOut ?? null }}
+            suggestedPrices={{ priceIn: catalog?.lastError ? null : suggestedPriceFor(row, 'in', margin), priceOut: catalog?.lastError ? null : suggestedPriceFor(row, 'out', margin) }}
             onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null); setAccessDirty(false) }}
             onClose={() => { setEditing(null); setAccessDirty(false) }} />
         ) : null}

@@ -1,0 +1,63 @@
+manifestVersion = 1
+id = "IZO-POLZA-TWO-PRICE-MARGIN-002"
+baseSha = "cb6907854e51b7808c2fe003bd21b722e96732cc"
+goal = "Make Polza pricing readable and calculate sale from supplier price and margin."
+userOutcome = "Two columns Buy and Sell, two decimals, no intermediate project; change margin rather than every model price."
+beforeScenario = "The admin mixes raw unit costs, editable project, recommendation and effective retail."
+afterScenario = "Single calculation per verified unit, explicitly distinguish currently sold and proposed if different, disable publication when no evidence."
+nonGoals = [
+  "No vendor request, changes to live prices, audio/video launch, auth or migrations.",
+]
+declaredFiles = [
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolzaRetail.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/polzaAdminQuote.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "frontend/polzaAdminQuote.test.ts",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-TWO-PRICE-MARGIN-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 820
+acceptance = [
+  "Only Buy and Sell columns and <=2 decimals with correct units; automatic update from margin; no intermediate project UI.",
+  "Save margin without bulk publication; explicit row application when supported; existing purchase units unchanged.",
+  "Show honestly per media capability; no zero invented for unknown prices.",
+]
+requiredEvidence = [
+  "820-line budget covers the measured 798-line diff including full obsolete draft-flow removal and replacement browser coverage; six production files unchanged. Focused tests, authenticated 360/1440, pinned stage, independent review, required CI.",
+]
+targetedTests = [
+  "frontend/polzaAdminQuote.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "Remove old intermediate view rather than introducing a third surface.",
+]
+forbiddenOperations = [
+  "Do not change live pricing or contact providers.",
+]
+rollbackBoundary = "Frontend only; no automatic change to current billing."
