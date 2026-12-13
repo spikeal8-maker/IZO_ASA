@@ -63,7 +63,7 @@ function catalogModels(state) {
     { id: OLD_DEFAULT, name: OLD_DEFAULT_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Базовая модель', contextChars: 60000, available: !state.lockOld },
     { id: 'qa:locked-total', name: 'QA Locked Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Locked Chat', contextChars: 60000, available: false, requiredPlans: ['pro'], requiredPlanLabels: { pro: 'Pro Studio' } },
     { id: 'qa:removed', name: 'QA Removed Chat', provider: 'openrouter', tokenCost: 9, tokenKind: 'main', description: 'QA Removed Chat', contextChars: 60000, available: false },
-    { id: FRESH_QWEN, name: FRESH_QWEN_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Локальный Qwen', contextChars: 60000, available: true },
+    { id: FRESH_QWEN, name: FRESH_QWEN_NAME, provider: 'local', tokenCost: 0, tokenKind: 'free', description: 'Локальный Qwen', priceGuidance: 'QA Цена модели', contextChars: 60000, available: true },
   ]
 }
 
@@ -140,6 +140,10 @@ async function runScenario(browser, { label, viewport, path, mobile }) {
   await modelButton.click()
   const choices = page.locator(mobile ? '.phone-chat-model-sheet button' : '.model-item')
   await choices.filter({ hasText: FRESH_QWEN_NAME }).first().waitFor()
+  if (mobile) {
+    assert(await choices.locator('em').count() === 0, 'phone chooser leaked a rate badge')
+    assert(!(await choices.filter({ hasText: FRESH_QWEN_NAME }).first().innerText()).includes('QA Цена модели'), 'phone chooser leaked price guidance')
+  }
   const locked = choices.filter({ hasText: 'QA Locked Chat' })
   assert(await locked.count() === 1 && await locked.isEnabled() && (await locked.innerText()).includes('Pro Studio'), 'tariff locked row must offer the actual plan')
   assert(await choices.filter({ hasText: 'QA Removed Chat' }).count() === 0, 'unhealthy locked-looking row leaked without a published plan')
