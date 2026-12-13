@@ -20,6 +20,8 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "backend/test_polza_admin.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -61,3 +63,13 @@ rollbackBoundary = "Paired IZO frontend/backend release, without DB restoration 
 path = "backend/test_polza_admin.py"
 reason = "Update the existing Nano admin fixture for the first-activation supplier quote requirement."
 recordedAtUtc = "2026-12-13T21:00:59.279603Z"
+
+[[scopeExpansions]]
+path = "backend/SYMBOL_MAP.md"
+reason = "Refresh deterministic source-map route positions for the changed Polza admin router."
+recordedAtUtc = "2026-12-13T21:09:24.387395Z"
+
+[[scopeExpansions]]
+path = "docs/generated/architecture-inventory.json"
+reason = "Refresh deterministic source-map route positions for the changed Polza admin router."
+recordedAtUtc = "2026-12-13T21:09:25.964602Z"
