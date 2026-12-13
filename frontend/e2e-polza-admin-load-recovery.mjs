@@ -54,7 +54,7 @@ try {
       retailMode = 'ok'
       catalogCalls = 0
       const page = await browser.newPage({ viewport })
-      let slowNext = false
+      let slowNext = false, settingsDown = false, providerRefreshes = 0
       const seed = 'polza:bytedance/seedream-4'
       let seedReady = false, seedWrites = 0
       let seedPolicy = { enabled: false, plans: [], retailRub: '' }
@@ -64,7 +64,7 @@ try {
         if (['/api/generate', '/api/video/generate', '/api/video/polza/generate', '/api/admin/polza/key/check'].includes(pathname)) { paidCalls++; return route.fulfill(json({}, 501)) }
         if (pathname === '/api/auth/bootstrap-v2') return route.fulfill(json({ installation_id: 'load-fixture', anonymous_id: 'load-fixture' }))
         if (['/api/me-v2', '/api/auth/session/refresh-v2'].includes(pathname)) return route.fulfill(json(me))
-        if (pathname === '/api/admin/polza/settings') return route.fulfill(json({ configured: true, pricing: { revision: 1, rows: [] } }))
+        if (pathname === '/api/admin/polza/settings') return route.fulfill(settingsDown ? json({ detail: 'QA_SETTINGS_DOWN' }, 503) : json({ configured: true, targetMarginBps: 4000, pricing: { revision: 1, rows: [] } }))
         if (pathname === '/api/admin/polza/health') return route.fulfill(json({ configured: true, status: 'OK', checkedAt: '2026-12-13T00:00:00+00:00', stale: false, verified: true, balanceRub: { amount: '100.00000000', available: '100.00000000' } }))
         if (pathname === '/api/admin/polza/catalog' && request.method() === 'GET') {
           catalogCalls++
@@ -72,7 +72,7 @@ try {
           if (catalogMode === 'hang') return
           return route.fulfill(json({ catalog: { revision: 3, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } }))
         }
-        if (pathname === '/api/admin/polza/catalog/refresh') return route.fulfill(json({ catalog: { revision: 4, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } }))
+        if (pathname === '/api/admin/polza/catalog/refresh') { providerRefreshes++; return }
         if (pathname === '/api/admin/polza/retail' && request.method() === 'GET') {
           if (retailMode === 'reject') return route.fulfill(json({ detail: 'boom' }, 500))
           return route.fulfill(json({ ok: true, retail: { revision: 'rev-1', rows: {} } }))
@@ -160,10 +160,21 @@ try {
       assert.ok(!(await page.locator('.polza-matrix').count()), `${label}: failed catalog must not silently render an empty matrix`)
       await page.screenshot({ path: `visual-out/polza-load-failure-${viewport.width}.png`, fullPage: true })
       catalogMode = 'ok'
-      await failure.getByRole('button', { name: 'Повторить загрузку страницы' }).click()
+      await page.locator('.polza-catalog-sync').getByRole('button', { name: 'Повторить загрузку каталога' }).click()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
+      assert.equal(providerRefreshes, 0, `${label}: catalog retry must use only GET`)
       await page.locator('tr', { hasText: 'deepseek/v4-chat' }).waitFor({ timeout: 15000 })
       assert.equal(await failure.count(), 0, `${label}: retry did not clear the failure state`)
+
+      settingsDown = true
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await failure.getByRole('button', { name: 'Повторить загрузку страницы' }).waitFor()
+      const margin = page.getByRole('textbox', { name: 'Целевая маржа, процентов' })
+      await margin.fill('37')
+      settingsDown = false
+      await failure.getByRole('button', { name: 'Повторить загрузку страницы' }).click()
+      await failure.waitFor({ state: 'detached' })
+      assert.equal(await margin.inputValue(), '37', `${label}: settings retry must preserve unsaved margin`)
 
       // 5. Rejected retail GET keeps the catalog usable and shows the
       //    controls failure with its own explicit retry.

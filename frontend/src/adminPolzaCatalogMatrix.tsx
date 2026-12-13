@@ -113,7 +113,7 @@ export function PolzaCatalogMatrix({
       return row.upstreamId === editingToggle?.id || (media !== null && mediaDirty['polza:' + row.upstreamId])
     })
     return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
-  }, [rows,search,editingToggle?.id,mediaDirty,group])
+  }, [rows,search,editingToggle?.id,mediaDirty])
   // Focus filter: the exact predicates that render real IZO controls — routed
   // image/video models plus verified text rows — while drafts stay pinned.
   const shown = useMemo(() => {

@@ -148,6 +148,7 @@ export default function AdminPolza() {
   const [loadFailure, setLoadFailure] = useState<LoadFailure>(null)
   const [loadRetry, setLoadRetry] = useState(0)
   const [margin, setMargin] = useState('40')
+  const marginDraft = useRef<string | null>(null)
   const [marginError, setMarginError] = useState('')
   const [group, setGroup] = useState<CatalogGroup | 'all'>(() => {
     const value = new URLSearchParams(window.location.search).get('polzaType')
@@ -206,7 +207,7 @@ export default function AdminPolza() {
     const settingsTask = boundedPolzaRead((abort) => request<Settings>('/settings', 'GET', undefined, abort)).then((state) => {
       if (signal.cancelled) return
       setSettings(state)
-      if (typeof state.targetMarginBps === 'number') setMargin(String(state.targetMarginBps / 100))
+      if (marginDraft.current === null && typeof state.targetMarginBps === 'number') setMargin(String(state.targetMarginBps / 100))
     }).catch(() => { settingsOk = false })
     const catalogTask = boundedPolzaRead((abort) => request<{ catalog: Catalog }>('/catalog', 'GET', undefined, abort)).then((state) => {
       if (!signal.cancelled) setCatalog(state.catalog)
@@ -237,7 +238,7 @@ export default function AdminPolza() {
   function retryRetail() {
     void run(async () => {
       const outcome = await readRetail()
-      if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure(null); setMessage('Состояние активной публикации обновлено.') }
+      if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure((current) => current === 'retail' ? null : current); setMessage('Состояние активной публикации обновлено.') }
       else { setRetailError(outcome.message); setMessage(outcome.message) }
     })
   }
@@ -273,7 +274,7 @@ export default function AdminPolza() {
         const state = await request<{ catalog: Catalog }>('/catalog/refresh', 'POST')
         setCatalog(state.catalog)
         setCatalogPhase('ready')
-        setLoadFailure(null)
+        setLoadFailure((current) => current === 'catalog' ? null : current)
         setMessage(state.catalog.rows.length
           ? 'Каталог обновлён без платного запроса. Цены провайдера — только для чтения.'
           : 'Каталог обновлён: в нём нет моделей.')
@@ -289,7 +290,7 @@ export default function AdminPolza() {
   function refreshRetail() {
     void run(async () => {
       const outcome = await readRetail()
-      if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure(null); setMessage('Состояние активной публикации обновлено.') }
+      if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure((current) => current === 'retail' ? null : current); setMessage('Состояние активной публикации обновлено.') }
       else setMessage(outcome.message)
     })
   }
@@ -400,7 +401,7 @@ export default function AdminPolza() {
       <h2>Каталог моделей и цен Polza AI</h2>
       <div className="polza-catalog-sync">
         <small>{catalogLoading ? 'Каталог загружается…' : catalogFailed ? 'Каталог не загружен.' : catalogStatusText(catalog)}</small>
-        <button type="button" disabled={busy || !settings} onClick={refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
+        <button type="button" disabled={busy || (!settings && !catalogFailed)} onClick={catalogFailed ? retryLoad : refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
         <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
       </div>
       {catalogLoading && <p role="status">Загружаем каталог моделей Polza AI…</p>}
@@ -432,7 +433,7 @@ export default function AdminPolza() {
         }}
         busy={busy || accessSaving}
         marginInput={margin}
-        onMarginChange={(value) => { setMargin(value); setMarginError('') }}
+        onMarginChange={(value) => { marginDraft.current = value; setMargin(value); setMarginError('') }}
         marginError={marginError}
         savedMarginBps={settings?.targetMarginBps}
         onSaveMargin={() => {
@@ -443,6 +444,7 @@ export default function AdminPolza() {
             const targetMarginBps = Number(value)
             const saved = await request<{ targetMarginBps: number }>('/target-margin', 'PUT', { targetMarginBps }).catch(() => null)
             if (saved?.targetMarginBps !== targetMarginBps) return setMarginError('Сохранение маржи не подтверждено. Показано последнее подтверждённое значение.')
+            if (marginDraft.current === margin) marginDraft.current = null
             setSettings((current) => current && { ...current, targetMarginBps })
             setMessage('Маржа сохранена. Цены для пользователей не изменены.')
           })

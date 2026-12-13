@@ -36,7 +36,6 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   useEffect(()=>onDirtyChange(model,dirty),[model,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
-    setPolicyLoad('loading')
     const timeout=setTimeout(()=>{
       controller.abort()
       setPolicyLoad('failed')
@@ -94,7 +93,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     <td><div className="polza-retail-editor"><div className="polza-inline-actions">
       {policyLoad==='failed'
         ? <button type="button" aria-label={`Повторить загрузку настроек: ${row.name}`}
-            onClick={()=>setPolicyAttempt(attempt=>attempt+1)}>Повторить</button>
+            onClick={()=>{setPolicyLoad('loading');setPolicyAttempt(attempt=>attempt+1)}}>Повторить</button>
         : <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>}
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
     <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying??'—'} <small>{unit}</small></td>
