@@ -1,5 +1,5 @@
 manifestVersion = 1
-id = "IZO-POLZA-FIRST-PUBLICATION-QUOTE-001"
+id = "IZO-POLZA-FIRST-PUBLICATION-QUOTE-002"
 baseSha = "a7c3a3f686493f914f84a705ac2c01101bc34e68"
 goal = "Bind first inline media publication to the exact supplier quote used in the preview."
 userOutcome = "Admins never save a sale using an unseen supplier cost."
@@ -10,18 +10,18 @@ nonGoals = [
 ]
 declaredFiles = [
   "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_admin.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
   "backend/test_polza_image_policy_admin.py",
   "backend/test_polza_video_admin.py",
   "frontend/src/AdminPolzaImagePolicy.tsx",
   "frontend/e2e-polza-image-policy-admin.mjs",
   "frontend/e2e-polza-video-policy-admin.mjs",
   "frontend/e2e-polza-quote-revision-001.mjs",
-  "tasks/IZO-POLZA-FIRST-PUBLICATION-QUOTE-001.toml",
+  "tasks/IZO-POLZA-FIRST-PUBLICATION-QUOTE-002.toml",
 ]
 allowedPatterns = [
-  "backend/test_polza_admin.py",
-  "backend/SYMBOL_MAP.md",
-  "docs/generated/architecture-inventory.json",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -58,18 +58,3 @@ forbiddenOperations = [
   "No supplier requests, credentials, real publication or deploy from this checkout.",
 ]
 rollbackBoundary = "Paired IZO frontend/backend release, without DB restoration or policy mutation."
-
-[[scopeExpansions]]
-path = "backend/test_polza_admin.py"
-reason = "Update the existing Nano admin fixture for the first-activation supplier quote requirement."
-recordedAtUtc = "2026-12-13T21:00:59.279603Z"
-
-[[scopeExpansions]]
-path = "backend/SYMBOL_MAP.md"
-reason = "Refresh deterministic source-map route positions for the changed Polza admin router."
-recordedAtUtc = "2026-12-13T21:09:24.387395Z"
-
-[[scopeExpansions]]
-path = "docs/generated/architecture-inventory.json"
-reason = "Refresh deterministic source-map route positions for the changed Polza admin router."
-recordedAtUtc = "2026-12-13T21:09:25.964602Z"
