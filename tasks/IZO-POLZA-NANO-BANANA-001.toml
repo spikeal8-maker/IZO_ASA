@@ -46,6 +46,7 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "docs/polza-image-runbook.md",
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -91,3 +92,8 @@ rollbackBoundary = "Isolated code, private image relay, web and backend; existin
 path = "docs/polza-image-runbook.md"
 reason = "Keep image relay and per-model administration, isolated test and rollback reproducible"
 recordedAtUtc = "2026-12-13T16:19:00.588753Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh generated symbol map evidence fingerprint while preserving the original admin audit scope"
+recordedAtUtc = "2026-12-13T16:32:38.540289Z"
