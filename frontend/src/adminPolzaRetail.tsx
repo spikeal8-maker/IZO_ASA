@@ -35,6 +35,6 @@ export function RetailAccessEditor(p: Props) {
       <button type="button" aria-label="Применить доступ и цены" disabled={p.busy || saving || !!blocked || (!p.hasDraft && !pricesChanged)} onClick={() => void apply()}>Применить</button>
       <button type="button" disabled={!p.hasDraft || saving} onClick={() => {setNotice(''); p.onClose()}}>Отмена</button>
     </div>
-    <small className="polza-retail-status" title={status} role="status">{status}</small>
+    <small className="polza-retail-status" title={status} role="status">{status || String.fromCharCode(160)}</small>
   </div>
 }

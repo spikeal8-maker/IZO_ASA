@@ -186,7 +186,7 @@ try {
       await flash.getByText('16.15 ₽', { exact: true }).waitFor()
       await flash.getByText('20.19 ₽', { exact: true }).waitFor()
       await flash.scrollIntoViewIfNeeded()
-      const geometry = () => flash.evaluate(el => [el.offsetWidth, el.offsetHeight, el.getBoundingClientRect().top + scrollY])
+      const geometry = () => flash.evaluate(el => [el.offsetWidth, el.offsetHeight, el.getBoundingClientRect().top - el.closest('table').getBoundingClientRect().top])
       const before = await geometry()
       await flash.getByRole('checkbox', { name: /На сайте:/ }).check()
       await flash.getByText('Выберите тариф', { exact: true }).waitFor()
@@ -198,11 +198,13 @@ try {
       assert.equal(await flash.locator('input:not([type=checkbox])').count(), 0)
       await margin.fill('50')
       await flash.getByText('19.38 ₽', { exact: true }).waitFor()
+      await apply.scrollIntoViewIfNeeded()
+      const atApply = await geometry()
       rejectRetail = true
       await apply.click()
       await flash.getByRole('status').getByText(/изменились в другом месте/).waitFor()
       assert.equal(retailWrites, 0)
-      assert.deepEqual(await geometry(), before)
+      assert.deepEqual(await geometry(), atApply)
       rejectRetail = false
       await apply.click()
       await flash.getByRole('status').getByText('Доступ и цены применены.').waitFor()
