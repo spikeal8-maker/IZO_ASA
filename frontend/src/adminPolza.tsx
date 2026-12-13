@@ -1,4 +1,4 @@
-import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
+import { AdminPolzaMediaPolicyRow } from './AdminPolzaImagePolicy'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
@@ -9,7 +9,7 @@ import {
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
 import {
-  GROUP_ORDER, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
+  GROUP_ORDER, catalogDateLabel, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
 } from './polzaCatalogBusiness.ts'
 import './adminPolza.css'
 
@@ -136,7 +136,10 @@ export default function AdminPolza() {
   const [editing, setEditing] = useState<({ id: string } & RetailChange) | null>(null)
   const [accessDirty, setAccessDirty] = useState(false)
   const [accessSaving, setAccessSaving] = useState(false)
-  const [mediaDirty, setMediaDirty] = useState(false)
+  const [mediaDirty, setMediaDirty] = useState({image:false, video:false})
+  const onMediaDirty = useCallback((media: 'image' | 'video', dirty: boolean) => {
+    setMediaDirty(previous => previous[media] === dirty ? previous : {...previous, [media]:dirty})
+  }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [health, setHealth] = useState<ProviderHealth | null>(null)
   const [healthPhase, setHealthPhase] = useState<HealthPhase>('loading')
@@ -333,9 +336,9 @@ export default function AdminPolza() {
         onGroupChange={(value) => {
           if (accessSaving) return false
           if (value === group) return false
-          if ((accessDirty || mediaDirty) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
+          if ((accessDirty || mediaDirty.image || mediaDirty.video) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
           setAccessDirty(false)
-          setMediaDirty(false)
+          setMediaDirty({image:false, video:false})
           setGroup(value)
           setEditing(null)
           const here = new URL(window.location.href)
@@ -344,7 +347,14 @@ export default function AdminPolza() {
           window.history.replaceState(window.history.state, '', here)
           return true
         }}
-        mediaPanel={group === 'image' || group === 'video' ? <AdminPolzaImagePolicy key={group} disabled={busy} media={group} marginInput={margin} onDirtyChange={setMediaDirty} /> : null}
+        mediaDirty={mediaDirty}
+        renderMediaRow={(row, media) => {
+          return (
+            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={media} row={row}
+              supplierDate={catalogDateLabel(row)} busy={busy || accessSaving}
+              marginInput={margin} onDirtyChange={onMediaDirty} />
+          )
+        }}
         busy={busy || accessSaving}
         marginInput={margin}
         onMarginChange={(value) => { setMargin(value); setMarginError('') }}

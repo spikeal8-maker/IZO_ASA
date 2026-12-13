@@ -19,102 +19,88 @@ async function ready() {
   throw Error('Vite preview did not start')
 }
 
-const model = 'polza:grok-imagine-video-1-5'
-const initial = { enabled: false, plans: [], retailRub: '', creditRub: '', supplierCapRub: '' }
-let policy = initial
-let revision = 'a'.repeat(64)
-const requests = []
-let paidCalls = 0
 
+const model = 'polza:grok-imagine-video-1-5', upstreamId = model.replace('polza:', ''), label = 'Grok Imagine Video 1.5'
+const category = 'Видео', media = 'video', price = '5.07', buying = '3.04'
+const rowFixture = { id:model, upstreamId, name:label, supplier:'Polza', modelType:media, group:media,
+  currency:'RUB', pricingVerified:true, pricingConditional:false }
+const catalogueOnly = { ...rowFixture, id:'polza:fixture/unrouted', upstreamId:'fixture/unrouted', name:'Не подключена: QA' }
 try {
   await ready()
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-    await page.route('**/api/**', async (route) => {
-      const request = route.request()
-      const pathname = new URL(request.url()).pathname
-      if (['/api/generate','/api/video/polza/generate','/api/video/generate'].includes(pathname)) { paidCalls++; return route.fulfill({ status: 501, json: {} }) }
-      if (pathname === '/api/auth/bootstrap-v2') {
-        return route.fulfill({ json: { installation_id: 'pza-admin-fixture', anonymous_id: 'pza-admin-fixture' } })
-      }
-      if (['/api/me-v2', '/api/auth/session/refresh-v2'].includes(pathname)) {
-        return route.fulfill({ json: { internal_user_id: 'admin-fixture', profile: { display_name: 'Synthetic IZO' }, account: { role: 'admin', plan: 'business', token_balance: 100 } } })
-      }
-      if (pathname === '/api/admin/polza/settings') return route.fulfill({ json: { configured: true, pricing: { revision: 0, rows: [] } } })
-      if (pathname === '/api/admin/polza/catalog') return route.fulfill({ json: { catalog: { revision: 1, rows: [], lastError: null } } })
-      if (pathname === '/api/admin/polza/image-policy') {
-        assert.equal(request.method(),'GET')
-        return route.fulfill({ json:{ model:'polza:bytedance/seedream-4',policy:initial,revision:'e'.repeat(64),supplierRub:'3' } })
-      }
-      if (pathname !== '/api/admin/polza/video-policy') return route.fulfill({ json: { ok: true, items: [] } })
-      if (request.method() === 'PUT') {
-        const payload = request.postDataJSON()
-        requests.push(payload)
-        if (payload.revision !== revision) return route.fulfill({ status: 409, json: { detail: 'VIDEO_POLICY_STALE' } })
-        policy = payload.policy
-        revision = (revision[0] === 'a' ? 'b' : 'c').repeat(64)
-      } else assert.equal(request.method(), 'GET')
-      return route.fulfill({ json: { model, policy, revision, supplierRub: '1.62', maximumKnownRub:'3.0375', catalogRevision: 1, pricingObservedAt: '2026-12-11T16:00:00Z' } })
-    })
-    await page.goto(origin + '/admin/models/polza', { waitUntil: 'networkidle' })
-    await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).click()
-    const card = page.locator('article.polza-media-access').filter({ has: page.getByRole('heading', { name: 'Видео через Пользу ИИ' }) }).first()
-    await card.waitFor()
-    await card.getByText(/Grok Imagine Video 1.5/).first().waitFor()
-    await card.locator('[title="3.0375 ₽"]').filter({hasText: /^3\.04 ₽ за ролик/}).waitFor()
-    await card.getByText('5.07 ₽', { exact: true }).waitFor()
-    const active = card.getByRole('checkbox', { name: /\u043f\u043e\u043a\u0430\u0437\u0430\u0442\u044c \u0432\u044b\u0431\u0440\u0430\u043d\u043d\u044b\u043c/i })
-    const plus = card.getByRole('checkbox', { name: /\u043f\u043b\u044e\u0441/i })
-    const retail = card.getByRole('textbox',{name:'Цена видео, ₽'})
-    const credit = card.getByRole('textbox', { name: /\u0446\u0435\u043d\u0430 \u043e\u0434\u043d\u043e\u0433\u043e \u043a\u0440\u0435\u0434\u0438\u0442\u0430/i })
-    const cap = card.getByRole('textbox', { name: /\u043c\u0430\u043a\u0441\u0438\u043c\u0430\u043b\u044c\u043d\u0430\u044f \u0446\u0435\u043d\u0430 \u043f\u043e\u0441\u0442\u0430\u0432\u0449\u0438\u043a\u0430/i })
-    assert.equal(await active.isChecked(), false)
-    await active.check()
-    await plus.check()
-    await retail.fill('4.51')
-    assert.equal(await card.locator('details[open]').count(),0,'visibility and tariff must not open the terms')
-    await card.locator('details.polza-media-terms > summary').click()
-    await credit.fill('0.5')
-    await cap.fill('3.5')
-    assert.equal(requests.length, 0)
-    await card.getByText('Черновик · не применён', {exact:true}).waitFor()
-    await card.getByText('Сохранено: показ выключен', {exact:true}).waitFor()
-    await retail.press('Enter')
-    await page.waitForTimeout(260)
-    assert.equal(requests.length, 0, 'Enter must not publish a media policy')
-    await retail.fill('bad-price')
-    await card.getByRole('button', {name: 'Сохранить настройки видео', exact:true}).click()
-    assert.equal(requests.length, 0, 'invalid retail input must not dispatch')
-    await retail.fill('4.51')
-    await card.getByRole('button',{name:'Сохранить настройки видео'}).click()
-    await card.getByRole('status').filter({ hasText: /\u0441\u043e\u0445\u0440\u0430\u043d/iu }).waitFor()
-    assert.deepEqual(requests[0], { revision: 'a'.repeat(64), policy: { enabled: true, plans: ['plus'], retailRub: '4.51', creditRub: '0.5', supplierCapRub: '3.5' } })
-
-    await page.reload({ waitUntil: 'networkidle' })
-    assert.equal(await active.isChecked(), true)
-    await card.getByText('Сохранено: показ включён', {exact:true}).waitFor()
-    assert.equal(await card.getByText('Черновик · не применён', {exact:true}).count(), 0)
-    assert.equal(await retail.inputValue(), '4.51')
-    assert.equal(await plus.isChecked(), true)
-    revision = 'd'.repeat(64)
-    await active.uncheck()
-    await card.getByRole('button',{name:'Сохранить настройки видео'}).click()
-    await card.getByRole('status').filter({ hasText: /\u0434\u0440\u0443\u0433\u043e\u0439 \u0432\u043a\u043b\u0430\u0434\u043a\u0435/i }).waitFor()
-    assert.equal(policy.enabled, true)
-    await card.locator('details.polza-media-terms > summary').click()
-    await card.getByRole('button',{name:'Загрузить настройки видео'}).click()
-    await card.getByRole('status').waitFor({ state: 'hidden' })
-    assert.equal(await active.isChecked(), true)
-    await active.uncheck()
-    await card.getByRole('button',{name:'Сохранить настройки видео'}).click()
-    await card.getByRole('status').filter({hasText:/выключено/i}).waitFor()
-    assert.equal(policy.enabled, false)
-    await page.locator('nav.polza-tabs').getByRole('button', { name: /^Изображения/ }).click()
-    const imageCard = page.locator('article.polza-media-access').filter({has:page.getByRole('heading',{name:'Изображения через Пользу ИИ'})}).first()
-    assert.equal(await imageCard.getByRole('checkbox',{name:/Показать выбранным тарифам/}).isChecked(),false)
-    assert.equal(requests.length, 3)
-    assert.equal(paidCalls, 0)
-    console.log('POLZA_VIDEO_ADMIN_BROWSER_OK prices plans default off stale revision disable no generation')
-  } finally { await browser.close() }
-} finally { child.kill() }
+    for (const viewport of [{width:1880,height:962},{width:390,height:844}]) {
+      const initial = {enabled:false,plans:[],retailRub:'',creditRub:'',supplierCapRub:''}
+      let revision='a', policy=initial, writes=0, paidCalls=0, supplier='3.0375'
+      const page=await browser.newPage({viewport})
+      await page.route('**/api/**', route=>{
+        const req=route.request(), path=new URL(req.url()).pathname
+        const send=(body,status=200)=>route.fulfill({status,json:body})
+        if (path.endsWith('/generate')) { paidCalls++; return send({},501) }
+        if (path==='/api/auth/bootstrap-v2') return send({installation_id:'qa',anonymous_id:'qa'})
+        if (path==='/api/me-v2'||path==='/api/auth/session/refresh-v2') return send({internal_user_id:'qa',account:{role:'admin',plan:'business'},profile:{display_name:'QA'}})
+        if (path==='/api/admin/polza/settings') return send({configured:true,targetMarginBps:4000,pricing:{revision:1,rows:[]}})
+        if (path==='/api/admin/polza/catalog') return send({catalog:{revision:1,rows:[catalogueOnly,rowFixture],lastError:null}})
+        if(path!=='/api/admin/polza/'+media+'-policy') return send({ok:true})
+        if(req.method()==='PUT'){
+          const payload=req.postDataJSON()
+          if(payload.revision!==revision) return send({detail:media==='image'?'POLZA_IMAGE_CONFIG_STALE':'VIDEO_POLICY_STALE'},409)
+          const {repriceSupplierRub,...values}=payload.policy
+          assert.deepEqual(Object.keys(values).sort(),['enabled','plans','retailRub'])
+          if (repriceSupplierRub!==undefined) assert.equal(repriceSupplierRub,supplier)
+          writes++; policy={...policy,...values,supplierCapRub:repriceSupplierRub||(policy.supplierCapRub||supplier)};revision=String(writes)
+        }
+        return send({model,policy,revision,supplierRub:media==='image'?supplier:'1.62',maximumKnownRub:supplier})
+      })
+      await page.goto(origin+'/admin/models/polza',{waitUntil:'networkidle'})
+      await page.locator('.polza-tabs').getByRole('button',{name:/^Все/}).click()
+      await page.locator('.polza-matrix').getByRole('searchbox').fill(label)
+      const allRow=page.locator('.polza-matrix tr',{hasText:label})
+      await allRow.getByRole('checkbox',{name:/На сайте:/}).waitFor()
+      assert.match(await allRow.locator('.polza-cell-buy').innerText(),new RegExp(buying))
+      assert.equal(await allRow.getByText('Не подключена к генерации в ИЗО').count(),0)
+      await page.locator('.polza-tabs').getByRole('button',{name:new RegExp('^'+category)}).click()
+      const matrix=page.locator('.polza-matrix'), row=matrix.locator('tr',{hasText:label})
+      const showing=row.getByRole('checkbox',{name:/На сайте:/}), plus=row.getByRole('checkbox',{name:/Тариф plus:/})
+      const apply=row.getByRole('button',{name:/Применить:/})
+      await showing.waitFor()
+      assert.equal(await matrix.locator('tr',{hasText:'fixture/unrouted'}).getByRole('checkbox').count(),0)
+      await matrix.locator('tr',{hasText:'fixture/unrouted'}).getByText('Не подключена к генерации в ИЗО',{exact:true}).waitFor()
+      assert.match(await row.locator('.polza-cell-buy').innerText(),new RegExp(buying))
+      assert.match(await row.locator('.polza-cell-sell').innerText(),new RegExp(price))
+      assert.equal(await row.locator('details,input:not([type=checkbox])').count(),0)
+      assert.equal(await showing.isChecked(),false)
+      await showing.check()
+      assert.equal(await apply.isDisabled(),true)
+      await plus.check()
+      const search=matrix.getByRole('searchbox')
+      await search.fill('fixture/unrouted')
+      await showing.waitFor()
+      await search.fill('')
+      assert.equal(writes,0)
+      await apply.click()
+      await row.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([writes,policy.enabled,policy.plans,policy.retailRub],[1,true,['plus'],price])
+      await page.reload({waitUntil:'networkidle'})
+      assert.equal(await showing.isChecked(),true)
+      assert.equal(await plus.isChecked(),true)
+      revision='remote'
+      await showing.uncheck()
+      await apply.click()
+      await row.getByText(/другой вкладке/).waitFor()
+      assert.equal(writes,1)
+      supplier='3.25'
+      await page.reload({waitUntil:'networkidle'})
+      await apply.click()
+      await row.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([writes,policy.supplierCapRub,policy.retailRub],[2,'3.25','5.42'])
+      await showing.uncheck()
+      await apply.click()
+      await row.getByText('Настройки сохранены.').waitFor()
+      assert.deepEqual([writes,policy.enabled,paidCalls],[3,false,0])
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+      await page.close()
+    }
+    console.log('POLZA_INLINEvideoADMIN_BROWSER_OK desktop/phone scoped publish conflict off no paid')
+  }finally{await browser.close()}
+}finally{child.kill()}
