@@ -41,7 +41,7 @@ const catalogRows = [
 
 let paidCalls = 0
 let catalogCalls = 0
-let catalogMode = 'ok' // 'ok' | 'reject' | 'slow'
+let catalogMode = 'ok' // 'ok' | 'hang'
 let retailMode = 'ok'
 
 try {
@@ -69,7 +69,7 @@ try {
         if (pathname === '/api/admin/polza/catalog' && request.method() === 'GET') {
           catalogCalls++
           if (slowNext) { slowNext = false; await delay(1500); return route.fulfill(json({ catalog: { revision: 3, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } })) }
-          if (catalogMode === 'reject') return route.fulfill(json({ detail: 'boom' }, 500))
+          if (catalogMode === 'hang') return
           return route.fulfill(json({ catalog: { revision: 3, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } }))
         }
         if (pathname === '/api/admin/polza/catalog/refresh') return route.fulfill(json({ catalog: { revision: 4, fetchedAt: '2026-12-13T00:00:00+00:00', lastError: null, rows: catalogRows } }))
@@ -149,9 +149,9 @@ try {
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
       await page.locator('tr', { hasText: 'deepseek/v4-chat' }).waitFor()
 
-      // 4. Rejected catalogue GET: visible failure with a single explicit
+      // 4. Stalled catalogue GET: bounded visible failure with a single explicit
       //    non-billing retry; retry recovers to the real matrix.
-      catalogMode = 'reject'
+      catalogMode = 'hang'
       await page.reload({ waitUntil: 'domcontentloaded' })
       const failure = page.locator('.polza-load-failure')
       await failure.waitFor({ timeout: 15000 })

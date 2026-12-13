@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   RETRY_CATALOG_LABEL, RETRY_PAGE_LABEL, RETRY_RETAIL_LABEL,
-  loadFailureText, sortPublishableFirst, withPublishableFirst,
+  boundedPolzaRead, loadFailureText, sortPublishableFirst, withPublishableFirst,
 } from './src/adminPolzaLoadRecovery.ts'
 import type { CatalogBusinessRow } from './src/polzaCatalogBusiness.ts'
 
@@ -57,6 +57,16 @@ test('retry labels are single explicit non-billing actions', () => {
   assert.match(RETRY_CATALOG_LABEL, /каталог/i)
   assert.match(RETRY_PAGE_LABEL, /страниц/i)
   assert.match(RETRY_RETAIL_LABEL, /публикаци/i)
+})
+
+test('a stalled catalog read is bounded even when transport fails to settle', async () => {
+  let signal: AbortSignal | undefined
+  await assert.rejects(boundedPolzaRead((abort) => {
+    signal = abort
+    return new Promise<never>(() => undefined)
+  }, 12), /POLZA_ADMIN_READ_TIMEOUT/)
+  assert.equal(signal?.aborted, true)
+  assert.equal(await boundedPolzaRead(async () => 'catalog', 300), 'catalog')
 })
 
 test('load failure states are visible and never claim success', () => {

@@ -9,7 +9,7 @@ import {
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
 import {
-  RETRY_CATALOG_LABEL, RETRY_PAGE_LABEL, RETRY_RETAIL_LABEL, loadFailureText,
+  RETRY_CATALOG_LABEL, RETRY_PAGE_LABEL, RETRY_RETAIL_LABEL, boundedPolzaRead, loadFailureText,
 } from './adminPolzaLoadRecovery.ts'
 import {
   GROUP_ORDER, catalogDateLabel, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
@@ -97,10 +97,11 @@ const messages: Record<string, string> = {
   INVALID_RESPONSE: 'Polza AI вернула неожиданный формат баланса.',
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await adminFetch(endpoint + path, {
     method,
     cache: 'no-store',
+    signal,
     ...(body === undefined ? {} : {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -130,6 +131,10 @@ function suggestedPriceFor(row: CatalogBusinessRow, direction: Direction, margin
   const kopecks = proposedKopecks(cost, marginBps)
   if (kopecks === null) return null
   return `${kopecks / 100n}.${String(kopecks % 100n).padStart(2, '0')}`
+}
+
+function readRetail() {
+  return boundedPolzaRead((signal) => loadRetail((path, init) => adminFetch(path, { ...init, signal })))
 }
 
 export default function AdminPolza() {
@@ -198,18 +203,17 @@ export default function AdminPolza() {
     let catalogOk = true
     let settingsOk = true
     let retailOk = true
-    const settingsTask = request<Settings>('/settings').then((state) => {
+    const settingsTask = boundedPolzaRead((abort) => request<Settings>('/settings', 'GET', undefined, abort)).then((state) => {
       if (signal.cancelled) return
       setSettings(state)
       if (typeof state.targetMarginBps === 'number') setMargin(String(state.targetMarginBps / 100))
     }).catch(() => { settingsOk = false })
-    const catalogTask = request<{ catalog: Catalog }>('/catalog').then((state) => {
+    const catalogTask = boundedPolzaRead((abort) => request<{ catalog: Catalog }>('/catalog', 'GET', undefined, abort)).then((state) => {
       if (!signal.cancelled) setCatalog(state.catalog)
     }).catch(() => {
       catalogOk = false
-      if (!signal.cancelled) setCatalog(null)
     }).finally(() => { if (!signal.cancelled) setCatalogPhase(catalogOk ? 'ready' : 'failed') })
-    const retailTask = loadRetail(adminFetch).then((outcome) => {
+    const retailTask = readRetail().then((outcome) => {
       if (signal.cancelled) return
       if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError('') }
       else { retailOk = false; setRetailError(outcome.message) }
@@ -228,11 +232,11 @@ export default function AdminPolza() {
     return () => { signal.cancelled = true }
   }, [loadAll, loadRetry])
 
-  function retryLoad() { setLoadRetry((attempt) => attempt + 1) }
+  function retryLoad() { setCatalogPhase('loading'); setLoadRetry((attempt) => attempt + 1) }
 
   function retryRetail() {
     void run(async () => {
-      const outcome = await loadRetail(adminFetch)
+      const outcome = await readRetail()
       if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure(null); setMessage('Состояние активной публикации обновлено.') }
       else { setRetailError(outcome.message); setMessage(outcome.message) }
     })
@@ -275,9 +279,8 @@ export default function AdminPolza() {
           : 'Каталог обновлён: в нём нет моделей.')
       } catch (error) {
         setCatalogPhase('failed')
-        const fresh = await request<{ catalog: Catalog }>('/catalog').catch(() => null)
+        const fresh = await boundedPolzaRead((abort) => request<{ catalog: Catalog }>('/catalog', 'GET', undefined, abort)).catch(() => null)
         if (fresh) setCatalog(fresh.catalog)
-        else setCatalog(null)
         throw error
       }
     })
@@ -285,7 +288,7 @@ export default function AdminPolza() {
 
   function refreshRetail() {
     void run(async () => {
-      const outcome = await loadRetail(adminFetch)
+      const outcome = await readRetail()
       if (outcome.status === 'loaded') { setRetail(outcome.retail); setRetailError(''); setLoadFailure(null); setMessage('Состояние активной публикации обновлено.') }
       else setMessage(outcome.message)
     })
@@ -402,8 +405,8 @@ export default function AdminPolza() {
       </div>
       {catalogLoading && <p role="status">Загружаем каталог моделей Polza AI…</p>}
       {catalogFailed && <p role="alert">Каталог моделей и цены сейчас недоступны — это не пустой каталог. Повтори загрузку или обнови каталог вручную.</p>}
-      {!catalogLoading && !catalogFailed && <PolzaCatalogMatrix
-        rows={catalogRows} catalogCurrent={!!catalog && !catalog.lastError}
+      {(catalog || (!catalogLoading && !catalogFailed)) && <PolzaCatalogMatrix
+        rows={catalogRows} catalogCurrent={catalogPhase === 'ready' && !!catalog && !catalog.lastError}
         group={group}
         onGroupChange={(value) => {
           if (accessSaving) return false

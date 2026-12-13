@@ -11,6 +11,15 @@ export const RETRY_PAGE_LABEL = 'Повторить загрузку стран�
 export const RETRY_CATALOG_LABEL = 'Повторить загрузку каталога'
 export const RETRY_RETAIL_LABEL = 'Повторить загрузку публикации'
 
+export function boundedPolzaRead<T>(read: (signal: AbortSignal) => Promise<T>, ms = 8_000): Promise<T> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { reject(new Error('POLZA_ADMIN_READ_TIMEOUT')); controller.abort() }, ms)
+  })
+  return Promise.race([Promise.resolve().then(() => read(controller.signal)), timeout]).finally(() => clearTimeout(timer))
+}
+
 const PUBLISHABLE_IDS: ReadonlySet<string> = new Set([
   ...PUBLISHABLE_MEDIA_MODELS.image,
   ...PUBLISHABLE_MEDIA_MODELS.video,
