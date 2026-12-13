@@ -87,11 +87,18 @@ function publishableMedia(row: CatalogBusinessRow): 'image' | 'video' | null {
   return null
 }
 
+/** The same eligibility a row uses to render real IZO controls: routed media or verified text. */
+function hasIzoControls(row: CatalogBusinessRow, retail: RetailState | null, group: CatalogGroup | 'all'): boolean {
+  const media = publishableMedia(row)
+  return (media !== null && (group === media || group === 'all')) || (retail !== null && isRetailEligible(row))
+}
+
 export function PolzaCatalogMatrix({
   rows, catalogCurrent, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
   retail, retailError, onOpenRetail,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
+  const [onlyConfigured, setOnlyConfigured] = useState(false)
 
   const controlled = controlGroups.includes(group as CatalogGroup) || group === 'all'
   const marginBps = parseMarginPercent(marginInput)
@@ -106,9 +113,16 @@ export function PolzaCatalogMatrix({
     })
     return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
   }, [rows,search,editingToggle?.id,mediaDirty,group])
+  // Focus filter: the exact predicates that render real IZO controls — routed
+  // image/video models plus verified text rows — while drafts stay pinned.
+  const shown = useMemo(() => {
+    if (!onlyConfigured) return grouped
+    return grouped.map((entry) => ({ group: entry.group, rows: entry.rows.filter((row) =>
+      hasIzoControls(row, retail, group) || row.upstreamId === editingToggle?.id) }))
+  }, [grouped, onlyConfigured, retail, group, editingToggle?.id])
   const visibleGroups = useMemo(
-    () => (group === 'all' ? grouped : grouped.filter((entry) => entry.group === group)),
-    [grouped, group],
+    () => (group === 'all' ? shown : shown.filter((entry) => entry.group === group)),
+    [shown, group],
   )
   const flat = useMemo(() => visibleGroups.flatMap((entry) => entry.rows), [visibleGroups])
 
@@ -128,6 +142,8 @@ export function PolzaCatalogMatrix({
         aria-label="Поиск по каталогу"
         onChange={(e) => setSearch(e.target.value)} /></label>
       {search && <button type="button" onClick={() => setSearch('')}>Очистить поиск</button>}
+      <button type="button" className="polza-focus-filter" aria-pressed={onlyConfigured} title="Показать модели, у которых есть настройки ИЗО. Показ пользователям зависит от тарифа и доступности."
+        onClick={() => setOnlyConfigured((value) => !value)}>Только с настройками</button>
       <small aria-live="polite">Моделей: {flat.length}</small>
       <label>Целевая маржа, %<input inputMode="decimal" maxLength={6} value={marginInput} aria-label="Целевая маржа, процентов"
         placeholder="например 38.77" onChange={(e) => onMarginChange(e.target.value)} /></label>
@@ -140,7 +156,9 @@ export function PolzaCatalogMatrix({
       {marginInput.trim() !== '' && marginBps === null && (
         <p role="alert">Маржа должна быть числом от 0 до 100 (не включая 100), не более двух знаков после запятой.</p>
       )}
-      {flat.length === 0 && <p>Ничего не найдено по запросу «{search.trim()}».</p>}
+      {flat.length === 0 && (onlyConfigured
+        ? <p>Нет моделей с настройками ИЗО. Снимите фильтр, чтобы увидеть весь каталог.</p>
+        : <p>Ничего не найдено по запросу «{search.trim()}».</p>)}
       {flat.length > 0 && <div className="polza-table"><table className="polza-text-table">
         <thead><tr>
           <th>Модель · поставщик · дата</th><th className="api-enabled">Показ</th>

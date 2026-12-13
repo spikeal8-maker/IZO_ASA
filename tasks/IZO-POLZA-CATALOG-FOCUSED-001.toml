@@ -1,0 +1,56 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-FOCUSED-001"
+baseSha = "c7c395694a47340c88c1b9b00824575287016641"
+goal = "Make production catalog easier to use with a direct configurability filter and concise wallet amounts."
+userOutcome = "Optional one-click focus on rows with real IZO controls; at most two decimals in wallet summary while retaining exact value in detailed status."
+beforeScenario = "Full supplier catalog mixes configurable and read-only items; wallet summary shows eight decimals."
+afterScenario = "The search remains immediate, optional focus excludes unrouted inventory and preserves drafts; wallet and available balance have readable compact display."
+nonGoals = [
+  "No vendor calls, live settings, billing logic, new provider routes, or changes to policy eligibility.",
+]
+declaredFiles = [
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "tasks/IZO-POLZA-CATALOG-FOCUSED-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 3
+maxChangedLines = 240
+acceptance = [
+  "Clear one-click filter with actual connected text/image/video, no fake controls for unsupported categories; filter never hides drafts. Compact wallet display is display-only, exact remains in detail.",
+]
+requiredEvidence = [
+  "Pinned native and generated gates, admin browser desktop/mobile and exact false-positive checks with synthetic API.",
+]
+targetedTests = [
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "Small localized UI changes.",
+]
+forbiddenOperations = [
+  "Do not update rates, account, catalog, or spend in production.",
+]
+rollbackBoundary = "Frontend only; no settings or data migrations."
