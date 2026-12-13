@@ -161,6 +161,18 @@ try {
     assert.equal(reply.status(), 409, 'server must refuse a stale revision')
     await row.getByText(/другой вкладке/).waitFor({ timeout: 5000 })
     assert.equal(writes, 2, 'a stale draft must surface an explicit conflict, not overwrite')
+    assert.equal(await publish.isChecked(), false, 'conflict must retain the unsaved draft until the operator decides')
+    await row.getByRole('button', { name: 'Сбросить черновик и обновить: Seedream 4' }).click()
+    await page.waitForFunction(() => document.querySelector('input[aria-label="На сайте: Seedream 4"]').checked)
+    assert.equal(await row.getByText(/другой вкладке/).count(), 0, 'reset must clear the stale message')
+    assert.equal(writes, 2, 'reset must be read-only and never submit a policy')
+    await publish.uncheck()
+    await apply.click()
+    await row.getByText('Настройки сохранены.').waitFor()
+    assert.equal(lastAttempt, 'drift', 'the next intentional Apply must use the reloaded revision')
+    assert.equal(writes, 3)
+    assert.equal(policy.enabled, false)
+
 
     assert.equal(paidCalls, 0, 'no provider or paid calls')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal overflow at 390px')
