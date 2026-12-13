@@ -17,6 +17,7 @@ import {
   suggestedKopeckLabel,
 } from './polzaAdminQuote.ts'
 import { PLANS, isRetailEligible, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
+import { withPublishableFirst } from './adminPolzaLoadRecovery.ts'
 
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
 export type RetailOpener = (row: CatalogBusinessRow, change: RetailChange) => void
@@ -116,8 +117,9 @@ export function PolzaCatalogMatrix({
   // Focus filter: the exact predicates that render real IZO controls — routed
   // image/video models plus verified text rows — while drafts stay pinned.
   const shown = useMemo(() => {
-    if (!onlyConfigured) return grouped
-    return grouped.map((entry) => ({ group: entry.group, rows: entry.rows.filter((row) =>
+    const ordered = grouped.map((entry) => ({ group: entry.group, rows: withPublishableFirst(entry.rows, group) }))
+    if (!onlyConfigured) return ordered
+    return ordered.map((entry) => ({ group: entry.group, rows: entry.rows.filter((row) =>
       hasIzoControls(row, retail, group) || row.upstreamId === editingToggle?.id) }))
   }, [grouped, onlyConfigured, retail, group, editingToggle?.id])
   const visibleGroups = useMemo(

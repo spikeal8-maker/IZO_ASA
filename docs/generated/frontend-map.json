@@ -247,6 +247,7 @@
         "frontend/src/adminPayments.tsx",
         "frontend/src/adminPolza.tsx",
         "frontend/src/adminPolzaCatalogMatrix.tsx",
+        "frontend/src/adminPolzaLoadRecovery.ts",
         "frontend/src/adminPolzaRetail.tsx",
         "frontend/src/adminSocial.tsx",
         "frontend/src/adminTextModelCatalog.tsx",

@@ -140,3 +140,11 @@
 .polza-admin .polza-matrix-controls .polza-focus-filter[aria-pressed="true"] {
   background: rgba(36, 124, 184, .14); border-color: #3b8cbd;
 }
+
+/* Bounded load-recovery states: visible failure + single explicit retry. */
+.polza-load-failure { display: grid; gap: .4rem; padding: .55rem .8rem; border: 1px solid #c25a5a; border-radius: .35rem; background: rgba(194, 90, 90, .08); }
+.polza-load-failure p { margin: 0; }
+.polza-load-failure .polza-inline-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.polza-load-failure button { border: 1px solid rgba(127, 127, 127, .45); border-radius: .35rem; background: transparent; padding: .3rem .6rem; color: inherit; }
+.polza-load-failure button:hover:not(:disabled) { background: rgba(194, 90, 90, .15); }
+.polza-load-failure small { opacity: .8; }

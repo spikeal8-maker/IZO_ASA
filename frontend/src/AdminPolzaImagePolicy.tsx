@@ -7,6 +7,7 @@ const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['busine
 type Tier = typeof tiers[number][0]
 type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
 type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean}
+const POLICY_LOAD_TIMEOUT_MS = 8_000
 const errors: Record<string,string> = {
   POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
   VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
@@ -27,20 +28,28 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const [state,setState]=useState<State|null>(null)
   const [draft,setDraft]=useState<Policy|null>(null)
   const [notice,setNotice]=useState('')
+  const [policyLoad,setPolicyLoad]=useState<'loading'|'ready'|'failed'>('loading')
+  const [policyAttempt,setPolicyAttempt]=useState(0)
   const [saving,setSaving]=useState(false)
   const running=useRef(false)
   const dirty=!!state && !!draft && (draft.enabled!==state.policy.enabled || draft.plans.join(',')!==state.policy.plans.join(','))
   useEffect(()=>onDirtyChange(model,dirty),[model,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
+    setPolicyLoad('loading')
+    const timeout=setTimeout(()=>{
+      controller.abort()
+      setPolicyLoad('failed')
+    }, POLICY_LOAD_TIMEOUT_MS)
     void adminFetch(route,{signal:controller.signal}).then(async res=>{
       if(!res.ok) throw Error()
       const next:State=await res.json()
       if(next.model!==model) throw Error()
-      if(!controller.signal.aborted){setState(next);setDraft(next.policy);setNotice('')}
-    }).catch(()=>{if(!controller.signal.aborted)setNotice('Модель не подтверждена сервером.')})
-    return ()=>controller.abort()
-  },[route,model])
+      if(!controller.signal.aborted){setState(next);setDraft(next.policy);setNotice('');setPolicyLoad('ready')}
+    }).catch(()=>{if(!controller.signal.aborted)setPolicyLoad('failed')})
+      .finally(()=>clearTimeout(timeout))
+    return ()=>{clearTimeout(timeout);controller.abort()}
+  },[route,model,policyAttempt])
 
   const supplier=video ? state?.maximumKnownRub : state?.supplierRub
   const cost=typeof supplier==='string' ? parseRubScaled(providerRubLabel(supplier)) : null
@@ -71,7 +80,8 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const sale=parseRubScaled(price), saved=parseRubScaled(current)
   const selling=sale===null ? null : formatRubTwoDecimals(sale)
   const unit=video?'за ролик 1 с, 480p':'за изображение'
-  const hint=notice || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
+  const hint=(policyLoad==='failed' ? 'Не загрузились настройки этой модели.' :
+    policyLoad==='loading' ? 'Загрузка настроек модели…' : notice) || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
   return <tr className="polza-media-policy-row" data-media={media} aria-busy={saving}>
     <td className="polza-cell-model"><strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
     <td className="api-enabled">{draft && <label className="polza-publish-toggle">
@@ -82,7 +92,10 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         onChange={e=>setDraft({...draft,plans:e.target.checked?[...draft.plans,key]:draft.plans.filter(p=>p!==key)})}/><span>{label}</span>
     </label>)}</div>}</td>
     <td><div className="polza-retail-editor"><div className="polza-inline-actions">
-      <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>
+      {policyLoad==='failed'
+        ? <button type="button" aria-label={`Повторить загрузку настроек: ${row.name}`}
+            onClick={()=>setPolicyAttempt(attempt=>attempt+1)}>Повторить</button>
+        : <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>}
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
     <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying??'—'} <small>{unit}</small></td>
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>

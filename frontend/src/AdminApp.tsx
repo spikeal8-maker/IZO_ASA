@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Bell, Bot, ChevronDown, ChevronLeft, ChevronRight, CreditCard,
   LayoutDashboard, Layers3, Lock, Mail, Menu, ScrollText, Share2,
@@ -19,7 +19,9 @@ import './adminModelsResponsive.css'
 
 const AdminAnalyticsV2 = lazy(() => import('./adminAnalytics').then((module) => ({ default: module.AdminAnalyticsV2 })))
 const AdminModelsV2 = lazy(() => import('./adminModels'))
-const AdminPolza = lazy(() => import('./adminPolza'))
+// The Polza page is admin-only bundle code; a direct import keeps its route
+// from stalling behind an outer Suspense fallback with no recovery state.
+import AdminPolza from './adminPolza'
 const AdminIzoChatModels = lazy(() => import('./adminIzoChatModels'))
 const AdminMail = lazy(() => import('./adminMail'))
 const AdminPayments = lazy(() => import('./adminPayments'))
@@ -239,6 +241,30 @@ function AdminTimeSeriesChart({ title, description, series, range, emptyText }: 
 
 function AdminGenerationChart({ series, range }: { series: DashboardChartSeries[]; range: DashboardRange }) {
   return <AdminTimeSeriesChart title="Генерации" description="Все типы генераций" series={series} range={range} />
+}
+
+/**
+ * Visible failure state for a crashed admin page: the retry callback remounts
+ * the page through a fresh key held by the parent, so a broken page can never
+ * stay stuck behind a silent fallback. No provider or billing action runs.
+ */
+class AdminPageErrorBoundary extends Component<{ children: ReactNode; onRetry: () => void }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="admin-section" role="alert">
+          <div className="admin-note">
+            <strong>Страница админки не загрузилась</strong>
+            <p>Отображение этой страницы прервалось. Повтори загрузку — действие локальное и не платное.</p>
+            <button className="generate small-action" onClick={this.props.onRetry}>Повторить загрузку страницы</button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 function AdminAccessPage({ status, onOpenAuth }: { status: 'loading' | 'denied'; onOpenAuth: () => void }) {
@@ -548,6 +574,7 @@ export default function AdminApp() {
   const [modelsExpanded, setModelsExpanded] = useState(() => adminTabFromPath(window.location.pathname) === 'models')
   const [navCollapsed, setNavCollapsed] = useState(() => window.localStorage.getItem('admin.sidebar.collapsed') === '1')
   const [dashboardRange, setDashboardRange] = useState<DashboardRange>(24)
+  const [pageReloads, setPageReloads] = useState(0)
   const [summary, setSummary] = useState<AnyRec | null>(null)
   const [logsData, setLogsData] = useState<AnyRec | null>(null)
   const isAdmin = status === 'authed' && me?.account?.role === 'admin'
@@ -695,7 +722,11 @@ export default function AdminApp() {
             <section className="admin-page admin-content-page">
               {tab === 'dashboard' && <AdminDashboard summary={summary} range={dashboardRange} />}
               {tab === 'crm' && <div className="admin-section"><Suspense fallback={<div className="preview-empty">Загружаем CRM...</div>}><AdminAnalyticsV2 /></Suspense></div>}
-              {tab === 'models' && <div className="admin-section"><Suspense fallback={<div className="preview-empty">Загружаем модели...</div>}>{currentModelPage?.id === 'polza' ? <AdminPolza /> : currentModelPage?.id === 'izochat' ? <AdminIzoChatModels /> : <AdminModelsV2 embeddedInSidebar />}</Suspense></div>}
+              {tab === 'models' && <div className="admin-section">
+                {currentModelPage?.id === 'polza'
+                  ? <AdminPageErrorBoundary key={`polza-${pageReloads}`} onRetry={() => setPageReloads((count) => count + 1)}><AdminPolza /></AdminPageErrorBoundary>
+                  : <Suspense fallback={<div className="preview-empty">Загружаем модели...</div>}>{currentModelPage?.id === 'izochat' ? <AdminIzoChatModels /> : <AdminModelsV2 embeddedInSidebar />}</Suspense>}
+              </div>}
               {tab === 'notifications' && <div className="admin-section"><Suspense fallback={<div className="preview-empty">Загружаем уведомления...</div>}><AdminNotifications /></Suspense></div>}
               {tab === 'social' && <div className="admin-section"><Suspense fallback={<div className="preview-empty">Загружаем соцсети...</div>}><AdminSocial /></Suspense></div>}
               {tab === 'tariffs' && <AdminTokens />}
