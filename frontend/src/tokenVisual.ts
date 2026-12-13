@@ -17,3 +17,10 @@ export function tokenVisualClass(kind: TokenVisualKind): string {
 export function tokenVisualLabel(kind: TokenVisualKind): string {
   return kind === 'daily' ? 'Дневные токены' : 'Основные токены'
 }
+
+const profileRate = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
+export function profileModelRate(value: unknown, from = false): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'Цена не подтверждена'
+  if (value > 0 && value < 0.05) return '<0,1 ток.'
+  return (from && value > 0 ? 'от ' : '') + profileRate.format(value) + ' ток.'
+}
