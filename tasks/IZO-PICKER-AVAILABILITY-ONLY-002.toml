@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-PICKER-AVAILABILITY-ONLY-002"
+baseSha = "717f99c7f92fba9453941a509e541d1b1bac35d3"
+goal = "Remove cost labels from confirmed user generation model selectors."
+userOutcome = "Model choice shows names and access; existing profile retains prices and ledger."
+beforeScenario = "Desktop chat image and video model menu and native phone image selector show token tariffs."
+afterScenario = "The same rules and choices are visible without unit cost numbers."
+nonGoals = [
+  "No billing/admission changes, no charge, no profile pricing implementation yet.",
+]
+declaredFiles = [
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-phone-image-initial-identity-scenario.mjs",
+  "tasks/IZO-PICKER-AVAILABILITY-ONLY-002.toml",
+]
+allowedPatterns = [
+  "frontend/e2e-image-model-availability.mjs",
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "generation"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 225
+acceptance = [
+  "Picker choices no price, name and named tariff lock unchanged; no spend or behavioral request difference.",
+]
+requiredEvidence = [
+  "Targeted browser cases for regular test users, old profile/confirmation safety untouched.",
+]
+targetedTests = [
+  "frontend/e2e-desktop-chat.mjs",
+  "frontend/e2e-phone-image-initial-identity-scenario.mjs",
+]
+fileGrowthExpectations = [
+  "No new production module.",
+]
+forbiddenOperations = [
+  "Do not modify live site, deployment, billing, roles, or tests outside stated scope.",
+]
+rollbackBoundary = "Frontend display only; restore previous selector labels."
+
+[[scopeExpansions]]
+path = "frontend/e2e-image-model-availability.mjs"
+reason = "Assert absence of price against the existing authenticated phone fixture with a nonempty local option; delayed identity fixture intentionally has no options."
+recordedAtUtc = "2026-12-13T09:07:29.995313Z"

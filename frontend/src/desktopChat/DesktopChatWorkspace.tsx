@@ -95,16 +95,6 @@ function freshDefaultModel(catalog: { defaultModel: string; models: PhoneChatMod
   return model.id
 }
 
-function TokenPrice({ model }: { model: PhoneChatModel }) {
-  if (model.tokenKind === 'free' || model.tokenCost <= 0) return <em className="dc-daily-token">0 ток. / 1 млн</em>
-  const retail = Number(model.retailPerMillionProductTokens || 0)
-  return (
-    <em className="dc-main-token" title="Наша розничная цена за один миллион текстовых токенов">
-      {retail > 0 ? `${retail.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} осн. / 1 млн` : 'Цена уточняется'}
-    </em>
-  )
-}
-
 function InlineText({ value }: { value: string }) {
   const parts = value.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean)
   return <>{parts.map((part, index) => (part.startsWith('**') && part.endsWith('**') ? <strong key={index}>{part.slice(2, -2)}</strong> : part.startsWith('`') && part.endsWith('`') ? <code key={index}>{part.slice(1, -1)}</code> : <span key={index}>{part}</span>))}</>
@@ -1276,7 +1266,6 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                         <b>{model.name}</b>
                         <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
                       </span>
-                      <TokenPrice model={model} />
                       {model.id === modelId && <Check />}
                     </button>
                   ))
@@ -1294,7 +1283,6 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                         <b>{model.label}</b>
                         <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.provider === 'comfyui' ? 'Базовая модель изображений' : 'Облачная модель изображений'}</small>
                       </span>
-                      <em className={model.provider === 'comfyui' ? 'dc-daily-token' : 'dc-main-token'}>{model.tokenHint} ток.</em>
                       {current?.imageModelId === model.id && <Check />}
                     </button>
                   ))
@@ -1312,7 +1300,6 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
                         <b>{model.name}</b>
                         <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
                       </span>
-                      <em className={model.provider === 'local_ltx' ? 'dc-daily-token' : 'dc-main-token'}>{model.publicPricing?.fromTokens || 0} ток.</em>
                       {current?.videoModelId === model.id && <Check />}
                     </button>
                   ))
