@@ -34,6 +34,7 @@ allowedPatterns = [
   "docs/admin-mutation-audit.md",
   "docs/polza-image-runbook.md",
   "frontend/e2e-desktop-exact-image-scenario.mjs",
+  "frontend/e2e-chat-media-tariff-scenario.mjs",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -75,3 +76,8 @@ rollbackBoundary = "Frontend assets and backend integration code only; no data r
 path = "frontend/e2e-desktop-exact-image-scenario.mjs"
 reason = "Separate desktop artifact and timeout cases into a bounded reusable fixture."
 recordedAtUtc = "2026-12-13T17:41:07.245483Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-chat-media-tariff-scenario.mjs"
+reason = "Separate the existing chat tariff fixture without reducing coverage."
+recordedAtUtc = "2026-12-13T17:41:41.555708Z"
