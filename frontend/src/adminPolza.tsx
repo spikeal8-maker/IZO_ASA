@@ -67,8 +67,12 @@ function healthRub(value: string | null | undefined): string {
 }
 /** Compact wallet summary: at most two decimals, integer bigint math, exact value stays in the detail table. */
 function healthRubCompact(value: string | null | undefined): string {
-  const exact = parseRubScaled(typeof value === 'string' ? providerRubLabel(value) : null)
-  return exact === null ? '—' : formatRubTwoDecimals(exact)
+  const negative = typeof value === 'string' && value.startsWith('-')
+  const exact = parseRubScaled(typeof value === 'string' ? providerRubLabel(negative ? value.slice(1) : value) : null)
+  if (exact === null) return '—'
+  const label = formatRubTwoDecimals(exact)
+  if (!negative || exact === 0n) return label
+  return label.startsWith('<') ? `>−${label.slice(1)}` : `−${label}`
 }
 function healthLimitRub(value: string | null | undefined): string {
   return value === null ? 'Без лимита' : healthRub(value)
