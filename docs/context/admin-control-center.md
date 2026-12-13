@@ -180,6 +180,8 @@ Frontend:
 
 - `frontend/e2e-admin-dashboard-layout.mjs`;
 - `frontend/e2e-admin-model-pages.mjs`;
+- `frontend/e2e-polza-admin-load-recovery.mjs` — видимость состояний загрузки
+  Polza-страницы, единственный явный retry и prominent publishable-строки;
 - `frontend/e2e-admin-crm-live.mjs` — требует явные QA session token/user code;
 - `frontend/e2e-security-admin.mjs`;
 - `frontend/smoke-admin-analytics.mjs`;

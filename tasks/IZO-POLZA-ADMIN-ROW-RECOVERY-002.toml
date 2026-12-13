@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-POLZA-ADMIN-ROW-RECOVERY-002"
+baseSha = "d8d0d0d7b0943d02a5faac00a3fb562d681a7d68"
+goal = "Make the existing publish and tariff checkboxes discoverable and recoverable in the Polza admin."
+userOutcome = "A site operator finds the exact supported model and applies existing tariff controls without missing or misleading UI."
+beforeScenario = "A large provider catalog or a failed policy read hides the real publication controls."
+afterScenario = "Supported rows lead their category; each failed read has recovery and the exact Seedream row applies once and persists."
+nonGoals = [
+  "No new provider route or broad publication policy. No changes to existing customer prices or tariffs.",
+]
+declaredFiles = [
+  "tasks/IZO-POLZA-ADMIN-ROW-RECOVERY-002.toml",
+  "docs/context/admin-control-center.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "frontend/package.json",
+  "frontend/src/AdminApp.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolzaLoadRecovery.ts",
+  "frontend/adminPolzaLoadRecovery.test.ts",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+]
+allowedPatterns = [
+  "docs/generated/admin-map.json",
+  "docs/generated/admin-map.md",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+  "frontend/src/adminPolza.tsx",
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 7
+maxChangedLines = 940
+acceptance = [
+  "An ordinary supported media publication row appears before catalog-only rows; unsupported routes have no false controls.",
+  "A failed or stuck per-model policy read can be retried with a GET and no spend.",
+  "The exact Seedream row saves one PUT on Apply and preserves checkbox state after reload at desktop and phone widths.",
+  "Catalog and retail failures recover visibly; no provider-generation requests during these checks.",
+]
+requiredEvidence = [
+  "Native verify, build, current layout browser and exact Seedream persistence, paid-call count zero, independent review.",
+]
+targetedTests = [
+  "frontend/adminPolzaLoadRecovery.test.ts",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "frontend/adminPolzaRetail.test.ts",
+]
+fileGrowthExpectations = [
+  "Admin-only recovery code; no ordinary-user global bundle additions.",
+]
+forbiddenOperations = [
+  "No provider generation, secrets, price or tariff changes for real users.",
+]
+rollbackBoundary = "Admin-only frontend assets; no production data restore."
