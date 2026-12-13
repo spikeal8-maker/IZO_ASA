@@ -73,9 +73,9 @@ function buySellHeaders(controlled: boolean) {
 }
 
 function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
+  if (row.pricingConditional) return { text: 'цена зависит от параметров', ok: false }
+  if (row.quotedUnits?.some(({ unit }) => mediaEstimate(row, unit, null))) return { text: 'ставка каталога', ok: true }
   if (!row.pricingVerified) return { text: 'цена не подтверждена', ok: false }
-  if (row.pricingConditional) return { text: 'условная цена', ok: false }
-  if (row.quotedUnits?.length) return { text: 'прочая единица', ok: true }
   return { text: 'подтверждена', ok: true }
 }
 
@@ -243,7 +243,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
         <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {sellCell(row, entry, marginBps, direction)}
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
-        {estimate?.suggested && <small className="polza-cell-sell-note">расчёт · не применён</small>}
+        {estimate?.suggested && <small className="polza-cell-sell-note">ориентир · не подключена</small>}
       </div>) : '—'}
     </td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}

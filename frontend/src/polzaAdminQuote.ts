@@ -143,8 +143,11 @@ export function mediaEstimate(
   unit: string,
   marginBps: bigint | null,
 ): { costScaled: bigint; suggested: string | null; suggestedExact: string | null } | null {
-  if (!row.pricingVerified || row.pricingConditional) return null
-  const quote = row.quotedUnits?.find((entry) => entry.unit === unit)
+  // pricingVerified describes token prices, not normalized RUB media quotes.
+  // quotedUnits is produced by the backend only from consistent supplier RUB prices.
+  if (row.pricingConditional === true) return null
+  const quotes = row.quotedUnits?.filter((entry) => entry.unit === unit)
+  const quote = quotes?.length === 1 ? quotes[0] : null
   if (!quote) return null
   const costScaled = parseRubScaled(providerRubLabel(quote.amount))
   if (costScaled === null) return null

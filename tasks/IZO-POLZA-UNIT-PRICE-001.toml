@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "IZO-POLZA-UNIT-PRICE-001"
+baseSha = "151625aff9c352f2864526c5d6b7394eecc37adc"
+goal = "Show verified Polza media unit rates in the admin catalogue without treating rates as runnable offers."
+userOutcome = "See Nano Banana at 2.90 RUB per image and a 4.84 RUB estimate at 40% margin without enabling it."
+beforeScenario = "The media display rejects a valid Ruble unit quote when no token pair is verified."
+afterScenario = "An independently verified normalized media quote is visible with its unit and calculated estimate, while controls remain truthful."
+nonGoals = [
+  "No image runtime expansion, billing edits, live settings changes, or provider requests.",
+]
+declaredFiles = [
+  "frontend/src/polzaAdminQuote.ts",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/polzaAdminQuote.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-UNIT-PRICE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-models"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 155
+acceptance = [
+  "Valid catalog unit rates no longer depend on token rate validation; conditional or unknown costs never turn into a fixed price.",
+  "Admin shows 2.90 and 4.84 at 40 percent without fake publish controls at desktop and mobile widths.",
+]
+requiredEvidence = [
+  "Exact schema and scope checks, seven targeted quote units, mocked admin browser acceptance with no provider charges.",
+]
+targetedTests = [
+  "frontend/polzaAdminQuote.test.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "Small localized admin display adjustment.",
+]
+forbiddenOperations = [
+  "Do not update any provider settings or live catalog charges.",
+]
+rollbackBoundary = "Frontend only; no settings, relay, billing or data changes."
