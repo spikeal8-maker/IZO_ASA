@@ -136,3 +136,7 @@
 @media (max-width: 600px) {
   .polza-phone-price-title { display: block; font-weight: 600; }
 }
+
+.polza-admin .polza-matrix-controls .polza-focus-filter[aria-pressed="true"] {
+  background: rgba(36, 124, 184, .14); border-color: #3b8cbd;
+}

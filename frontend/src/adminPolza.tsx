@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
 import { PolzaCatalogMatrix, type RetailChange } from './adminPolzaCatalogMatrix'
-import { parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
+import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
 import {
   isRetailEligible, loadRetail, publicPolzaId, type RetailState,
 } from './polzaRetailPolicy.ts'
@@ -64,6 +64,15 @@ const HEALTH_LABELS: Record<string, string> = {
 }
 function healthRub(value: string | null | undefined): string {
   return value === null || value === undefined ? '—' : `${value} ₽`
+}
+/** Compact wallet summary: at most two decimals, integer bigint math, exact value stays in the detail table. */
+function healthRubCompact(value: string | null | undefined): string {
+  const negative = typeof value === 'string' && value.startsWith('-')
+  const exact = parseRubScaled(typeof value === 'string' ? providerRubLabel(negative ? value.slice(1) : value) : null)
+  if (exact === null) return '—'
+  const label = formatRubTwoDecimals(exact)
+  if (!negative || exact === 0n) return label
+  return label.startsWith('<') ? `>−${label.slice(1)}` : `−${label}`
 }
 function healthLimitRub(value: string | null | undefined): string {
   return value === null ? 'Без лимита' : healthRub(value)
@@ -290,8 +299,8 @@ export default function AdminPolza() {
     <details className="card polza-health">
       <summary className="polza-health-summary">
         <span className="polza-health-state">{confirmed ? HEALTH_LABELS[confirmed.status] || 'Состояние неизвестно' : 'Статус не подтверждён'}</span>
-        <span>Кошелёк: <strong>{healthRub(confirmed?.balanceRub?.amount)}</strong></span>
-        <span>Доступно: <strong>{healthRub(confirmed?.balanceRub?.available)}</strong></span>
+        <span title="Точная сумма — в развёрнутой таблице ниже">Кошелёк: <strong>{healthRubCompact(confirmed?.balanceRub?.amount)}</strong></span>
+        <span title="Точная сумма — в развёрнутой таблице ниже">Доступно: <strong>{healthRubCompact(confirmed?.balanceRub?.available)}</strong></span>
       </summary>
       {healthPhase === 'loading' && <p role="status">Загружаем состояние провайдера…</p>}
       {healthPhase === 'staged' && <p role="status">Состояние провайдера ещё не развёрнуто на сервере. Страница и «Проверить ключ» работают как раньше.</p>}
