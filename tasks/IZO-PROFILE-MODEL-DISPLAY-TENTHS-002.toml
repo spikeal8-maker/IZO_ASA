@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-PROFILE-MODEL-DISPLAY-TENTHS-002"
+baseSha = "7deb55ee26716ef051b605de8aed68881ae9c70f"
+goal = "Show one decimal for published image/video model rates in the existing profile."
+userOutcome = "Read prices in profile with known units; actual debits unchanged."
+beforeScenario = "Model lists print raw amounts and sometimes interpolate unknown rates."
+afterScenario = "A profile-only display formatter handles fractional, tiny, zero and unknown amounts."
+nonGoals = [
+  "No new catalogue modality, checkout, balance, billing, or entitlement behavior.",
+]
+declaredFiles = [
+  "frontend/src/ProfilePage.tsx",
+  "frontend/src/tokenVisual.ts",
+  "frontend/tokenVisual.test.ts",
+  "frontend/e2e-profile-auth.mjs",
+  "tasks/IZO-PROFILE-MODEL-DISPLAY-TENTHS-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+]
+protectedFilesTouched = [
+]
+domain = "profile"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 2
+maxChangedLines = 240
+acceptance = [
+  "Profile rates use one decimal and never invent a zero, associated unit is explicit, exact user debit history untouched.",
+]
+requiredEvidence = [
+  "Formatter unit outcomes and authenticated profile browser coverage; no real charge.",
+]
+targetedTests = [
+  "frontend/tokenVisual.test.ts",
+  "frontend/e2e-profile-auth.mjs",
+]
+fileGrowthExpectations = [
+  "Use existing token presentation module; no standalone page.",
+]
+forbiddenOperations = [
+  "No real request, cost change, or live writes.",
+]
+rollbackBoundary = "Profile presentation only."
