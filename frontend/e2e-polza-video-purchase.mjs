@@ -76,8 +76,16 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
 async function selectPolza(p,phone) {
   if(phone) await p.locator('.phone-video-model select').selectOption(model)
   else {
-    await p.getByRole('button',{name:/Выбрать модель/}).click()
-    await p.locator('.video-model-list button').filter({hasText:'Grok'}).click()
+    const chooser = p.getByRole('button',{name:/Выбрать модель/})
+    const priceHint = /ток\.\/с|расчёт после выбора/
+    assert.doesNotMatch(await chooser.innerText(),priceHint)
+    await chooser.click()
+    const rows = p.locator('.video-model-list')
+    const option = rows.getByRole('button',{name:/Grok/})
+    await option.waitFor()
+    assert.doesNotMatch(await rows.innerText(),priceHint)
+    await option.click()
+    assert.doesNotMatch(await chooser.innerText(),priceHint)
   }
 }
 async function scenario(browser, phone) {
