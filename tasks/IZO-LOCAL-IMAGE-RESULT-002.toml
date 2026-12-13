@@ -35,6 +35,7 @@ allowedPatterns = [
   "docs/polza-image-runbook.md",
   "frontend/e2e-desktop-exact-image-scenario.mjs",
   "frontend/e2e-chat-media-tariff-scenario.mjs",
+  "backend/test_integrations_comfyui_client.py",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -81,3 +82,8 @@ recordedAtUtc = "2026-12-13T17:41:07.245483Z"
 path = "frontend/e2e-chat-media-tariff-scenario.mjs"
 reason = "Separate the existing chat tariff fixture without reducing coverage."
 recordedAtUtc = "2026-12-13T17:41:41.555708Z"
+
+[[scopeExpansions]]
+path = "backend/test_integrations_comfyui_client.py"
+reason = "Verify the measured eight-second standard Comfy readiness deadline."
+recordedAtUtc = "2026-12-13T17:50:41.273815Z"

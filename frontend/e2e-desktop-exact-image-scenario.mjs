@@ -1,4 +1,3 @@
-// Same-origin synthetic fixture for exact desktop image result continuity.
 export async function routeDesktopExactImageFixture(state, url, route, json) {
   if (state.targetedResult && url.pathname === '/api/jobs/qa-local-image') {
     state.localJobs=(state.localJobs||0)+1

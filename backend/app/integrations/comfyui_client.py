@@ -122,7 +122,7 @@ _comfyui_readiness_in_flight = {}
 async def comfyui_flux_klein_available(
     *,
     base_url: str,
-    timeout_seconds: float = 4,
+    timeout_seconds: float = 8,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> bool:
     key = (asyncio.get_running_loop(), base_url.rstrip("/"), timeout_seconds, id(transport))

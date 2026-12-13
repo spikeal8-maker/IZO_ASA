@@ -68,10 +68,10 @@ test('a permanently missing or inaccessible result is terminal, a temporary outa
 test('gallery timeout resolves even if the request never settles and aborts its read', async () => {
   const parent = new AbortController()
   let child: AbortSignal | undefined
-  const data = await boundedStudioRead(parent.signal, signal => {
+  const [data] = await Promise.all([boundedStudioRead(parent.signal, signal => {
     child = signal
     return new Promise<string>(()=>undefined)
-  }, 'no file', 10)
+  }, 'no file', 10), pause(20)])
   assert.equal(data,'no file')
   assert.equal(child?.aborted,true)
   assert.equal(parent.signal.aborted,false)

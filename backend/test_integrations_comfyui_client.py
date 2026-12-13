@@ -28,7 +28,7 @@ def request_timeout(request: httpx.Request) -> float:
     return float(request.extensions["timeout"]["read"])
 
 
-def test_availability_probe_checks_required_node_and_uses_four_second_timeout() -> None:
+def test_availability_probe_checks_required_node_and_uses_eight_second_timeout() -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -44,7 +44,7 @@ def test_availability_probe_checks_required_node_and_uses_four_second_timeout() 
 
     assert available is True
     assert requests[0].url == "http://127.0.0.1:8188/object_info"
-    assert request_timeout(requests[0]) == 4
+    assert request_timeout(requests[0]) == 8
 
 
 def test_availability_accepts_complete_native_node_set_without_custom_node() -> None:
