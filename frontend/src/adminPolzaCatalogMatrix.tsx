@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import {
   GROUP_LABELS,
+  PUBLISHABLE_MEDIA_MODELS,
   catalogDateLabel,
   filterRows,
   groupRows,
@@ -12,14 +13,16 @@ import {
   type Direction,
 } from './polzaCatalogBusiness.ts'
 import {
-  costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, pageSlice, parseMarginPercent,
+  costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, parseMarginPercent,
   suggestedKopeckLabel,
 } from './polzaAdminQuote.ts'
 import { PLANS, isRetailEligible, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
 
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
 export type RetailOpener = (row: CatalogBusinessRow, change: RetailChange) => void
-const primaryGroups: readonly CatalogGroup[] = ['text', 'image', 'video', 'audio']
+// Directly visible categories; utility models stay behind one secondary option.
+const primaryGroups: readonly CatalogGroup[] = ['text', 'image', 'video', 'audio', 'music', '3d']
+const controlGroups: readonly CatalogGroup[] = ['text', 'image', 'video']
 const planLabel: Record<RetailPlan,string> = { mini: "Mini", plus: "Plus", pro: "Pro", business: "Business", admin: "Админ" }
 
 interface MatrixProps {
@@ -27,7 +30,8 @@ interface MatrixProps {
   catalogCurrent: boolean
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
-  mediaPanel: ReactNode
+  renderMediaRow: (row: CatalogBusinessRow) => ReactNode
+  mediaDirty: boolean
   renderAccess: (row: CatalogBusinessRow) => ReactNode
   editingToggle: ({ id: string } & RetailChange) | null
   busy: boolean
@@ -62,9 +66,9 @@ function supplierCost(row: CatalogBusinessRow, direction: Direction): bigint | n
   return typeof price === 'string' ? parseRubScaled(providerRubLabel(price)) : null
 }
 
-function buySellHeaders(textControls: boolean) {
+function buySellHeaders(controlled: boolean) {
   return <>{['Покупаем', 'Продаём'].map((label) => <th key={label} scope="col">
-    {label}{textControls && <small className="polza-col-unit">₽ за 1 млн токенов</small>}
+    {label}{controlled && <small className="polza-col-unit">₽ за 1 млн токенов</small>}
   </th>)}</>
 }
 
@@ -75,26 +79,35 @@ function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
   return { text: 'подтверждена', ok: true }
 }
 
+/** The trusted backend publishes exactly these catalogue ids for image/video. */
+function publishableMedia(row: CatalogBusinessRow): 'image' | 'video' | null {
+  for (const [media, modelId] of Object.entries(PUBLISHABLE_MEDIA_MODELS)) {
+    if (modelId === 'polza:' + row.upstreamId) return media as 'image' | 'video'
+  }
+  return null
+}
+
 export function PolzaCatalogMatrix({
-  rows, catalogCurrent, group, onGroupChange, mediaPanel, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
+  rows, catalogCurrent, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
   retail, retailError, onOpenRetail,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
 
-  const textControls = group === 'all' || group === 'text'
-  const columns = textControls ? 7 : 5
+  const controlled = controlGroups.includes(group as CatalogGroup) || group === 'all'
   const marginBps = parseMarginPercent(marginInput)
   const categories = useMemo(() => new Map(groupRows(rows).map((entry) => [entry.group, entry.rows.length])), [rows])
   const otherGroups = [...categories.keys()].filter((item) => !primaryGroups.includes(item))
-  const chooseGroup = (value: CatalogGroup | 'all') => { if (onGroupChange(value)) setPage(1) }
-  const grouped = useMemo(() => groupRows(filterRows(rows, search)), [rows, search])
+  const chooseGroup = (value: CatalogGroup | 'all') => { if (onGroupChange(value)) setSearch('') }
+  const grouped = useMemo(() => {
+    const matches = filterRows(rows,search)
+    const pinned = rows.filter(row => row.upstreamId === editingToggle?.id || (mediaDirty && publishableMedia(row) === group))
+    return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
+  }, [rows,search,editingToggle?.id,mediaDirty,group])
   const visibleGroups = useMemo(
     () => (group === 'all' ? grouped : grouped.filter((entry) => entry.group === group)),
     [grouped, group],
   )
   const flat = useMemo(() => visibleGroups.flatMap((entry) => entry.rows), [visibleGroups])
-  const { visible, pages, page: currentPage } = pageSlice(flat, page)
 
   return <section className="polza-matrix" aria-label="Матрица каталога Polza AI">
     <nav className="polza-tabs" aria-label="Категории моделей">
@@ -108,8 +121,11 @@ export function PolzaCatalogMatrix({
       </select>}
     </nav>
     <div className="polza-controls polza-matrix-controls">
-      <label>Поиск<input type="search" disabled={editingToggle !== null} value={search} maxLength={120} placeholder="название или ID модели"
-        onChange={(e) => { setSearch(e.target.value); setPage(1) }} /></label>
+      <label>Поиск модели<input type="search" value={search} maxLength={120} placeholder="название или ID модели"
+        aria-label="Поиск по каталогу"
+        onChange={(e) => setSearch(e.target.value)} /></label>
+      {search && <button type="button" onClick={() => setSearch('')}>Очистить поиск</button>}
+      <small aria-live="polite">Моделей: {flat.length}</small>
       <label>Целевая маржа, %<input inputMode="decimal" maxLength={6} value={marginInput} aria-label="Целевая маржа, процентов"
         placeholder="например 38.77" onChange={(e) => onMarginChange(e.target.value)} /></label>
       <button type="button" disabled={busy || marginBps === null || savedMarginBps === undefined || marginBps === BigInt(savedMarginBps)} onClick={onSaveMargin}>Сохранить маржу</button>
@@ -117,7 +133,6 @@ export function PolzaCatalogMatrix({
       {marginError && <small role="alert">{marginError}</small>}
       <details className="polza-matrix-formula"><summary>Как считается</summary><small>Цена продажи = закупка / (1 − маржа/100), округление вверх до копейки. Для текста вход — запрос и контекст, выход — ответ модели. Расчёт не изменяет активные цены: они меняются только явным применением в строке.</small></details>
     </div>
-    {mediaPanel}
     {rows.length > 0 && <>
       {marginInput.trim() !== '' && marginBps === null && (
         <p role="alert">Маржа должна быть числом от 0 до 100 (не включая 100), не более двух знаков после запятой.</p>
@@ -126,38 +141,38 @@ export function PolzaCatalogMatrix({
       {flat.length > 0 && <div className="polza-table"><table className="polza-text-table">
         <thead><tr>
           <th>Модель · поставщик · дата</th><th className="api-enabled">Показ</th>
-          {textControls && <><th aria-label="Тарифы"><div className="tier-checks tier-head">{PLANS.map((plan) => <span key={plan}>{planLabel[plan]}</span>)}</div></th><th>Изменения</th></>}
-          {buySellHeaders(textControls)}
+          {controlled && <><th aria-label="Тарифы"><div className="tier-checks tier-head">{PLANS.map((plan) => <span key={plan}>{planLabel[plan]}</span>)}</div></th><th>Изменения</th></>}
+          {buySellHeaders(controlled && group !== 'all' && group !== 'image' && group !== 'video')}
           <th>Состояние цены</th>
         </tr></thead>
         {visibleGroups.map(({ group: entry, rows: entryRows }) => {
-          const entryVisible = visible.filter((row) => entryRows.includes(row))
-          if (!entryVisible.length) return null
+          const shown = entryRows.filter((row) => flat.includes(row))
+          if (!shown.length) return null
           return <tbody key={entry}>
-            <tr className="polza-group-row"><th colSpan={columns} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
-            {entryVisible.map((row) => {
+            <tr className="polza-group-row"><th colSpan={controlled ? 7 : 5} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
+            {shown.map((row) => {
+              const media = publishableMedia(row)
+              if (media && group === media) {
+                const rendered = renderMediaRow(row)
+                if (rendered) return rendered
+              }
               const editor = renderAccess(row)
-              return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} textControls={textControls}
+              return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} controlled={controlled}
                 retail={retail} retailError={retailError} onOpenRetail={onOpenRetail}
                 change={editingToggle?.id === row.upstreamId ? editingToggle : undefined} editor={editor} />
             })}
           </tbody>
         })}
       </table></div>}
-      {pages > 1 && <nav className="polza-controls polza-matrix-pages" aria-label="Страницы каталога">
-        <button type="button" disabled={editingToggle !== null || currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Назад</button>
-        <span>Стр. {currentPage} из {pages} ({flat.length} моделей)</span>
-        <button type="button" disabled={editingToggle !== null || currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Вперёд</button>
-      </nav>}
     </>}
   </section>
 }
 
-function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, textControls }: {
+function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, controlled }: {
   row: CatalogBusinessRow
   change?: RetailChange
   editor: ReactNode
-  textControls: boolean
+  controlled: boolean
   busy: boolean
   marginBps: bigint | null
   retail: RetailState | null
@@ -184,13 +199,8 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
           onChange={(event) => onOpenRetail(row, { enabled: event.target.checked })} />
       </label>
       <small>{!entry ? 'Не настроена' : retailActiveLabel(entry)}</small>
-    </div> : !textControls ? (
-      (row.group === 'image' && row.upstreamId === 'bytedance/seedream-4') ||
-      (row.group === 'video' && row.upstreamId === 'grok-imagine-video-1-5')
-      ? <a href="#polza-media-access">Тарифы и цена</a>
-      : <small className="polza-margin-unavailable" title="Запуск этой модели пока не подключён в ИЗО">Только каталог</small>
-    ) : <span className="polza-margin-unavailable" title={retailError || 'Настройки зависят от типа модели'}>—</span>}</td>
-    {textControls && <><td>{eligible && retail ? <div className="tier-checks">{PLANS.map((plan) =>
+    </div> : <span className="polza-margin-unavailable" title={retailError || 'Запуск этой модели пока не подключён в ИЗО'}>Не подключена к генерации в ИЗО</span>}</td>
+    {controlled && <><td>{eligible && retail ? <div className="tier-checks">{PLANS.map((plan) =>
       <label key={plan}><input type="checkbox" checked={activePlans.includes(plan)} disabled={busy}
         aria-label={`Тариф ${plan}: ${row.name}`} onChange={(event) => onOpenRetail(row, { plans: event.target.checked
           ? [...activePlans, plan] : activePlans.filter((current) => current !== plan) })} /><span>{planLabel[plan]}</span></label>

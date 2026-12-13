@@ -1,4 +1,4 @@
-import { AdminPolzaImagePolicy } from './AdminPolzaImagePolicy'
+import { AdminPolzaMediaPolicyRow } from './AdminPolzaImagePolicy'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminFetch } from './adminApi'
 import { RetailAccessEditor } from './adminPolzaRetail'
@@ -9,7 +9,7 @@ import {
 } from './polzaRetailPolicy.ts'
 import { catalogErrorText, catalogStatusText } from './polzaCatalogStatus.ts'
 import {
-  GROUP_ORDER, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
+  GROUP_ORDER, catalogDateLabel, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
 } from './polzaCatalogBusiness.ts'
 import './adminPolza.css'
 
@@ -344,7 +344,15 @@ export default function AdminPolza() {
           window.history.replaceState(window.history.state, '', here)
           return true
         }}
-        mediaPanel={group === 'image' || group === 'video' ? <AdminPolzaImagePolicy key={group} disabled={busy} media={group} marginInput={margin} onDirtyChange={setMediaDirty} /> : null}
+        mediaDirty={mediaDirty}
+        renderMediaRow={(row) => {
+          if (group !== 'image' && group !== 'video') return null
+          return (
+            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={group} row={row}
+              supplierDate={catalogDateLabel(row)} busy={busy || accessSaving}
+              marginInput={margin} onDirtyChange={setMediaDirty} />
+          )
+        }}
         busy={busy || accessSaving}
         marginInput={margin}
         onMarginChange={(value) => { setMargin(value); setMarginError('') }}

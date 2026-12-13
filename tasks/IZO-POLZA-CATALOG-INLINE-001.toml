@@ -1,0 +1,67 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-INLINE-001"
+baseSha = "70a368b7788b040089462aa7fce5522f9166183c"
+goal = "Make catalogue search, pages, and real Polza media offer controls usable directly in the model rows."
+userOutcome = "Visible search, continuous catalogue, distinct Voice/Music/3D, and actual Show/tariff/buy/sell controls on ready model rows."
+beforeScenario = "Pagination and an unrelated media block obscure model access and prices."
+afterScenario = "One continuous search-filtered catalogue with verified explicit per-row publication and no technical form."
+nonGoals = [
+  "No vendor calls, live publication, open media rollout, provider key changes, or ComfyUI changes.",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_video_admin.py",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/context-index.json",
+  "docs/generated/context-index.md",
+  "docs/generated/product-flow-map.json",
+  "docs/generated/product-flow-map.md",
+  "tasks/IZO-POLZA-CATALOG-INLINE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/src/phone/**",
+  "backend/main.py",
+]
+protectedFilesTouched = [
+  "backend/app/api/routers/polza_admin.py",
+]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "feature"
+maxProductionFiles = 6
+maxChangedLines = 1100
+acceptance = [
+  "Continuous catalogue, effective search, unconnected no fake checks, exact ready image/video per-row price+tiers. Existing access does not reprice.",
+]
+requiredEvidence = [
+  "Pinned native and generated gates, admin browser desktop/mobile, image/video policy fixture without paid provider traffic.",
+]
+targetedTests = [
+  "backend/test_polza_video_admin.py",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "frontend/e2e-polza-image-policy-admin.mjs",
+  "frontend/e2e-polza-video-policy-admin.mjs",
+]
+fileGrowthExpectations = [
+  "No growth in giant main; image/video use shared row and trusted server.",
+]
+forbiddenOperations = [
+  "Do not modify live pricing, configuration or spend.",
+]
+rollbackBoundary = "Compatible source only; never rewind retail settings."

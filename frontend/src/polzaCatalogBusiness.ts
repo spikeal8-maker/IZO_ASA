@@ -4,8 +4,18 @@ export type CatalogGroup = (typeof GROUP_ORDER)[number]
 
 export const GROUP_LABELS: Record<CatalogGroup, string> = {
   text: 'Текст', image: 'Изображения', video: 'Видео',
-  audio: 'Аудио', embeddings: 'Эмбеддинги', '3d': '3D',
+  // Audio here is speech/transcription only; music generation has its own label.
+  audio: 'Аудио · речь', embeddings: 'Эмбеддинги', '3d': '3D',
   music: 'Музыка', classification: 'Классификация', other: 'Другое',
+}
+
+// Models IZO can actually publish for image/video generation. The trusted
+// backend owns these ids (polza_image_quote.MODEL_ID, polza_video_studio.MODEL);
+// the admin UI only matches catalogue rows against them and never invents a
+// different user-facing identity.
+export const PUBLISHABLE_MEDIA_MODELS: Readonly<Record<'image' | 'video', string>> = {
+  image: 'polza:bytedance/seedream-4',
+  video: 'polza:grok-imagine-video-1-5',
 }
 
 export const UNIT_LABELS: Record<string, string> = {

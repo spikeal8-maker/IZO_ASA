@@ -47,7 +47,7 @@ try {
   await ready()
   const browser = await chromium.launch()
   try {
-    for (const viewport of [{ width: 1440, height: 960 }, { width: 360, height: 844 }]) {
+    for (const viewport of [{ width: 1880, height: 962 }, { width: 360, height: 844 }]) {
       putBodies = 0
       pricingRevision = 3
       savedPricingRows = []
@@ -147,14 +147,13 @@ try {
       const embed = page.locator('tr', { hasText: 'acme/embed' })
       await embed.locator('td.polza-cell-buy').getByText('2.40 ₽', { exact: true }).waitFor()
       await embed.locator('td.polza-cell-sell').getByText('4.00 ₽', { exact: true }).waitFor()
-      await embed.getByText('Только каталог').waitFor()
+      await embed.getByText('Не подключена к генерации в ИЗО').waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
       const sttRow = page.locator('tr', { hasText: 'acme/stt' })
       await sttRow.locator('td.polza-cell-buy').getByText('1.25 ₽', { exact: true }).waitFor()
       await sttRow.locator('td.polza-cell-sell').getByText('2.09 ₽', { exact: true }).waitFor()
-      await sttRow.getByText('Только каталог').waitFor()
+      await sttRow.getByText('Не подключена к генерации в ИЗО').waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Видео/ }).click()
-      await page.getByRole('heading', { name: 'Видео через Пользу ИИ' }).waitFor()
       const vidRow = page.locator('tr', { hasText: 'acme/vid' })
       await vidRow.locator('td.polza-cell-buy').getByText('0.50 ₽', { exact: true }).waitFor()
       await vidRow.locator('td.polza-cell-sell').getByText('0.84 ₽', { exact: true }).waitFor()
@@ -236,14 +235,19 @@ try {
       assert.equal(retailWrites, 2)
       changedQuote = false
 
-      // 12. Pagination stays bounded and page 2 works without writes.
+      // 12. The complete catalogue is searchable and scrollable without paging.
       paginationFixture = true
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
-      const pages = page.getByRole('navigation', { name: 'Страницы каталога' })
-      await pages.getByRole('button', { name: 'Вперёд' }).click()
-      await pages.getByText(/^Стр. 2 /).waitFor()
-      assert.equal(putBodies, 0)
-      await pages.getByRole('button', { name: 'Назад' }).click()
+      const last = matrix.getByText('Page model 30', { exact: true })
+      await last.scrollIntoViewIfNeeded()
+      assert.equal(await last.isVisible(), true)
+      assert.equal(await matrix.getByRole('button', { name: 'Вперёд', exact: true }).count(),0)
+      const search = matrix.getByRole('searchbox')
+      await search.fill('Page model 30')
+      assert.equal(await last.isVisible(),true)
+      assert.equal(await matrix.getByText('Page model 29',{exact:true}).count(),0)
+      await matrix.getByRole('button',{name:'Очистить поиск'}).click()
+      assert.equal(putBodies,0)
       const old = 'polza:deepseek/v4-chat'
       await row.getByRole('checkbox', { name: /Тариф plus:/ }).check()
       await row.getByText('Цена не изменится', { exact: true }).waitFor()

@@ -8,6 +8,7 @@ import re
 from collections.abc import Awaitable, Callable
 from contextlib import closing
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -258,6 +259,30 @@ def create_polza_admin_router(
         except (ValueError, PolzaCatalogError):
             return state | {"supplierRub": None, "catalogRevision": None, "pricingObservedAt": None}
 
+    def media_quick_policy(conn: Any, raw: Any, previous: dict, *, video: bool) -> Any:
+        # Keep the older full policy contract. Inline UI sends only the operator's three fields.
+        if type(raw) is not dict or set(raw) != {"enabled", "plans", "retailRub"}:
+            return raw
+        full = {**previous, **raw}
+        if raw["enabled"] is not True:
+            return full
+        if not full.get("creditRub"):
+            try:
+                credit = Decimal(str(deps.openrouter_economy_settings()["tokenRub"]))
+                if not credit.is_finite() or not Decimal("0.01") <= credit <= Decimal(100000):
+                    raise ValueError
+                full["creditRub"] = format(credit.quantize(Decimal("0.00000001")).normalize(), "f")
+            except (AttributeError, ArithmeticError, KeyError, TypeError, ValueError):
+                raise HTTPException(503, "POLZA_MEDIA_ECONOMY_UNAVAILABLE") from None
+        if not full.get("supplierCapRub"):
+            try:
+                limit = (polza_video_sale.confirmed_quote(conn).highest_known_clip_rub if video
+                         else polza_image_quote.supplier_image_quote(conn)[0])
+            except (ValueError, PolzaCatalogError):
+                raise HTTPException(422, "POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED") from None
+            full["supplierCapRub"] = format(limit, "f")
+        return full
+
     @router.get("/image-policy")
     async def get_image_policy(request: Request) -> JSONResponse:
         deps.require_admin(request)
@@ -274,6 +299,11 @@ def create_polza_admin_router(
         with closing(deps.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
+                if type(payload.get("policy")) is dict and set(payload["policy"]) == {"enabled", "plans", "retailRub"}:
+                    current = polza_image_policy_admin.read_policy(conn)
+                    if payload.get("revision") != current["revision"]:
+                        raise HTTPException(409, "POLZA_IMAGE_CONFIG_STALE")
+                    payload = {**payload, "policy": media_quick_policy(conn, payload["policy"], current["policy"], video=False)}
                 state = polza_image_policy_admin.save_policy(
                     conn, payload, now_iso=datetime.now(timezone.utc).isoformat(),
                     audit=lambda policy: audit(conn, actor, "image_policy_saved", request, policy),
@@ -312,6 +342,11 @@ def create_polza_admin_router(
         with closing(deps.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
+                if type(payload.get("policy")) is dict and set(payload["policy"]) == {"enabled", "plans", "retailRub"}:
+                    current_rev, policy = polza_video_sale.read_policy(conn)
+                    if payload["revision"] != current_rev:
+                        raise HTTPException(409, "VIDEO_POLICY_STALE")
+                    payload = {**payload, "policy": media_quick_policy(conn, payload["policy"], policy, video=True)}
                 updated = polza_video_sale.write_policy(
                     conn,payload["revision"],payload["policy"],now_iso=datetime.now(timezone.utc).isoformat(),
                     audit=lambda policy:audit(conn,actor,"video_policy_saved",request,policy),
