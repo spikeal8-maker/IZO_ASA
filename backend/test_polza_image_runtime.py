@@ -70,6 +70,56 @@ def job(admitted, tmp_path):
     return step, connect
 
 
+def test_nano_worker_uses_persisted_model_through_resume_and_receipt(job, monkeypatch, tmp_path):
+    from app.services import polza_image_runtime as runtime
+    from app.services.polza_image_quote import NANO_BANANA_ID
+    from app.integrations.polza_media import NANO_BANANA_MODEL
+    from app.services.polza_image_dispatch import MARKER
+
+    _, connect = job
+    with connect() as db:
+        db.execute("""UPDATE token_ledger
+            SET meta_json=json_set(meta_json,'$.billing.model_id',?,'$.billing.quote_rub','2.9')
+            WHERE id='l1'""", (NANO_BANANA_ID,))
+    routes = []
+    first, resumed = Fake(cost=Decimal("2.90")), Fake(cost=Decimal("2.90"))
+    fixtures = iter((first, resumed))
+
+    def build_transport(*, api_key, model):
+        routes.append(model)
+        return next(fixtures)
+
+    def save(image, stem):
+        path = tmp_path / (stem + ".png")
+        image.save(path)
+        return path
+
+    def thumbnail(path):
+        thumb = path.with_suffix(".thumb.png")
+        with Image.open(path) as image:
+            image.thumbnail((8, 8))
+            image.save(thumb)
+        return thumb
+
+    monkeypatch.setattr(runtime, "PolzaImagePrivateTransport", build_transport)
+    def step():
+        return asyncio.run(runtime.advance_from_app(connect, lambda: "fixture_only", save, thumbnail,
+                                                    "job_1", "u1", "Green"))
+
+    assert step().status == "awaiting_provider"
+    done = step()
+    assert done.status == "ready" and done.cost_rub == Decimal("2.90")
+    assert done.files.image_path.name == "job_1_polza.png"
+    assert routes == [NANO_BANANA_MODEL, NANO_BANANA_MODEL]
+    assert first.calls == [("POST", "Green")]
+    assert resumed.calls == [("GET", "gen_9876543210123456789"), ("GET artifact", "gen_9876543210123456789")]
+    with connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM token_ledger").fetchone() == (1,)
+        record = json.loads(db.execute("SELECT meta_json FROM token_ledger WHERE id='l1'").fetchone()[0])
+    assert record["billing"]["model_id"] == NANO_BANANA_ID
+    assert record[MARKER]["actual_rub"] == "2.9"
+
+
 def test_restarted_worker_uses_stored_supplier_id_then_writes_owned_image(job):
     step, connect = job
     first = Fake()

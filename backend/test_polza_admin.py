@@ -63,7 +63,8 @@ def admin_app(tmp_path):
     def record(*args, **kwargs):
         audit.append(kwargs["after"])
     deps = SimpleNamespace(db=db, require_admin=require_admin, secret_get=store.get,
-                           secret_set=store.set, secret_delete=store.delete, record_audit=record)
+                           secret_set=store.set, secret_delete=store.delete, record_audit=record,
+                           openrouter_economy_settings=lambda: {"tokenRub":"0.5"})
     def client():
         app = FastAPI()
         app.include_router(create_polza_admin_router(deps, probe), prefix="/api/admin")
@@ -239,6 +240,43 @@ def test_admin_image_policy_no_secret_reads_and_guards(admin_app):
     assert off.status_code==200 and not client.get(PATH).json()["policy"]["enabled"]
     assert calls == []
     with pytest.raises(ValueError,match="DISABLED"): quote.quote_image(db(),plan="plus")
+
+
+def test_nano_banana_admin_policy_is_model_scoped_and_closed_by_default(admin_app, monkeypatch):
+    from backend.app.services import polza_image_quote as quote
+    from backend.app.services.polza_catalog import save_refreshed
+    from datetime import datetime, timezone
+
+    factory, _, audit, calls, db = admin_app
+    api = factory()
+    path = "/api/admin/polza/image-policy"
+    params = {"model": quote.NANO_BANANA_ID}
+    for key in ("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED", "IZO_POLZA_IMAGE_ADMISSION_ENABLED"):
+        monkeypatch.delenv(key, raising=False)
+
+    assert api.get(path, params=params, headers={"Authorization": "wrong"}).status_code == 403
+    assert api.get(path, params={"model": "polza:a/b"}).status_code == 422
+    with db() as c:
+        save_refreshed(c,[dict(id=quote.NANO_BANANA_ID,upstreamId=quote.NANO_BANANA_ID.removeprefix("polza:"),
+            provider="polza",modelType="image",currency="RUB",pricingConditional=False,
+            quotedUnits=[dict(unit="per_request",amount="2.90")])],now=datetime.now(timezone.utc).isoformat())
+    default = api.get(path).json()
+    initial = api.get(path, params=params).json()
+    assert initial["supplierRub"] == "2.90" and initial["routeReady"] is False
+    assert not initial["policy"]["enabled"]
+    body = {"revision":initial["revision"],"policy":{"enabled":True,"plans":["plus"],"retailRub":"4.84"}}
+    assert api.put(path, params=params, json=body).status_code == 503
+    monkeypatch.setenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED", "1")
+    assert api.put(path, params=params, json=body).status_code == 503
+    monkeypatch.setenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", "1")
+    assert api.put(path, params=params, json=body, headers={"Authorization":"wrong"}).status_code == 403
+    enabled = api.put(path, params=params, json=body)
+    assert enabled.status_code == 200 and enabled.json()["model"] == quote.NANO_BANANA_ID
+    assert enabled.json()["routeReady"] is True and enabled.json()["policy"]["plans"] == ["plus"]
+    assert enabled.json()["policy"]["creditRub"] == "0.5" and enabled.json()["policy"]["supplierCapRub"] == "2.9"
+    assert audit[-1]["model"] == quote.NANO_BANANA_ID and calls == []
+    assert api.get(path).json() == default
+    assert api.put(path, params=params, json=body).status_code == 409
 
 
 def test_recommended_draft_checks_current_catalog_before_write(admin_app):

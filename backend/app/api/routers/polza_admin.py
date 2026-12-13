@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import asyncio
 import json
 import re
@@ -253,8 +254,11 @@ def create_polza_admin_router(
         return result({"catalog": state})
 
     def image_state(conn: Any, state: dict) -> dict:
+        if state["model"] == polza_image_quote.NANO_BANANA_ID:
+            state = state | {"routeReady": os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") == "1"
+                             and os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") == "1"}
         try:
-            cost, revision, observed = polza_image_quote.supplier_image_quote(conn)
+            cost, revision, observed = polza_image_quote.supplier_image_quote(conn, model_id=state["model"])
             return state | {"supplierRub": format(cost, "f"), "catalogRevision": revision, "pricingObservedAt": observed}
         except (ValueError, PolzaCatalogError):
             return state | {"supplierRub": None, "catalogRevision": None, "pricingObservedAt": None}
@@ -265,7 +269,7 @@ def create_polza_admin_router(
     def is_inline_media(raw: Any) -> bool:
         return type(raw) is dict and set(raw) in (inline_media_fields, reprice_media_fields)
 
-    def media_quick_policy(conn: Any, raw: dict, previous: dict, *, video: bool) -> dict:
+    def media_quick_policy(conn: Any, raw: dict, previous: dict, *, video: bool, model_id: str = polza_image_quote.MODEL_ID) -> dict:
         reprice = "repriceSupplierRub" in raw
         full = previous | {key: raw[key] for key in inline_media_fields}
         if reprice and (not previous.get("retailRub") or raw["enabled"] is not previous["enabled"]
@@ -286,7 +290,7 @@ def create_polza_admin_router(
         if reprice or not full.get("supplierCapRub"):
             try:
                 limit = (polza_video_sale.confirmed_quote(conn).highest_known_clip_rub if video
-                         else polza_image_quote.supplier_image_quote(conn)[0])
+                         else polza_image_quote.supplier_image_quote(conn, model_id=model_id)[0])
             except (ValueError, PolzaCatalogError):
                 raise HTTPException(422, "POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED") from None
             if reprice:
@@ -302,9 +306,10 @@ def create_polza_admin_router(
     @router.get("/image-policy")
     async def get_image_policy(request: Request) -> JSONResponse:
         deps.require_admin(request)
+        model_id = request.query_params.get("model", polza_image_quote.MODEL_ID)
         with closing(deps.db()) as conn:
             try:
-                return result(image_state(conn, polza_image_policy_admin.read_policy(conn)))
+                return result(image_state(conn, polza_image_policy_admin.read_policy(conn, model_id=model_id)))
             except polza_image_policy_admin.ImagePolicyError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
 
@@ -312,17 +317,24 @@ def create_polza_admin_router(
     async def put_image_policy(request: Request) -> JSONResponse:
         actor = deps.require_admin(request)
         payload = await read_json(request, 4096)
+        model_id = request.query_params.get("model", polza_image_quote.MODEL_ID)
+        if model_id == polza_image_quote.NANO_BANANA_ID and isinstance(payload.get("policy"), dict) and payload["policy"].get("enabled") is True:
+            if (os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") != "1"
+                    or os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1"):
+                raise HTTPException(503, "POLZA_IMAGE_ROUTE_DISABLED")
         with closing(deps.db()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 if is_inline_media(payload.get("policy")):
-                    current = polza_image_policy_admin.read_policy(conn)
+                    current = polza_image_policy_admin.read_policy(conn, model_id=model_id)
                     if payload.get("revision") != current["revision"]:
                         raise HTTPException(409, "POLZA_IMAGE_CONFIG_STALE")
-                    payload = {**payload, "policy": media_quick_policy(conn, payload["policy"], current["policy"], video=False)}
+                    payload = {**payload, "policy": media_quick_policy(conn, payload["policy"], current["policy"], video=False, model_id=model_id)}
                 state = polza_image_policy_admin.save_policy(
                     conn, payload, now_iso=datetime.now(timezone.utc).isoformat(),
-                    audit=lambda policy: audit(conn, actor, "image_policy_saved", request, policy),
+                    audit=lambda policy: audit(conn, actor, "image_policy_saved", request,
+                        policy if model_id == polza_image_quote.MODEL_ID else policy | {"model": model_id}),
+                    model_id=model_id,
                 )
                 return result(image_state(conn, state))
             except polza_image_policy_admin.ImagePolicyError as exc:

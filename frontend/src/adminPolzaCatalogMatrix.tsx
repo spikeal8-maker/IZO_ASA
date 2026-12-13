@@ -31,7 +31,7 @@ interface MatrixProps {
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
   renderMediaRow: (row: CatalogBusinessRow, media: 'image' | 'video') => ReactNode
-  mediaDirty: Readonly<Record<'image' | 'video', boolean>>
+  mediaDirty: Readonly<Record<string, boolean>>
   renderAccess: (row: CatalogBusinessRow) => ReactNode
   editingToggle: ({ id: string } & RetailChange) | null
   busy: boolean
@@ -81,8 +81,8 @@ function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
 
 /** The trusted backend publishes exactly these catalogue ids for image/video. */
 function publishableMedia(row: CatalogBusinessRow): 'image' | 'video' | null {
-  for (const [media, modelId] of Object.entries(PUBLISHABLE_MEDIA_MODELS)) {
-    if (modelId === 'polza:' + row.upstreamId) return media as 'image' | 'video'
+  for (const [media, modelIds] of Object.entries(PUBLISHABLE_MEDIA_MODELS)) {
+    if (modelIds.includes('polza:' + row.upstreamId)) return media as 'image' | 'video'
   }
   return null
 }
@@ -109,7 +109,7 @@ export function PolzaCatalogMatrix({
     const matches = filterRows(rows,search)
     const pinned = rows.filter(row => {
       const media = publishableMedia(row)
-      return row.upstreamId === editingToggle?.id || (media !== null && mediaDirty[media])
+      return row.upstreamId === editingToggle?.id || (media !== null && mediaDirty['polza:' + row.upstreamId])
     })
     return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
   }, [rows,search,editingToggle?.id,mediaDirty,group])

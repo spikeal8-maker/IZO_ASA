@@ -23,6 +23,7 @@ IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 SOCKET = Path("/run/izo-polza-image/polza-image.sock")
 UID, GID = 10012, 10001
 MODEL = "bytedance/seedream-4"
+NANO_BANANA = "google/gemini-2.5-flash-image"
 ID = re.compile(r"(?:aig_[A-Za-z0-9_-]{1,96}|gen_[0-9]{8,32})\Z")
 KEY = re.compile(r"Bearer pza_[A-Za-z0-9_-]{8,508}\Z")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -62,9 +63,14 @@ def validate_body(raw: bytes) -> None:
     root = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
     if not isinstance(root, dict) or set(root) != {"model", "input", "async"} or root["async"] is not True:
         raise ValueError("bad shape")
-    inp = root["input"]
-    if (root["model"] != MODEL or not isinstance(inp, dict) or set(inp) != {"prompt", "aspect_ratio", "image_resolution"}
-            or inp["aspect_ratio"] != "1:1" or inp["image_resolution"] != "1K"):
+    inp, model = root["input"], root["model"]
+    fields = {"prompt", "aspect_ratio"}
+    if model == MODEL:
+        fields.add("image_resolution")
+    elif model != NANO_BANANA:
+        raise ValueError("bad model or input")
+    if (not isinstance(inp, dict) or set(inp) != fields or inp["aspect_ratio"] != "1:1"
+            or (model == MODEL and inp["image_resolution"] != "1K")):
         raise ValueError("bad model or input")
     prompt = inp["prompt"]
     if type(prompt) is not str or not prompt.strip() or len(prompt) > 1200 or CONTROL.search(prompt):
@@ -129,7 +135,7 @@ def forward(method: str, path: str, auth: str, body: bytes | None) -> tuple[int,
 def image_target(payload: bytes, supplier_id: str) -> str:
     row = json.loads(payload, object_pairs_hook=_unique)
     if (not isinstance(row, dict) or row.get("object") != "media.generation" or row.get("id") != supplier_id
-            or row.get("model") != MODEL or row.get("status") != "completed"):
+            or row.get("model") not in (MODEL, NANO_BANANA) or row.get("status") != "completed"):
         raise ValueError("unverified image record")
     data = row.get("data")
     if isinstance(data, list) and len(data) == 1:

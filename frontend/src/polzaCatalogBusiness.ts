@@ -13,9 +13,9 @@ export const GROUP_LABELS: Record<CatalogGroup, string> = {
 // backend owns these ids (polza_image_quote.MODEL_ID, polza_video_studio.MODEL);
 // the admin UI only matches catalogue rows against them and never invents a
 // different user-facing identity.
-export const PUBLISHABLE_MEDIA_MODELS: Readonly<Record<'image' | 'video', string>> = {
-  image: 'polza:bytedance/seedream-4',
-  video: 'polza:grok-imagine-video-1-5',
+export const PUBLISHABLE_MEDIA_MODELS: Readonly<Record<'image' | 'video', readonly string[]>> = {
+  image: ['polza:bytedance/seedream-4', 'polza:google/gemini-2.5-flash-image'],
+  video: ['polza:grok-imagine-video-1-5'],
 }
 
 export const UNIT_LABELS: Record<string, string> = {

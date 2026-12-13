@@ -75,6 +75,19 @@ def test_wrong_owner_fingerprint_ledger_or_quote_cannot_dispatch(admitted,change
     assert fence.claim(conn,**p).action=="send"
 
 
+def test_dispatch_binds_explicit_model_to_the_persisted_charge(admitted):
+    conn, p = admitted
+    with pytest.raises(ValueError, match="RESERVATION_MISMATCH"):
+        fence.claim(conn, **(p | {"model_id": fence.NANO_BANANA_ID}))
+    with conn() as c:
+        c.execute("UPDATE token_ledger SET meta_json=json_set(meta_json,'$.billing.model_id',?) WHERE id='l1'",
+                  (fence.NANO_BANANA_ID,))
+    with pytest.raises(ValueError, match="RESERVATION_MISMATCH"):
+        fence.claim(conn, **p)
+    assert fence.claim(conn, **(p | {"model_id": fence.NANO_BANANA_ID})).action == "send"
+    assert fence.claim(conn, **(p | {"model_id": fence.NANO_BANANA_ID})).action == "hold"
+
+
 def test_reconciliation_without_cost_is_not_free_and_second_receipt_is_not_applied(admitted):
     conn,p=admitted
     token=fence.claim(conn,**p).token

@@ -50,6 +50,17 @@ def test_readiness_distinguishes_disabled_submit_from_liveness(monkeypatch):
         assert not calls and reply[0][0] == (204 if enabled else 503)
 
 
+def test_nano_banana_relay_accepts_only_reviewed_text_image_contract():
+    request = {"model": "google/gemini-2.5-flash-image", "input": {"prompt": "blue square", "aspect_ratio": "1:1"}, "async": True}
+    relay.validate_body(json.dumps(request).encode())
+    for bad in ({"image_resolution": "1K"}, {"images": []}, {"aspect_ratio": "16:9"}):
+        with pytest.raises(ValueError):
+            relay.validate_body(json.dumps(request | {"input": request["input"] | bad}).encode())
+    status = json.dumps({"object": "media.generation", "id": "aig_fixture1", "model": request["model"],
+        "status": "completed", "data": {"url": "https://s3.polza.ai/f/123/aig_fixture1.png"}}).encode()
+    assert relay.image_target(status, "aig_fixture1") == "/f/123/aig_fixture1.png"
+
+
 def test_only_canonical_body_post_and_exact_status_get_forward_once(monkeypatch):
     calls, replies = simulate(monkeypatch,"POST",relay.PATH)
     assert calls == [("POST",relay.PATH,AUTH,BODY)] and replies[0][0] == 201

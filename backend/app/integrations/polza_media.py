@@ -15,6 +15,14 @@ import httpx
 from .polza import POLZA_BASE_URL, PolzaTransportError, extract_polza_actual_cost_rub
 
 IMAGE_MODEL = "bytedance/seedream-4"
+NANO_BANANA_MODEL = "google/gemini-2.5-flash-image"
+_IMAGE_MODELS = frozenset({IMAGE_MODEL, NANO_BANANA_MODEL})
+
+
+def _checked_model(value: str) -> str:
+    if type(value) is not str or value not in _IMAGE_MODELS:
+        raise ValueError("POLZA_MEDIA_MODEL_INVALID")
+    return value
 SOCKET_PATH = "/run/izo-polza-image/polza-image.sock"
 SOCKET_ENV = "IZO_POLZA_IMAGE_UNIX_SOCKET"
 RELAY_ORIGIN = "http://polza-image-relay.invalid/api/v1"
@@ -53,7 +61,7 @@ def _result_url(value: object) -> str:
     return value
 
 
-def parse_image_status(payload: object, *, expected_id: str | None = None) -> PolzaImageStatus:
+def parse_image_status(payload: object, *, expected_id: str | None = None, expected_model: str = IMAGE_MODEL) -> PolzaImageStatus:
     """Parse documented fields without pretending a missing RUB receipt is free."""
     if not isinstance(payload, dict) or payload.get("object") != "media.generation":
         raise ValueError("POLZA_MEDIA_PAYLOAD_INVALID")
@@ -61,7 +69,7 @@ def parse_image_status(payload: object, *, expected_id: str | None = None) -> Po
     if expected_id is not None and media_id != _checked_id(expected_id):
         raise ValueError("POLZA_MEDIA_ID_MISMATCH")
     status = payload.get("status")
-    if not isinstance(status, str) or status not in _STATES or payload.get("model") != IMAGE_MODEL:
+    if not isinstance(status, str) or status not in _STATES or payload.get("model") != _checked_model(expected_model):
         raise ValueError("POLZA_MEDIA_STATUS_OR_MODEL_INVALID")
     cost = extract_polza_actual_cost_rub(payload)
     if status != "completed":
@@ -129,7 +137,8 @@ def submit_evidence(error: Exception) -> dict[str, str | int]:
 class PolzaImageMockTransport:
     """Executable contract proof, not a live vendor client or a job worker."""
 
-    def __init__(self, transport: httpx.MockTransport):
+    def __init__(self, transport: httpx.MockTransport, *, model: str = IMAGE_MODEL):
+        self._model = _checked_model(model)
         if type(transport) is not httpx.MockTransport:
             raise TypeError("POLZA_MEDIA_MOCK_TRANSPORT_REQUIRED")
         self._transport = transport
@@ -165,15 +174,18 @@ class PolzaImageMockTransport:
 
     async def submit(self, prompt: str) -> PolzaImageStatus:
         validate_image_prompt(prompt)
-        payload = await self._request("POST", "", {"model": IMAGE_MODEL, "input": {"prompt": prompt.strip(), "aspect_ratio": "1:1", "image_resolution": "1K"}, "async": True})
+        inputs = {"prompt": prompt.strip(), "aspect_ratio": "1:1"}
+        if self._model == IMAGE_MODEL:
+            inputs["image_resolution"] = "1K"
+        payload = await self._request("POST", "", {"model": self._model, "input": inputs, "async": True})
         try:
-            return parse_image_status(payload)
+            return parse_image_status(payload, expected_model=self._model)
         except (PolzaTransportError, ValueError) as exc:
             raise _MediaWireError("POLZA_MEDIA_SUBMIT_OUTCOME_UNKNOWN", stage="ack_shape_invalid") from exc
 
     async def status(self, media_id: str) -> PolzaImageStatus:
         payload = await self._request("GET", "/" + _checked_id(media_id))
-        return parse_image_status(payload, expected_id=media_id)
+        return parse_image_status(payload, expected_id=media_id, expected_model=self._model)
 
 
 def validate_image_prompt(prompt: str) -> None:
@@ -184,7 +196,8 @@ def validate_image_prompt(prompt: str) -> None:
 class PolzaImagePrivateTransport(PolzaImageMockTransport):
     """The only live transport: the operator-mounted same-host private Unix socket."""
 
-    def __init__(self, *, api_key: str):
+    def __init__(self, *, api_key: str, model: str = IMAGE_MODEL):
+        self._model = _checked_model(model)
         if os.getenv(SOCKET_ENV) != SOCKET_PATH or not hasattr(socket, "AF_UNIX"):
             raise PolzaTransportError("POLZA_IMAGE_RELAY_OFFLINE")
         if type(api_key) is not str or not _KEY.fullmatch(api_key):

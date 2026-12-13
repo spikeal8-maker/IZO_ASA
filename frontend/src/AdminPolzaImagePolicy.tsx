@@ -6,12 +6,13 @@ import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './pol
 const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
 type Tier = typeof tiers[number][0]
 type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
-type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null}
+type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean}
 const errors: Record<string,string> = {
   POLZA_IMAGE_CONFIG_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
   VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Попробуйте обновить.',
   POLZA_MEDIA_SUPPLIER_PRICE_CHANGED:'Цена поставщика изменилась. Обновите страницу и проверьте расчёт.',
   POLZA_MEDIA_REPRICE_SEPARATE:'Примените новую цену отдельно от показа и тарифов.',
+  POLZA_IMAGE_ROUTE_DISABLED:'Генерация этой моделью ещё не включена.',
   POLZA_MEDIA_ECONOMY_UNAVAILABLE:'Не подтверждён курс токена ИЗО.',
   POLZA_MEDIA_SUPPLIER_PRICE_UNCONFIRMED:'Не подтверждена цена поставщика.',
   POLZA_IMAGE_ABOVE_CONFIGURED_PRICE:'Цена поставщика выше сохранённого предела.',
@@ -19,16 +20,17 @@ const errors: Record<string,string> = {
 }
 export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,onDirtyChange}: {
   media:'image'|'video'; row:{upstreamId:string;name:string;supplier?:string}; supplierDate:string
-  busy:boolean; marginInput:string; onDirtyChange:(media:'image'|'video',dirty:boolean)=>void
+  busy:boolean; marginInput:string; onDirtyChange:(model:string,dirty:boolean)=>void
 }) {
-  const video=media==='video', route='/admin/polza/'+media+'-policy', model='polza:'+row.upstreamId
+  const video=media==='video', model='polza:'+row.upstreamId
+  const route='/admin/polza/'+media+'-policy'+(!video&&model!=='polza:bytedance/seedream-4'?'?model='+encodeURIComponent(model):'')
   const [state,setState]=useState<State|null>(null)
   const [draft,setDraft]=useState<Policy|null>(null)
   const [notice,setNotice]=useState('')
   const [saving,setSaving]=useState(false)
   const running=useRef(false)
   const dirty=!!state && !!draft && (draft.enabled!==state.policy.enabled || draft.plans.join(',')!==state.policy.plans.join(','))
-  useEffect(()=>onDirtyChange(media,dirty),[media,dirty,onDirtyChange])
+  useEffect(()=>onDirtyChange(model,dirty),[model,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
     void adminFetch(route,{signal:controller.signal}).then(async res=>{
@@ -51,7 +53,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const reprice=!dirty && !!current && cost!==null && suggested!==null && price!==null && (parseRubScaled(price)!==parseRubScaled(current) ||
     (currentCap!==null && cost>currentCap))
   const stop=busy || saving || !state || !draft || (!dirty && !reprice) ||
-    (draft.enabled && (!draft.plans.length || cost===null || !price))
+    (draft.enabled && (state.routeReady===false || !draft.plans.length || cost===null || !price))
   async function save(){
     if(stop || running.current || !state || !draft)return
     running.current=true;setSaving(true);setNotice('')
@@ -69,11 +71,11 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const sale=parseRubScaled(price), saved=parseRubScaled(current)
   const selling=sale===null ? null : formatRubTwoDecimals(sale)
   const unit=video?'за ролик 1 с, 480p':'за изображение'
-  const hint=notice || (draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
+  const hint=notice || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
   return <tr className="polza-media-policy-row" data-media={media} aria-busy={saving}>
     <td className="polza-cell-model"><strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
     <td className="api-enabled">{draft && <label className="polza-publish-toggle">
-      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving}
+      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||(state?.routeReady===false&&!draft.enabled)}
         onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></label>}</td>
     <td>{draft && <div className="tier-checks">{tiers.map(([key,label])=><label key={key}>
       <input type="checkbox" aria-label={`Тариф ${key}: ${row.name}`} checked={draft.plans.includes(key)} disabled={busy||saving}

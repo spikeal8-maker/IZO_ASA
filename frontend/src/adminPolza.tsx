@@ -145,9 +145,9 @@ export default function AdminPolza() {
   const [editing, setEditing] = useState<({ id: string } & RetailChange) | null>(null)
   const [accessDirty, setAccessDirty] = useState(false)
   const [accessSaving, setAccessSaving] = useState(false)
-  const [mediaDirty, setMediaDirty] = useState({image:false, video:false})
-  const onMediaDirty = useCallback((media: 'image' | 'video', dirty: boolean) => {
-    setMediaDirty(previous => previous[media] === dirty ? previous : {...previous, [media]:dirty})
+  const [mediaDirty, setMediaDirty] = useState<Record<string, boolean>>({})
+  const onMediaDirty = useCallback((model: string, dirty: boolean) => {
+    setMediaDirty(previous => Boolean(previous[model]) === dirty ? previous : {...previous, [model]:dirty})
   }, [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [health, setHealth] = useState<ProviderHealth | null>(null)
@@ -345,9 +345,9 @@ export default function AdminPolza() {
         onGroupChange={(value) => {
           if (accessSaving) return false
           if (value === group) return false
-          if ((accessDirty || mediaDirty.image || mediaDirty.video) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
+          if ((accessDirty || Object.values(mediaDirty).some(Boolean)) && !window.confirm('В этом разделе есть несохранённые настройки модели. Отменить изменения и перейти?')) return false
           setAccessDirty(false)
-          setMediaDirty({image:false, video:false})
+          setMediaDirty({})
           setGroup(value)
           setEditing(null)
           const here = new URL(window.location.href)
