@@ -87,7 +87,7 @@ const videoModel = {
   supportedAspectRatios: ['16:9', '9:16'],
   supportedDurations: [4, 6],
   generateAudio: true,
-  publicPricing: { fromTokens: 7 },
+  publicPricing: { fromTokens: 7.24 },
 }
 
 async function mockApi(page, { authenticated = true } = {}) {
@@ -343,7 +343,7 @@ async function run() {
         await page.locator('.profile-video-catalog > details').first().locator(':scope > summary').click()
         const modelRow = page.locator('.profile-video-model-row').first()
         await modelRow.waitFor()
-        assert(await modelRow.getByText('от 7 ток.').isVisible(), 'Compact video model price is missing')
+        assert(await modelRow.getByText('от 7,2 ток.').isVisible(), 'Compact video model price is missing')
         assert(!(await modelRow.getByText(videoModel.description).isVisible()), 'Full video model description is open by default')
         await modelRow.locator('.profile-video-model-details > summary').click()
         assert(await modelRow.getByText(videoModel.description).isVisible(), 'Full video model description did not open')

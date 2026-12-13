@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent, type Dispatch, type SetStateActi
 import { ArrowRight, Copy, KeyRound, Link as LinkIcon, Lock, LogOut, Plus, Save, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, Upload, WandSparkles, X } from 'lucide-react'
 import { changePasswordV2, type AuthStatusV2, type MeV2 } from './authV2'
 import { DEFAULT_TARIFFS, SERVER_MODEL_OPTION, avatarPresets, formatModelCount, modelAccessOption, modelModeOrder, modelPublicInfo, modelReleaseLabel, qualityPresetLabels, qualityPresets, tariffKeys, type ModelModeKey, type ModelOption, type QualityPreset, type TariffConfig, type TariffKey, type TariffModelDefaults, type UserModelAccess } from './profileSupport'
-import { imageTokenVisualKind, tokenVisualClass, tokenVisualLabel, videoTokenVisualKind } from './tokenVisual'
+import { imageTokenVisualKind, profileModelRate, tokenVisualClass, tokenVisualLabel, videoTokenVisualKind } from './tokenVisual'
 import './profileAccount.css'
 
 type ProfileTab = 'profile' | 'tariffs' | 'earn' | 'models'
@@ -859,16 +859,16 @@ export default function ProfilePage({
 
           {profileTab === 'models' && <>
             <section className="profile-section">
-              <div className="profile-model-summary"><article className="profile-card profile-stat-card"><span>Баланс токенов</span><strong>{tokenBalance}</strong><small>токенов</small></article><article className="profile-card profile-stat-card"><span>Дневной лимит</span><strong>{dailyAvailable} / {dailyLimit}</strong><small>потрачено {dailyUsed}</small></article><article className="profile-card profile-stat-card"><span>Выбрано качество</span><strong>{qualityPresetLabels[selectedQuality]}</strong><small>{selectedModel.label}</small></article><article className="profile-card profile-stat-card"><span>Списание</span><strong>{tokenPrice} ток.</strong><small>за выбранную модель</small></article></div>
+              <div className="profile-model-summary"><article className="profile-card profile-stat-card"><span>Баланс токенов</span><strong>{tokenBalance}</strong><small>токенов</small></article><article className="profile-card profile-stat-card"><span>Дневной лимит</span><strong>{dailyAvailable} / {dailyLimit}</strong><small>потрачено {dailyUsed}</small></article><article className="profile-card profile-stat-card"><span>Выбрано качество</span><strong>{qualityPresetLabels[selectedQuality]}</strong><small>{selectedModel.label}</small></article><article className="profile-card profile-stat-card"><span>Списание</span><strong>{profileModelRate(tokenPrice)}</strong><small>за выбранную модель</small></article></div>
               <div className="profile-section-head"><h3>Модели по умолчанию</h3><span>Эти модели подставляются в генератор при выборе качества</span></div>
               <div className="profile-models">
                 {qualityPresets.map((preset) => {
                   const option = modelAccessOption(modelAccess, 'text_to_image', preset, userModelChoices)
                   const Icon = preset === 'fast' ? Sparkles : preset === 'standard' ? WandSparkles : SlidersHorizontal
-                  return <button type="button" key={preset} className={selectedQuality === preset ? 'profile-card profile-model active' : 'profile-card profile-model'} onClick={() => setQuality(preset)}><Icon size={26} /><b>{qualityPresetLabels[preset]}</b><span className={tokenVisualClass(imageTokenVisualKind(option))} title={tokenVisualLabel(imageTokenVisualKind(option))}>{option.label} · {option.tokenHint} ток.</span><small>будет списано при генерации</small></button>
+                  return <button type="button" key={preset} className={selectedQuality === preset ? 'profile-card profile-model active' : 'profile-card profile-model'} onClick={() => setQuality(preset)}><Icon size={26} /><b>{qualityPresetLabels[preset]}</b><span className={tokenVisualClass(imageTokenVisualKind(option))} title={tokenVisualLabel(imageTokenVisualKind(option))}>{option.label} · {profileModelRate(option.tokenHint)}</span><small>будет списано при генерации</small></button>
                 })}
               </div>
-              <div className="profile-estimate"><span>По умолчанию: <strong>{qualityPresetLabels[selectedQuality]}</strong></span><span><strong>{selectedModel.label}</strong> · {tokenPrice} ток.</span><span>Перед генерацией списание будет показано еще раз</span></div>
+              <div className="profile-estimate"><span>По умолчанию: <strong>{qualityPresetLabels[selectedQuality]}</strong></span><span><strong>{selectedModel.label}</strong> · {profileModelRate(tokenPrice)}</span><span>Фактические списания в истории</span></div>
               <div className="profile-section-head"><h3>Доступные модели по вкладкам</h3><span>Можно выбрать модель для каждого качества</span></div>
               <div className="profile-mode-models">
                 {accessRows.map((access) => {
@@ -885,7 +885,7 @@ export default function ProfilePage({
                         return <label key={preset}>
                           <span>{qualityPresetLabels[preset]}</span>
                           <select value={selected.id} onChange={(e) => setModeModelChoice(access.id, preset, e.target.value)}>
-                            {visibleModelsForSelect(access.id, preset).map((item) => <option key={item.id} value={item.id}>{item.label} · {item.tokenHint} ток.</option>)}
+                            {visibleModelsForSelect(access.id, preset).map((item) => <option key={item.id} value={item.id}>{item.label} · {profileModelRate(item.tokenHint)}</option>)}
                           </select>
                         </label>
                       })}
@@ -896,7 +896,7 @@ export default function ProfilePage({
               <article className="profile-card profile-base-note">
                 <div>
                   <strong>{SERVER_MODEL_OPTION.label}</strong>
-                  <span>базовая модель ИЗО · {SERVER_MODEL_OPTION.tokenHint} ток.</span>
+                  <span>базовая модель ИЗО · {profileModelRate(SERVER_MODEL_OPTION.tokenHint)}</span>
                 </div>
                 <p>{modelPublicInfo(SERVER_MODEL_OPTION).description}</p>
                 <ul>{modelPublicInfo(SERVER_MODEL_OPTION).strengths.map((item) => <li key={item}>{item}</li>)}</ul>
@@ -921,7 +921,7 @@ export default function ProfilePage({
                               <span>показывать</span>
                             </label>
                             <strong>{model.label}</strong>
-                            <span className={`profile-model-token ${tokenVisualClass(imageTokenVisualKind(model))}`} title={tokenVisualLabel(imageTokenVisualKind(model))}>{model.tokenHint} ток.</span>
+                            <span className={`profile-model-token ${tokenVisualClass(imageTokenVisualKind(model))}`} title={tokenVisualLabel(imageTokenVisualKind(model))}>{profileModelRate(model.tokenHint)}</span>
                             <span className={available ? 'profile-model-status available' : 'profile-model-status unavailable'}>{available ? 'доступно' : 'недоступно'}</span>
                           </summary>
                           <div className="profile-model-info-body">
@@ -931,7 +931,7 @@ export default function ProfilePage({
                               {modelFormatChips(model).map((fmt) => (
                                 <span key={`${model.id}-${fmt.id}`} className={`${fmt.supported === false ? 'disabled' : ''} ${tokenVisualClass(imageTokenVisualKind(model))}`.trim()}>
                                   <b>{fmt.short}</b>
-                                  <em>{fmt.supported === false ? 'недоступно' : `${fmt.tokens ?? model.tokenHint} ток.`}</em>
+                                  <em>{fmt.supported === false ? 'недоступно' : profileModelRate(fmt.tokens)}</em>
                                 </span>
                               ))}
                             </div>
@@ -958,7 +958,7 @@ export default function ProfilePage({
                         return <label key={`${mode}-${qualityId}`}>
                           <span>{videoQualityLabels[qualityId]}</span>
                           <select value={selected?.id || ''} disabled={!visibleCount} onChange={(event) => setVideoQualityModel(mode, qualityId, event.currentTarget.value)}>
-                            {visibleVideoModels(mode).map((model) => <option key={model.id} value={model.id}>{model.name} · от {model.publicPricing?.fromTokens ?? '—'} ток.</option>)}
+                            {visibleVideoModels(mode).map((model) => <option key={model.id} value={model.id}>{model.name} · {profileModelRate(model.publicPricing?.fromTokens, true)}</option>)}
                           </select>
                         </label>
                       })}
@@ -975,7 +975,7 @@ export default function ProfilePage({
                           <details className="profile-video-model-details">
                             <summary>
                               <span className="profile-video-model-copy"><strong>{model.name}</strong><small>{(model.supportedResolutions || []).join(', ') || 'разрешение по модели'}</small></span>
-                              <span className="profile-video-model-meta"><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>от {model.publicPricing?.fromTokens ?? '—'} ток.</b><small>{(model.supportedDurations || []).map((value) => `${value} с`).join(', ') || 'длительность по модели'} · доступна для {videoConfig?.plan || 'вашего тарифа'}</small></span>
+                              <span className="profile-video-model-meta"><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{profileModelRate(model.publicPricing?.fromTokens, true)}</b><small>{(model.supportedDurations || []).map((value) => `${value} с`).join(', ') || 'длительность по модели'} · доступна для {videoConfig?.plan || 'вашего тарифа'}</small></span>
                             </summary>
                             <div className="profile-video-model-description">
                               <p>{model.description || 'Описание модели пока не опубликовано.'}</p>
