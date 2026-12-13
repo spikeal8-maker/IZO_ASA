@@ -208,13 +208,6 @@ function publicImageModelName(item: GalleryImage) {
   const option = modelOptionById(raw)
   return option.provider === 'comfyui' ? 'ИЗО Base' : option.label
 }
-function publicModelRate(model: VideoModel | undefined) {
-  const tokens = Number(model?.publicPricing?.fromTokens || 0)
-  const seconds = Math.min(...(model?.supportedDurations || []).filter((value) => value > 0))
-  if (!tokens || !Number.isFinite(seconds)) return 'расчёт после выбора'
-  const rate = tokens / seconds
-  return `от ${formatTokenRate(rate)} ток./с`
-}
 function formatTokenRate(value: number) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
 }
@@ -1113,8 +1106,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
                 <em className={tokenVisualClass(presetTokenKind)}>{presetEstimate ? `${presetEstimate.chargedTokens} ток. за ${secondsLabel(presetDuration)}` : 'Цена уточняется'}</em>
               </button>
             })}</div>
-            <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small className={tokenVisualClass(selectedTokenKind)}>{shortModelName(selectedModel)} · {publicModelRate(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
-            {proOpen && <div className="video-model-list">{models.map((model) => { const tokenKind = videoTokenVisualKind(model); return <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong><b className={tokenVisualClass(tokenKind)} title={tokenVisualLabel(tokenKind)}>{publicModelRate(model)}</b></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button> })}{lockedVideoLinks}</div>}
+            <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small>{shortModelName(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
+            {proOpen && <div className="video-model-list">{models.map((model) => <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button>)}{lockedVideoLinks}</div>}
           </section>
         </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>

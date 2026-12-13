@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "IZO-VIDEO-PICKER-COST-LABELS-001"
+baseSha = "cd161bbc8a768e9b2d4c19203bf0993b57a1cb97"
+goal = "Remove catalogue rate hints from the desktop Video Studio model selector."
+userOutcome = "Choosing a video model shows its name and capabilities, not a price. The explicit generation quote stays visible."
+beforeScenario = "The collapsed control and each model row advertise a from-tokens-per-second catalogue rate."
+afterScenario = "Both model-choice surfaces omit the price; exact estimates and purchase safeguards stay unchanged."
+nonGoals = [
+  "No change to model availability, tariff locks, ranking, generation estimates, quote, debit or history.",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "tasks/IZO-VIDEO-PICKER-COST-LABELS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  ".github/**",
+  "ops/**",
+  "architecture/**",
+  "frontend/src/phone/**",
+]
+protectedFilesTouched = [
+]
+domain = "generation"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 1
+maxChangedLines = 100
+acceptance = [
+  "Desktop video selection shows no model price hints; existing real quote and eligibility are preserved.",
+]
+requiredEvidence = [
+  "Fixture covers the closed control, expanded list, paid quote, and existing idempotent flow without real provider traffic.",
+]
+targetedTests = [
+  "frontend/e2e-polza-video-purchase.mjs",
+]
+fileGrowthExpectations = [
+  "VideoStudio shrinks; no new production modules.",
+]
+forbiddenOperations = [
+  "No provider calls, charges, configurations, or policy changes.",
+]
+rollbackBoundary = "Revert desktop selector labels only."
