@@ -9,7 +9,6 @@ test('matching gallery results never substitute a previous image', () => {
   assert.equal(exactStudioResult(items,undefined),undefined)
   assert.equal(exactStudioResult(items,'missing'),undefined)
 })
-
 test('one request is in flight, wrong ID ignored and terminal result ends the poll', async () => {
   let reads=0, busy=0, peak=0
   const received:string[]=[]
@@ -65,13 +64,14 @@ test('a permanently missing or inaccessible result is terminal, a temporary outa
   assert.equal(calls,1)
 })
 
-test('gallery timeout resolves even if the request never settles and aborts its read', async () => {
+test('gallery timeout aborts a hung read even without newer AbortSignal APIs', async t => {
+  for (const key of ['any', 'timeout'] as const) t.mock.method(AbortSignal, key, () => { throw Error('unsupported') })
   const parent = new AbortController()
   let child: AbortSignal | undefined
-  const [data] = await Promise.all([boundedStudioRead(parent.signal, signal => {
+  const data = await boundedStudioRead(parent.signal, signal => {
     child = signal
     return new Promise<string>(()=>undefined)
-  }, 'no file', 10), pause(20)])
+  }, 'no file', 10)
   assert.equal(data,'no file')
   assert.equal(child?.aborted,true)
   assert.equal(parent.signal.aborted,false)

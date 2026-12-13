@@ -34,11 +34,11 @@ export function studioJobPollError(status: number): string | undefined {
 
 export function boundedStudioRead<T>(parent: AbortSignal, read: (signal: AbortSignal) => Promise<T>,
                                      fallback: T, ms = 3500): Promise<T> {
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(ms)])
-  if (signal.aborted) return Promise.resolve(fallback)
+  if (parent.aborted) return Promise.resolve(fallback)
   return new Promise(resolve => {
-    const stop = () => resolve(fallback)
-    signal.addEventListener('abort', stop, { once: true })
-    void read(signal).then(resolve, stop).finally(() => signal.removeEventListener('abort', stop))
+    const child = new AbortController(), stop = () => { child.abort(); finish(fallback) }, timer = setTimeout(stop, ms)
+    function finish(value: T) { clearTimeout(timer); parent.removeEventListener('abort', stop); resolve(value) }
+    parent.addEventListener('abort', stop, { once: true })
+    void Promise.resolve().then(() => child.signal.aborted ? fallback : read(child.signal)).then(finish, stop)
   })
 }
