@@ -171,6 +171,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
   const mediaUnits = (row.quotedUnits ?? []).map((quoted) => ({
     quoted, estimate: mediaEstimate(row, quoted.unit, marginBps),
   }))
+  const tokenPrices = !mediaUnits.length && (row.group === 'text' || typeof row.inputPerMillionRub === 'string' || typeof row.outputPerMillionRub === 'string')
   return <tr>
     <td className="polza-cell-model">
       <strong>{row.name && row.name !== row.upstreamId ? row.name : row.upstreamId}</strong>
@@ -199,8 +200,8 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
       : <small className="polza-margin-unavailable">—</small>)}</td></>}
     <td className="polza-cell-buy">
       <small className="polza-phone-price-title">Покупаем</small>
-      {row.group === 'text' ? (['in', 'out'] as const).map((direction) => <div key={direction}>
-        <small>{directionLabel(direction)}</small> {buySellCell(row, direction)}
+      {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
+        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {buySellCell(row, direction)}
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span title={estimate ? providerRubLabel(quoted.amount) + ' ₽' : undefined}>
           {costTwoDecimalLabel(estimate?.costScaled ?? null) ?? '—'}
@@ -209,8 +210,8 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
     </td>
     <td className="polza-cell-sell">
       <small className="polza-phone-price-title">Продаём</small>
-      {row.group === 'text' ? (['in', 'out'] as const).map((direction) => <div key={direction}>
-        <small>{directionLabel(direction)}</small> {sellCell(row, entry, marginBps, direction)}
+      {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
+        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {sellCell(row, entry, marginBps, direction)}
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
         {estimate?.suggested && <small className="polza-cell-sell-note">расчёт · не применён</small>}

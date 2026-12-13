@@ -32,6 +32,7 @@ const catalogRows = [
   { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/tiny', upstreamId: 'acme/tiny', name: 'Tiny', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '0.00000004', outputPerMillionRub: '0.00000009', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:acme/embed', upstreamId: 'acme/embed', name: 'Embed', modelType: 'embedding', group: 'embeddings', currency: 'RUB', inputPerMillionRub: '2.40', outputPerMillionRub: null, pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Video Gen', supplier: 'acme', modelType: 'video', group: 'video', ownedBy: 'Acme', catalogDate: '2026-03-01', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }], pricingConditional: false },
 ]
@@ -138,6 +139,11 @@ try {
       await bare.getByText('цена не подтверждена').waitFor()
       assert.ok(!(await bare.locator('td.polza-cell-buy').innerText()).includes('0.00'))
       await page.getByLabel('Целевая маржа, процентов').fill('40')
+      await page.getByLabel('Другие типы моделей').selectOption('embeddings')
+      const embed = page.locator('tr', { hasText: 'acme/embed' })
+      await embed.locator('td.polza-cell-buy').getByText('2.40 ₽', { exact: true }).waitFor()
+      await embed.locator('td.polza-cell-sell').getByText('4.00 ₽', { exact: true }).waitFor()
+      await embed.getByText('Только каталог').waitFor()
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Аудио/ }).click()
       const sttRow = page.locator('tr', { hasText: 'acme/stt' })
       await sttRow.locator('td.polza-cell-buy').getByText('1.25 ₽', { exact: true }).waitFor()
