@@ -5,19 +5,18 @@ import {
   filterRows,
   groupRows,
   makerLabel,
+  parseRubScaled,
   providerRubLabel,
   type CatalogBusinessRow,
   type CatalogGroup,
+  type Direction,
 } from './polzaCatalogBusiness.ts'
 import {
-  mediaEstimate, pageSlice, parseMarginPercent, projectionFor, projectionLabel,
-  simpleProviderCost, suggestedRubLabel,
+  costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, pageSlice, parseMarginPercent,
+  suggestedKopeckLabel,
 } from './polzaAdminQuote.ts'
-import { PLANS, isRetailEligible, retailActiveLabel, retailActivePricesLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
+import { PLANS, isRetailEligible, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
 
-import { computeRecommendation, type Recommendation } from './polzaQuoteFingerprint.ts'
-
-export type DraftPrices = Record<string, { priceIn?: string | null; priceOut?: string | null }>
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
 export type RetailOpener = (row: CatalogBusinessRow, change: RetailChange) => void
 const primaryGroups: readonly CatalogGroup[] = ['text', 'image', 'video', 'audio']
@@ -25,6 +24,7 @@ const planLabel: Record<RetailPlan,string> = { mini: "Mini", plus: "Plus", pro: 
 
 interface MatrixProps {
   rows: CatalogBusinessRow[]
+  catalogCurrent: boolean
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
   mediaPanel: ReactNode
@@ -36,14 +36,6 @@ interface MatrixProps {
   savedMarginBps?: number
   marginError: string
   onSaveMargin: () => void
-  drafts: DraftPrices
-  onDraft: (upstreamId: string, field: 'priceIn' | 'priceOut', value: string) => void
-  onSaveDrafts: () => void
-  canSaveDrafts: boolean
-  canRecommend: boolean
-  staleIds: Set<string>
-  onDiscardStale: () => void
-  onApply: (quote: Recommendation) => void
   retail: RetailState | null
   retailError: string
   onOpenRetail: RetailOpener
@@ -63,18 +55,17 @@ function unitLabel(unit: string): string {
   return UNIT_LABELS_FALLBACK[unit] ?? unit
 }
 
-function providerCostCell(row: CatalogBusinessRow) {
-  const parts: string[] = []
-  if (row.pricingVerified && !row.pricingConditional) {
-    if (row.inputPerMillionRub != null) parts.push(`вход ${providerRubLabel(row.inputPerMillionRub)} ₽/млн`)
-    if (row.outputPerMillionRub != null) parts.push(`выход ${providerRubLabel(row.outputPerMillionRub)} ₽/млн`)
-  }
-  for (const entry of row.quotedUnits ?? []) {
-    parts.push(`${unitLabel(entry.unit)}: ${providerRubLabel(entry.amount)}`)
-  }
-  if (!parts.length) return <span className="polza-margin-unavailable">—</span>
-  const quote = parts.join('; ')
-  return <span>{quote}{row.pricingConditional ? ' (условная цена)' : ''}</span>
+/** Verified supplier cost, read-only; exact precision is preserved in the hover title. */
+function supplierCost(row: CatalogBusinessRow, direction: Direction): bigint | null {
+  if (!row.pricingVerified || row.pricingConditional || row.quotedUnits?.length) return null
+  const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
+  return typeof price === 'string' ? parseRubScaled(providerRubLabel(price)) : null
+}
+
+function buySellHeaders(textControls: boolean) {
+  return <>{['Покупаем', 'Продаём'].map((label) => <th key={label} scope="col">
+    {label}{textControls && <small className="polza-col-unit">₽ за 1 млн токенов</small>}
+  </th>)}</>
 }
 
 function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
@@ -85,14 +76,14 @@ function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
 }
 
 export function PolzaCatalogMatrix({
-  rows, group, onGroupChange, mediaPanel, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin, drafts, onDraft, onSaveDrafts, canSaveDrafts,
-  retail, retailError, onOpenRetail, canRecommend, staleIds, onApply, onDiscardStale,
+  rows, catalogCurrent, group, onGroupChange, mediaPanel, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
+  retail, retailError, onOpenRetail,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
 
   const textControls = group === 'all' || group === 'text'
-  const columns = textControls ? 9 : 5
+  const columns = textControls ? 7 : 5
   const marginBps = parseMarginPercent(marginInput)
   const categories = useMemo(() => new Map(groupRows(rows).map((entry) => [entry.group, entry.rows.length])), [rows])
   const otherGroups = [...categories.keys()].filter((item) => !primaryGroups.includes(item))
@@ -124,26 +115,20 @@ export function PolzaCatalogMatrix({
       <button type="button" disabled={busy || marginBps === null || savedMarginBps === undefined || marginBps === BigInt(savedMarginBps)} onClick={onSaveMargin}>Сохранить маржу</button>
       {savedMarginBps !== undefined && <small className="polza-margin-saved">Сохранено: {savedMarginBps / 100}%</small>}
       {marginError && <small role="alert">{marginError}</small>}
-      <details className="polza-matrix-formula"><summary>Как считается</summary><small>Цена = себестоимость / (1 − маржа/100), округление вверх до 8 знаков. Расчёт не изменяет цены на сайте.</small></details>
-      {canSaveDrafts && <button type="button" disabled={busy} onClick={onSaveDrafts}>Сохранить цены ИЗО</button>}
+      <details className="polza-matrix-formula"><summary>Как считается</summary><small>Цена продажи = закупка / (1 − маржа/100), округление вверх до копейки. Для текста вход — запрос и контекст, выход — ответ модели. Расчёт не изменяет активные цены: они меняются только явным применением в строке.</small></details>
     </div>
-    {staleIds.size > 0 && <div role="alert">
-      <p>Каталог изменился. Пересчитайте цены или сбросьте устаревшие расчёты.</p>
-      <button type="button" disabled={busy} onClick={onDiscardStale}>Сбросить устаревшие расчёты</button>
-    </div>}
     {mediaPanel}
     {rows.length > 0 && <>
       {marginInput.trim() !== '' && marginBps === null && (
         <p role="alert">Маржа должна быть числом от 0 до 100 (не включая 100), не более двух знаков после запятой.</p>
       )}
       {flat.length === 0 && <p>Ничего не найдено по запросу «{search.trim()}».</p>}
-      {flat.length > 0 && <div className="polza-table"><table className={textControls ? "polza-text-table" : undefined}>
+      {flat.length > 0 && <div className="polza-table"><table className="polza-text-table">
         <thead><tr>
           <th>Модель · поставщик · дата</th><th className="api-enabled">Показ</th>
           {textControls && <><th aria-label="Тарифы"><div className="tier-checks tier-head">{PLANS.map((plan) => <span key={plan}>{planLabel[plan]}</span>)}</div></th><th>Изменения</th></>}
-          <th>Себестоимость провайдера</th>
-          {textControls && <><th>Проект: вход/выход ₽/млн</th><th>Проекция вклада</th></>}
-          <th>Рекомендация</th><th>Состояние цены</th>
+          {buySellHeaders(textControls)}
+          <th>Состояние цены</th>
         </tr></thead>
         {visibleGroups.map(({ group: entry, rows: entryRows }) => {
           const entryVisible = visible.filter((row) => entryRows.includes(row))
@@ -152,9 +137,9 @@ export function PolzaCatalogMatrix({
             <tr className="polza-group-row"><th colSpan={columns} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
             {entryVisible.map((row) => {
               const editor = renderAccess(row)
-              return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={marginBps} textControls={textControls}
-                drafts={drafts} onDraft={onDraft} canRecommend={canRecommend} stale={staleIds.has(row.upstreamId)} onApply={onApply} retail={retail}
-                retailError={retailError} onOpenRetail={onOpenRetail} change={editingToggle?.id === row.upstreamId ? editingToggle : undefined} editor={editor} />
+              return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} textControls={textControls}
+                retail={retail} retailError={retailError} onOpenRetail={onOpenRetail}
+                change={editingToggle?.id === row.upstreamId ? editingToggle : undefined} editor={editor} />
             })}
           </tbody>
         })}
@@ -168,31 +153,25 @@ export function PolzaCatalogMatrix({
   </section>
 }
 
-function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError, onOpenRetail, canRecommend, stale, onApply, change, editor, textControls }: {
+function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, textControls }: {
   row: CatalogBusinessRow
   change?: RetailChange
   editor: ReactNode
   textControls: boolean
-  canRecommend: boolean
-  stale: boolean
-  onApply: (quote: Recommendation) => void
   busy: boolean
   marginBps: bigint | null
-  drafts: DraftPrices
-  onDraft: (upstreamId: string, field: 'priceIn' | 'priceOut', value: string) => void
   retail: RetailState | null
   retailError: string
   onOpenRetail: RetailOpener
 }) {
-  const draft = drafts[row.upstreamId] ?? {}
   const state = stateLabel(row)
   const eligible = isRetailEligible(row)
-  const recommendation = canRecommend && eligible && marginBps !== null ? computeRecommendation(row, marginBps) : null
   const entry = retail?.rows[`polza:${row.upstreamId}`]
   const activePlans = change?.plans ?? entry?.plans ?? []
   const mediaUnits = (row.quotedUnits ?? []).map((quoted) => ({
     quoted, estimate: mediaEstimate(row, quoted.unit, marginBps),
   }))
+  const tokenPrices = !mediaUnits.length && (row.group === 'text' || typeof row.inputPerMillionRub === 'string' || typeof row.outputPerMillionRub === 'string')
   return <tr>
     <td className="polza-cell-model">
       <strong>{row.name && row.name !== row.upstreamId ? row.name : row.upstreamId}</strong>
@@ -205,7 +184,6 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
           onChange={(event) => onOpenRetail(row, { enabled: event.target.checked })} />
       </label>
       <small>{!entry ? 'Не настроена' : retailActiveLabel(entry)}</small>
-      {entry && <small>{retailActivePricesLabel(entry)}</small>}
     </div> : !textControls ? (
       (row.group === 'image' && row.upstreamId === 'bytedance/seedream-4') ||
       (row.group === 'video' && row.upstreamId === 'grok-imagine-video-1-5')
@@ -220,51 +198,55 @@ function MatrixRow({ row, busy, marginBps, drafts, onDraft, retail, retailError,
     <td>{editor ?? (eligible && retail
       ? <button type="button" disabled={busy} onClick={() => onOpenRetail(row, {})}>Условия</button>
       : <small className="polza-margin-unavailable">—</small>)}</td></>}
-    <td>{providerCostCell(row)}</td>
-    {textControls && <><td className="polza-cell-drafts">{eligible ? <div>
-      {(['priceIn', 'priceOut'] as const).map((field) => <label key={field}>
-        <span>{field === 'priceIn' ? 'вход' : 'выход'}</span>
-        <input aria-label={`${field === 'priceIn' ? 'Проект входа' : 'Проект выхода'}, ${row.upstreamId}`}
-          inputMode="decimal" maxLength={19} disabled={busy || stale}
-          value={draft[field] ?? ''}
-          onChange={(e) => onDraft(row.upstreamId, field, e.target.value.trim().replace(',', '.'))} />
-      </label>)}
-    </div> : <span className="polza-margin-unavailable">—</span>}</td>
-    <td className="polza-cell-projection"><div>
-      {(['in', 'out'] as const).map((direction) => {
-        const cost = simpleProviderCost(row, direction)
-        const value = direction === 'in' ? draft.priceIn : draft.priceOut
-        const projection = projectionFor(cost, value ? parseScaled(value) : null)
-        return <span key={direction} className={projection ? 'polza-margin-estimate' : 'polza-margin-unavailable'}
-          title={cost === null ? 'Себестоимость не в ₽ за млн токенов — не сравнимо' : 'Проекция по проекту цен, не списание'}>
-          {direction === 'in' ? 'вход' : 'выход'}: {projectionLabel(projection)}
-        </span>
-      })}
-    </div></td></>}
-    <td className="polza-cell-suggested"><div>
-      {textControls && (['in', 'out'] as const).map((direction) => {
-        const cost = simpleProviderCost(row, direction)
-        const suggested = cost !== null ? suggestedRubLabel(cost, marginBps) : null
-        return <span key={direction}>{direction === 'in' ? 'вход' : 'выход'}: {suggested ?? '—'}</span>
-      })}
-      {recommendation && <button type="button" disabled={busy} onClick={() => onApply(recommendation)}>
-        {stale ? 'Пересчитать проект' : 'Применить к проекту'}
-      </button>}
-      {mediaUnits.map(({ quoted, estimate }) => (
-        <span key={quoted.unit} title={`Каталожная оценка в единице «${unitLabel(quoted.unit)}», не привязка продажи`}>
-          {unitLabel(quoted.unit)}: {estimate?.suggested ?? '—'}
-        </span>
-      ))}
-    </div></td>
+    <td className="polza-cell-buy">
+      <small className="polza-phone-price-title">Покупаем</small>
+      {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
+        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {buySellCell(row, direction)}
+      </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
+        <span title={estimate ? providerRubLabel(quoted.amount) + ' ₽' : undefined}>
+          {costTwoDecimalLabel(estimate?.costScaled ?? null) ?? '—'}
+        </span> <small>{unitLabel(quoted.unit)}</small>
+      </div>) : '—'}
+    </td>
+    <td className="polza-cell-sell">
+      <small className="polza-phone-price-title">Продаём</small>
+      {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
+        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {sellCell(row, entry, marginBps, direction)}
+      </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
+        <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
+        {estimate?.suggested && <small className="polza-cell-sell-note">расчёт · не применён</small>}
+      </div>) : '—'}
+    </td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}
       title={state.ok ? 'Цена подтверждена каталогом' : 'Цена не подтверждена или условная'}>{state.text}</span></td>
 
   </tr>
 }
 
-function parseScaled(value: string): bigint | null {
-  const text = value.trim()
-  if (!/^(?:0|[0-9]{1,12})(?:\.[0-9]{1,8})?$/.test(text)) return null
-  const [whole, fraction = ''] = text.split('.')
-  return BigInt(whole) * 100_000_000n + BigInt((fraction + '00000000').slice(0, 8))
+function directionLabel(direction: Direction) {
+  return direction === 'in'
+    ? <span title="Всё, что модель читает: запрос и контекст">Вход</span>
+    : <span title="Всё, что модель пишет: её ответ">Выход</span>
+}
+
+function buySellCell(row: CatalogBusinessRow, direction: Direction) {
+  const cost = supplierCost(row, direction)
+  const exact = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
+  return <span title={cost !== null && typeof exact === 'string' ? providerRubLabel(exact) + ' ₽' : undefined}>
+    {costTwoDecimalLabel(cost) ?? '—'}
+  </span>
+}
+
+function sellCell(row: CatalogBusinessRow, entry: RetailState['rows'][string] | undefined, marginBps: bigint | null, direction: Direction) {
+  const stored = direction === 'in' ? entry?.retailInRub : entry?.retailOutRub
+  const active = entry?.enabled && stored ? parseRubScaled(stored.trim()) : null
+  const cost = supplierCost(row, direction)
+  const suggestion = cost === null ? null : suggestedKopeckLabel(cost, marginBps)
+  const applied = active === null ? null : formatRubTwoDecimals(active)
+  return <>
+    <span title={applied ? 'Действующая цена' : undefined}>{applied ?? suggestion ?? '—'}</span>
+    {suggestion && suggestion !== applied && <small className="polza-cell-sell-note">
+      {applied ? suggestion + ' · не применено' : 'расчёт · не применён'}
+    </small>}
+  </>
 }

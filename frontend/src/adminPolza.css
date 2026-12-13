@@ -27,6 +27,9 @@
 .polza-cell-drafts label { display: grid; gap: .15rem; font-size: .8rem; }
 .polza-cell-drafts input { width: 6.5rem; }
 .polza-cell-projection > div, .polza-cell-suggested > div { display: grid; gap: .15rem; font-size: .85rem; white-space: nowrap; }
+.polza-cell-buy, .polza-cell-sell { white-space: nowrap; }
+.polza-col-unit { display: block; font-weight: 400; font-size: .68rem; opacity: .75; }
+.polza-cell-sell-note { display: block; font-size: .68rem; opacity: .75; }
 .polza-retail-panel { margin-top: 1rem; padding: .75rem; border: 1px solid rgba(127, 127, 127, .3); border-radius: .35rem; }
 .polza-connection > button { margin-bottom: .5rem; }
 .polza-admin table td, .polza-admin table th { vertical-align: top; }
@@ -125,12 +128,16 @@
   .polza-admin .polza-text-table, .polza-admin .polza-text-table > tbody { display: block; min-width: 0; }
   .polza-admin .polza-text-table > thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
   .polza-admin .polza-text-table :is(.polza-group-row,.polza-group-row > th) { display: block; }
-  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .1rem; padding: .3rem 0; align-items: start; }
-  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) > td { display: block; min-width: 0; padding: .28rem .4rem; overflow-wrap: anywhere; }
-  .polza-admin .polza-text-table tr:has(.polza-cell-drafts) > td:is(:nth-child(3),:nth-child(4),:nth-child(6)) { grid-column: 1/-1; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-model) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .1rem; padding: .3rem 0; align-items: start; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-model) > td { display: block; min-width: 0; padding: .28rem .4rem; overflow-wrap: anywhere; }
+  .polza-admin .polza-text-table tr:has(.polza-cell-model) > td:is(:nth-child(3),:nth-child(4)) { grid-column: 1/-1; }
   .polza-admin .polza-text-table .polza-cell-active { text-align: left; }
   .polza-admin .polza-text-table .polza-cell-active label:after { content: "Показ"; font-size: .75rem; }
   .polza-admin .polza-text-table .tier-checks label { min-height: 36px; }
-  .polza-admin .polza-text-table .polza-cell-drafts input { width: 100%; }
-  .polza-admin .polza-text-table .polza-cell-drafts label { flex: 1 1 0; min-width: 0; }
+}
+
+.polza-phone-price-title { display: none; }
+.polza-cell-buy, .polza-cell-sell { white-space: normal; }
+@media (max-width: 600px) {
+  .polza-phone-price-title { display: block; font-weight: 600; }
 }

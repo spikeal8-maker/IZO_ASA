@@ -1,13 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  costTwoDecimalLabel,
+  formatRubTwoDecimals,
   isSimplePerMillionPair,
   mediaEstimate,
   pageSlice,
   parseMarginPercent,
   projectionFor,
   projectionLabel,
+  proposedKopecks,
   simpleProviderCost,
+  suggestedKopeckLabel,
   suggestedPriceScaled,
   suggestedRubLabel,
 } from './src/polzaAdminQuote.ts'
@@ -53,6 +57,27 @@ test('suggested price is cost / (1 − margin/100) rounded UP to 8 decimals', ()
   assert.equal(suggestedRubLabel(750_000_000n, null), null)
 })
 
+test('proposed kopeck price is integer ceil math: 3 ₽ at 40% is exactly 5 ₽', () => {
+  // 3 / 0.6 = 5 exactly.
+  assert.equal(proposedKopecks(300_000_000n, 4000n), 500n)
+  assert.equal(formatRubTwoDecimals(500n * 1_000_000n), '5.00 ₽')
+  // 0.1 / 0.6 = 0.1666... -> ceil to 0.17 ₽, never 0 for a tiny positive cost.
+  assert.equal(proposedKopecks(10_000_000n, 4000n), 17n)
+  assert.equal(suggestedKopeckLabel(10_000_000n, 4000n), '0.17 ₽')
+  // Break-even keeps the cost; a positive amount below one kopeck never displays 0.
+  assert.equal(proposedKopecks(750_000_000n, 0n), 750n)
+  assert.equal(formatRubTwoDecimals(500_000n), '<0,01 ₽')
+  assert.equal(costTwoDecimalLabel(1n), '<0,01 ₽')
+  assert.equal(costTwoDecimalLabel(12_345_678n), '0.12 ₽')
+  assert.equal(costTwoDecimalLabel(null), null)
+  assert.equal(costTwoDecimalLabel(300_000_000n), '3.00 ₽')
+  // Out-of-range inputs never produce a price.
+  assert.equal(proposedKopecks(-1n, 4000n), null)
+  assert.equal(proposedKopecks(300_000_000n, 10000n), null)
+  assert.equal(proposedKopecks(999_999_999n * 100_000_000n, 4000n), null)
+  assert.equal(suggestedKopeckLabel(300_000_000n, null), null)
+})
+
 test('projection keeps contribution and gross margin separate, zero revenue undefined', () => {
   const cost = 750_000_000n // 7.50 provider
   const positive = projectionFor(cost, 1_225_000_000n) // draft 12.25
@@ -83,7 +108,9 @@ test('only verified unconditional single-unit RUB pairs are per-million comparab
 test('media estimate only for the exact quoted unit, never conflated or defaulted', () => {
   const estimate = mediaEstimate(STT_ROW, 'stt_per_minute', 2500n)
   assert.equal(estimate?.costScaled, 1_250_000_000n)
-  assert.equal(estimate?.suggested, '16.66666667')
+  // Kopeck ceiling: 12.5 / 0.75 = 16.666... -> 16.67 ₽, never a rounded-down 16.66.
+  assert.equal(estimate?.suggested, '16.67 ₽')
+  assert.equal(estimate?.suggestedExact, '16.66666667')
   assert.equal(mediaEstimate(STT_ROW, 'per_request', 2500n), null)
   assert.equal(mediaEstimate(STT_ROW, 'stt_per_minute', null)?.suggested, null)
   assert.equal(mediaEstimate({ ...STT_ROW, pricingVerified: false }, 'stt_per_minute', 2500n), null)

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { adminFetch } from './adminApi'
 import { parseRubScaled, providerRubLabel } from './polzaCatalogBusiness.ts'
-import { parseMarginPercent, suggestedRubLabel } from './polzaAdminQuote.ts'
-
+import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
 const tiers = [['mini', 'Мини'], ['plus', 'Плюс'], ['pro', 'Про'], ['business', 'Бизнес']] as const
 const money = [['retailRub','Цена изображения, ₽'], ['creditRub','Цена одного кредита, ₽'],
   ['supplierCapRub','Максимальная цена поставщика, ₽']] as const
@@ -60,16 +59,20 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
   }
 
   const supplier = video ? state?.maximumKnownRub : state?.supplierRub
+  const clipUnit = video ? "за ролик" : "за изображение"
   const cost = typeof supplier === 'string' ? parseRubScaled(providerRubLabel(supplier)) : null
-  const recommended = cost === null ? null : suggestedRubLabel(cost, parseMarginPercent(marginInput))
+  const marginBps = parseMarginPercent(marginInput)
+  const proposed = cost === null || marginBps === null ? null : proposedKopecks(cost, marginBps)
+  // Plain decimal for the price field input; the visible label keeps two decimals.
+  const recommended = proposed === null ? null
+    : `${proposed / 100n}.${String(proposed % 100n).padStart(2, '0')}`
 
   return <article className="card polza-media-access" id="polza-media-access">
     <h2>{video ? 'Видео через Пользу ИИ' : 'Изображения через Пользу ИИ'}</h2>
-    <p>{video ? 'Grok Imagine Video 1.5, 1 с, 480p.' : 'Seedream 4.'} Цена поставщика: {state?.supplierRub ? state.supplierRub + (video ? ' ₽ за ролик' : ' ₽ за изображение') : 'требует подтверждения по свежему каталогу'}.</p>
-    {video && state?.maximumKnownRub && <small>Верхняя цена поставщика: {state.maximumKnownRub} ₽.</small>}
+    <p>{video ? 'Grok Imagine Video 1.5 · профиль 1 с, 480p' : 'Seedream 4'}</p>
     {draft && <form onSubmit={event => event.preventDefault()} aria-busy={busy}>
       <div className="polza-table polza-media-inline"><table>
-        <thead><tr><th>Модель</th><th className="api-enabled">Показ</th><th>Тарифы</th><th>Цена ИЗО</th><th>Изменения</th></tr></thead>
+        <thead><tr><th>Модель</th><th className="api-enabled">Показ</th><th>Тарифы</th><th>Покупаем</th><th>Продаём</th><th>Изменения</th></tr></thead>
         <tbody><tr>
           <td>{video ? 'Grok Imagine Video 1.5' : 'Flux2'}</td>
           <td className="api-enabled"><input type="checkbox" aria-label="Показать выбранным тарифам" checked={draft.enabled}
@@ -79,12 +82,16 @@ export function AdminPolzaImagePolicy({disabled, media='image', marginInput, onD
             {tiers.map(([key,label])=><label key={key}><input type="checkbox" checked={draft.plans.includes(key)} disabled={busy || disabled}
               onChange={e=>setDraft({...draft,plans:e.target.checked ? [...draft.plans,key] : draft.plans.filter(p=>p!==key)})}/><span>{label}</span></label>)}
           </div></td>
+          <td title={typeof supplier === 'string' ? supplier + ' ₽' : undefined}>
+            {cost === null ? '—' : <>{formatRubTwoDecimals(cost)} {clipUnit}</>}
+            {video && cost !== null && <small className="polza-cell-sell-note">максимум по каталогу</small>}
+          </td>
           <td><label className="polza-compact-price">{video ? 'Цена видео, ₽' : 'Цена изображения, ₽'}
             <input inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,8})?" disabled={busy || disabled} required={draft.enabled} maxLength={15}
               value={draft.retailRub} onChange={e=>setDraft({...draft,retailRub:e.target.value.replace(',','.')})}/></label>
             {recommended && <div className="polza-media-recommendation">
-              <small>При марже {marginInput}%: <strong>{recommended} ₽</strong></small>
-              <button type="button" disabled={busy || disabled} onClick={() => setDraft({...draft,retailRub:recommended})}>Перенести в проект</button>
+              <small>При марже {marginInput}%: <strong>{recommended} ₽</strong> {clipUnit}</small>
+              <button type="button" disabled={busy || disabled} onClick={() => setDraft({...draft, retailRub: recommended})}>Подставить расчёт</button>
             </div>}
           </td>
           <td>
