@@ -50,7 +50,8 @@ def admin(tmp_path, monkeypatch):
         raise AssertionError("Secret touched")
     app = FastAPI()
     deps = SimpleNamespace(db=db, require_admin=auth, record_audit=audit, secret_get=no_secret,
-                           secret_set=no_secret, secret_delete=no_secret)
+                           secret_set=no_secret, secret_delete=no_secret,
+                           openrouter_economy_settings=lambda: {"tokenRub": 5})
     app.include_router(create_polza_admin_router(deps, probe=no_call, catalog_fetch=no_call), prefix="/api/admin")
     return TestClient(app, headers={"Authorization":"Test admin"}), db, catalog
 
@@ -130,3 +131,33 @@ def test_cannot_publish_model_not_in_deployed_relay(admin, monkeypatch):
     assert response.status_code == 422 and response.json()["detail"] == "POLZA_RETAIL_MODEL_NOT_ROUTED"
     with db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 0
+
+def test_quick_deepseek_uses_product_economy_and_preserves_existing_caps(admin, monkeypatch):
+    client, db, catalog = admin
+    target = "polza:deepseek/deepseek-v4.1-flash-1017"
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", target.removeprefix("polza:"))
+    catalog([{**catalog_row(target), "inputPerMillionRub": "9.68856000", "outputPerMillionRub": "12.11070000"}])
+    entry = {"enabled": True, "plans": ["pro"], "retailInRub": "16.15", "retailOutRub": "20.19"}
+    rev = revision(client)
+    assert put(client, model=target, entry={**entry, "retailInRub": "2"}, rev=rev).status_code == 422
+    response = put(client, model=target, entry=entry, rev=rev)
+    assert response.status_code == 200
+    saved = response.json()["retail"]["rows"][target]
+    assert saved["creditRub"] == "5"
+    assert saved["maxInputTokens"] == 262144 and saved["maxOutputTokens"] == 512
+    assert saved["maxReserveMilli"] == 849
+    assert put(client, model=target, entry=entry, rev=rev).status_code == 409
+    updated = put(client, model=target, entry={**entry, "plans": ["plus"]})
+    assert updated.status_code == 200
+    assert updated.json()["retail"]["rows"][target] == {**saved, "plans": ["plus"]}
+    higher = put(client, model=target, entry={**entry, "retailInRub": "19.38", "retailOutRub": "24.23"})
+    assert higher.status_code == 200
+    repriced = higher.json()["retail"]["rows"][target]
+    assert repriced["maxReserveMilli"] == 1019 and repriced["creditRub"] == saved["creditRub"]
+    assert repriced["maxInputTokens"] == saved["maxInputTokens"] and repriced["maxOutputTokens"] == saved["maxOutputTokens"]
+    monkeypatch.setenv("POLZA_CHAT_RELAY_MODELS", "")
+    disabled = put(client, model=target, entry={**entry, "enabled": False, "retailInRub": "19.38", "retailOutRub": "24.23"})
+    assert disabled.status_code == 200
+    assert disabled.json()["retail"]["rows"][target] == {**repriced, "enabled": False}
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 4

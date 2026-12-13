@@ -111,11 +111,10 @@
 .polza-table .tier-head { font-size: 10px; text-align: center; }
 .polza-admin .polza-table :is(.tier-checks,.api-enabled) input[type='checkbox'] { width: 1rem; height: 1rem; min-height: 1rem; margin: 0; accent-color: var(--lime, #b7ee36); }
 .polza-table .tier-checks input:checked + span { color: var(--lime); }
-.polza-table .polza-retail-editor { min-inline-size: 9.5rem; display: grid; align-content: start; gap: .15rem; margin: 0; padding: 0; border: 0; background: transparent; }
+.polza-table .polza-retail-editor { inline-size: 10rem; max-inline-size: 100%; min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .15rem; margin: 0; padding: 0; border: 0; background: transparent; }
 .polza-table .polza-inline-actions { display: flex; gap: .2rem; }
 .polza-table .polza-inline-actions button { padding: .18rem .35rem; min-height: 1.65rem; font-size: .75rem; white-space: nowrap; }
-.polza-table .polza-retail-editor > details { margin: 0; border: 0; padding: 0; background: none; }
-.polza-table .polza-retail-editor > details > summary { cursor: pointer; font-size: .75rem; }
+.polza-table .polza-retail-status { display: block; block-size: 1.15rem; inline-size: 100%; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .7rem; }
 .polza-margin-saved { align-self: center; white-space: nowrap; }
 .polza-row-draft { color: var(--lime); font-size: .69rem; }
 .polza-media-inline .tier-checks { grid-template-columns: repeat(4,minmax(38px,1fr)); }

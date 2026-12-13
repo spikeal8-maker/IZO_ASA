@@ -361,6 +361,7 @@ def create_polza_admin_router(
                     actor=actor,
                     request=request,
                     record_audit_fn=deps.record_audit,
+                    economy=getattr(deps, "openrouter_economy_settings", None),
                 )
                 return result({"ok": True, "retail": {"revision": new_rev, "rows": rows}})
             except PolzaRetailAdminError as exc:

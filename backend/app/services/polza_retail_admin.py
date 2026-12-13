@@ -105,11 +105,38 @@ def read_retail(conn: Connection):
     return _revision_hash(doc), doc
 
 
-def write_retail(conn: Connection, *, revision, model_id, entry, actor, request, record_audit_fn):
+def _expand_quick_entry(entry, existing, economy):
+    """Reuse an existing policy or derive a bounded first one from IZO economics."""
+    prices = [entry.get(key) for key in ("retailInRub", "retailOutRub")]
+    if any(type(value) is not str or not PRICE.fullmatch(value) for value in prices):
+        raise PolzaRetailAdminError("POLZA_RETAIL_INVALID_PRICE")
+    if existing is not None:
+        full = {**existing, **entry}
+    else:
+        try:
+            # Uses the same normalized project token value as the text catalogue.
+            credit = Decimal(str(economy()["tokenRub"]))
+            if not credit.is_finite() or not Decimal("0.01") <= credit <= Decimal(100000):
+                raise ValueError
+            credit_value = format(credit.quantize(Decimal("0.00000001")).normalize(), "f")
+        except (ValueError, KeyError, TypeError, ArithmeticError):
+            raise PolzaRetailAdminError("POLZA_RETAIL_ECONOMY_UNAVAILABLE", status_code=503) from None
+        full = {**entry, "creditRub": credit_value, "maxInputTokens": CAPS["maxInputTokens"],
+                "maxOutputTokens": CAPS["maxOutputTokens"], "maxReserveMilli": 0}
+    numerator = sum(int(Decimal(value) * 10**8) * full[cap]
+                    for value, cap in zip(prices, ("maxInputTokens", "maxOutputTokens"), strict=True))
+    denominator = int(Decimal(full["creditRub"]) * 10**8) * 1000
+    full["maxReserveMilli"] = max(full["maxReserveMilli"], (numerator + denominator - 1) // denominator)
+    return full
+
+
+def write_retail(conn: Connection, *, revision, model_id, entry, actor, request, record_audit_fn, economy=None):
     current, rows = read_retail(conn)
     if revision != current:
         raise PolzaRetailAdminError("POLZA_RETAIL_STALE", status_code=409)
     model_id = _canonical_model(model_id)
+    if isinstance(entry, dict) and set(entry) == {"enabled", "plans", "retailInRub", "retailOutRub"}:
+        entry = _expand_quick_entry(entry, rows.get(model_id), economy)
     entry = _validated_entry(entry)
     if entry["enabled"]:
         if not relay_model_allowed(model_id):

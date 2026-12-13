@@ -133,7 +133,7 @@ export default function AdminPolza() {
   })
   const [retail, setRetail] = useState<RetailState | null>(null)
   const [retailError, setRetailError] = useState('')
-  const [editing, setEditing] = useState<({ id: string; details: boolean } & RetailChange) | null>(null)
+  const [editing, setEditing] = useState<({ id: string } & RetailChange) | null>(null)
   const [accessDirty, setAccessDirty] = useState(false)
   const [accessSaving, setAccessSaving] = useState(false)
   const [mediaDirty, setMediaDirty] = useState(false)
@@ -367,19 +367,19 @@ export default function AdminPolza() {
         onOpenRetail={(row, change) => {
           if (accessSaving) return
           if (editing?.id !== row.upstreamId && accessDirty && !window.confirm('Не сохранены настройки этой модели. Отменить изменения?')) return
-          if (editing?.id !== row.upstreamId) setAccessDirty(false)
+          setAccessDirty(true)
           setEditing((current) => ({
-            ...(current?.id === row.upstreamId ? current : { id: row.upstreamId, details: false }),
+            ...(current?.id === row.upstreamId ? current : { id: row.upstreamId }),
             ...change,
-            ...(Object.keys(change).length === 0 ? { details: true } : {}),
           }))
         }}
         editingToggle={editing}
-        renderAccess={(row) => editing?.id === row.upstreamId && retail && isRetailEligible(row) ? (
-          <RetailAccessEditor key={row.upstreamId} row={row} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy}
-            requestedEnabled={editing.enabled} requestedPlans={editing.plans} openDetails={editing.details} onSavingChange={setAccessSaving} onDirtyChange={setAccessDirty}
+        renderAccess={(row) => retail && isRetailEligible(row) ? (
+          <RetailAccessEditor key={row.upstreamId} modelId={row.upstreamId} name={row.name} entry={retail.rows[publicPolzaId(row.upstreamId)]} revision={retail.revision} busy={busy || accessSaving || (editing !== null && editing.id !== row.upstreamId)}
+            hasDraft={editing?.id === row.upstreamId} requestedEnabled={editing?.id === row.upstreamId ? editing.enabled : undefined}
+            requestedPlans={editing?.id === row.upstreamId ? editing.plans : undefined} onSavingChange={setAccessSaving}
             suggestedPrices={{ priceIn: catalog?.lastError ? null : suggestedPriceFor(row, 'in', margin), priceOut: catalog?.lastError ? null : suggestedPriceFor(row, 'out', margin) }}
-            onSaved={(state, savedMessage) => { setRetail(state); setMessage(savedMessage); setEditing(null); setAccessDirty(false) }}
+            onSaved={(state) => { setRetail(state); if (editing?.id === row.upstreamId) { setEditing(null); setAccessDirty(false) } }}
             onClose={() => { setEditing(null); setAccessDirty(false) }} />
         ) : null}
       />

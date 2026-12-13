@@ -30,6 +30,7 @@ const me = {
 const catalogRows = [
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', currency: 'RUB', ownedBy: 'DeepSeek', catalogDate: '2026-02-22', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/chat-b', upstreamId: 'acme/chat-b', name: 'Chat B', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, quotedUnits: null, pricingConditional: false },
+  { id: 'polza:deepseek/deepseek-v4.1-flash-1017', upstreamId: 'deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash 1017', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '9.68856000', outputPerMillionRub: '12.11070000', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/tiny', upstreamId: 'acme/tiny', name: 'Tiny', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '0.00000004', outputPerMillionRub: '0.00000009', pricingVerified: true, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', ownedBy: null, catalogDate: null, inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: false, quotedUnits: null, pricingConditional: false },
   { id: 'polza:acme/embed', upstreamId: 'acme/embed', name: 'Embed', modelType: 'embedding', group: 'embeddings', currency: 'RUB', inputPerMillionRub: '2.40', outputPerMillionRub: null, pricingVerified: true, quotedUnits: null },
@@ -52,7 +53,7 @@ try {
       savedPricingRows = []
       let targetMarginBps = 4000, rejectMargin = true, retailWrites = 0
       let currentRetail = { revision: 'rev-1', rows: { 'polza:deepseek/v4-chat': { enabled: true, plans: ['pro'], retailInRub: '12.25', retailOutRub: '30', creditRub: '0.1', maxInputTokens: 1000, maxOutputTokens: 500, maxReserveMilli: 100000 } } }
-      let changedQuote = false
+      let changedQuote = false, rejectRetail = false
       let paginationFixture = false
       const pagedRows = Array.from({ length: 31 }, (_, i) => ({ ...catalogRows[1], id: 'polza:qa/page-' + i, upstreamId: 'qa/page-' + i, name: 'Page model ' + i }))
       let catalogRevision = 7
@@ -79,8 +80,11 @@ try {
           if (request.method() === 'PUT') {
             const {revision, modelId, entry} = request.postDataJSON()
             assert.equal(revision, currentRetail.revision)
+            if (rejectRetail) return route.fulfill(json({ detail: 'POLZA_RETAIL_STALE' }, 409))
+            assert.deepEqual(Object.keys(entry).sort(), ['enabled', 'plans', 'retailInRub', 'retailOutRub'])
             retailWrites++
-            currentRetail = { revision: 'rev-' + (retailWrites + 1), rows: { ...currentRetail.rows, [modelId]: entry } }
+            const technical = currentRetail.rows[modelId] ?? { creditRub: '5', maxInputTokens: 262144, maxOutputTokens: 512, maxReserveMilli: 1024 }
+            currentRetail = { revision: 'rev-' + (retailWrites + 1), rows: { ...currentRetail.rows, [modelId]: { ...technical, ...entry } } }
           }
           return route.fulfill(json({ ok: true, retail: currentRetail }))
         }
@@ -175,43 +179,53 @@ try {
 
       await page.getByLabel('Целевая маржа, процентов').fill('40')
 
-      // 9. Access toggling and editor drafts never silently reprice.
-      await row.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
-      const toggled = page.locator('.polza-retail-editor')
-      await toggled.waitFor()
-      assert.equal(retailWrites, 0, 'toggling access alone must not write')
-      assert.equal(putBodies, 0)
-      // Existing retail editor opens with the ACTUAL stored prices, not the proposal.
-      await row.locator('.polza-retail-editor summary').click()
-      assert.equal(await row.getByLabel('Активная цена входа, ₽/млн').inputValue(), '12.25')
-      assert.equal(await row.getByLabel('Активная цена выхода, ₽/млн').inputValue(), '30')
-      page.once('dialog', (dialog) => void dialog.accept())
-      await toggled.getByRole('button', { name: 'Отмена' }).click()
-      await toggled.waitFor({ state: 'detached' })
-      await row.getByRole('checkbox', { name: /На сайте:/ }).check()
-      assert.equal(retailWrites, 0, 're-checking access must not write either')
-
-      // 10. A NEW row (no saved entry) flows the recommendation into the editor automatically.
-      await page.locator('nav.polza-tabs').getByRole('button', { name: /^Текст/ }).click()
-      await chatB.getByRole('button', { name: 'Условия' }).click()
-      const editor = page.locator('.polza-retail-editor')
-      await editor.waitFor()
-      assert.equal(await editor.getByLabel('Активная цена входа, ₽/млн').inputValue(), '5.00')
-      assert.equal(await editor.getByLabel('Активная цена выхода, ₽/млн').inputValue(), '8.34')
-      assert.equal(retailWrites, 0, 'a new row prefilled from the proposal is still a draft')
-      await editor.getByLabel('Кредит, ₽ за единицу').fill('0.1')
-      await editor.getByLabel('Лимит входных токенов').fill('1000')
-      await editor.getByLabel('Лимит выходных токенов').fill('500')
-      await editor.getByLabel('Максимальный резерв, тысячные кредита').fill('100000')
-      await editor.getByRole('button', { name: 'Применить доступ и цены', exact: true }).click()
-      await editor.waitFor({ state: 'detached' })
-      assert.equal(retailWrites, 1, 'one explicit action applies the computed price')
-      assert.equal(currentRetail.rows['polza:acme/chat-b'].retailInRub, '5.00')
-      // After applying, the row shows the actual price and margin changes never move it.
-      await chatB.locator('td.polza-cell-sell').first().getByText('5.00 ₽').waitFor()
-      await page.getByLabel('Целевая маржа, процентов').fill('60')
-      await chatB.locator('td.polza-cell-sell').getByText('7.50 ₽', { exact: true }).waitFor()
-      await page.getByLabel('Целевая маржа, процентов').fill('40')
+      // Exact fresh DeepSeek path: no conditions, manual limits or hidden setup.
+      const flash = page.locator('tr', { hasText: 'deepseek/deepseek-v4.1-flash-1017' })
+      const apply = flash.getByRole('button', { name: 'Применить доступ и цены' })
+      const margin = page.getByLabel('Целевая маржа, процентов')
+      await flash.getByText('16.15 ₽', { exact: true }).waitFor()
+      await flash.getByText('20.19 ₽', { exact: true }).waitFor()
+      await flash.scrollIntoViewIfNeeded()
+      const geometry = () => flash.evaluate(el => [el.offsetWidth, el.offsetHeight, el.getBoundingClientRect().top - el.closest('table').getBoundingClientRect().top])
+      const before = await geometry()
+      await flash.getByRole('checkbox', { name: /На сайте:/ }).check()
+      await flash.getByText('Выберите тариф', { exact: true }).waitFor()
+      assert.equal(await apply.isDisabled(), true)
+      await flash.getByRole('checkbox', { name: /Тариф pro:/ }).check()
+      assert.deepEqual(await geometry(), before)
+      assert.equal(retailWrites, 0)
+      assert.equal(await flash.getByText('Условия', { exact: true }).count(), 0)
+      assert.equal(await flash.locator('input:not([type=checkbox])').count(), 0)
+      await margin.fill('50')
+      await flash.getByText('19.38 ₽', { exact: true }).waitFor()
+      assert.equal(await row.getByRole('button', { name: 'Применить доступ и цены' }).isDisabled(), true)
+      await apply.scrollIntoViewIfNeeded()
+      const atApply = await geometry()
+      rejectRetail = true
+      await apply.click()
+      await flash.getByRole('status').getByText(/изменились в другом месте/).waitFor()
+      assert.equal(retailWrites, 0)
+      assert.deepEqual(await geometry(), atApply)
+      rejectRetail = false
+      await apply.click()
+      await flash.getByRole('status').getByText('Доступ и цены применены.').waitFor()
+      assert.equal(retailWrites, 1)
+      assert.deepEqual(currentRetail.rows['polza:deepseek/deepseek-v4.1-flash-1017'].plans, ['pro'])
+      assert.equal(currentRetail.rows['polza:deepseek/deepseek-v4.1-flash-1017'].retailInRub, '19.38')
+      assert.equal(currentRetail.rows['polza:deepseek/v4-chat'].retailInRub, '12.25')
+      await page.reload({ waitUntil: 'networkidle' })
+      await flash.locator('[title="Действующая цена"]').filter({ hasText: '19.38 ₽' }).waitFor()
+      assert.equal(await flash.getByRole('checkbox', { name: /На сайте:/ }).isChecked(), true)
+      assert.equal(retailWrites, 1)
+      await margin.fill('ошибка')
+      await flash.getByRole('checkbox', { name: /На сайте:/ }).uncheck()
+      await apply.click()
+      await flash.getByRole('status').getByText('Доступ и цены применены.').waitFor()
+      assert.equal(retailWrites, 2)
+      const withdrawn = currentRetail.rows['polza:deepseek/deepseek-v4.1-flash-1017']
+      assert.equal(withdrawn.enabled, false)
+      assert.equal(withdrawn.retailInRub, '19.38')
+      await margin.fill('40')
 
       // 11. No implicit writes anywhere: refresh and catalog changes never PUT.
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
@@ -219,7 +233,7 @@ try {
       changedQuote = true
       await page.getByRole('button', { name: 'Обновить каталог' }).click()
       assert.equal(putBodies, 0, `${label}: catalog refresh must not write`)
-      assert.equal(retailWrites, 1)
+      assert.equal(retailWrites, 2)
       changedQuote = false
 
       // 12. Pagination stays bounded and page 2 works without writes.
