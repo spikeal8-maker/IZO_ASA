@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "IZO-NANO-APP-ADMISSION-STAGE-002"
+baseSha = "28b98814aac15a74157b8e11fbdd02534c3e761f"
+goal = "Protect the closed Nano Banana admission contract with isolated real-router coverage."
+userOutcome = "Nano test proves only an authorized account and tariff can create a single reservation."
+beforeScenario = "The exact Nano admin-policy to app-generation admission path lacked one complete integration test."
+afterScenario = "Isolated tests exercise route flags, real pricing/funds and the idempotent account-scoped reservation."
+nonGoals = [
+  "No product behavior changes. No pricing, admission flags, credentials or provider requests.",
+]
+declaredFiles = [
+  "backend/test_polza_nano_admission_pipeline.py",
+  "tasks/IZO-NANO-APP-ADMISSION-STAGE-002.toml",
+]
+allowedPatterns = [
+  "docs/polza-image-runbook.md",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/app/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "image-generation"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 280
+acceptance = [
+  "Exact Nano model, route disabled and QA owner, plan lock, vendor catalogue uncertainty and invalid key fail closed, one ledger reservation on replay.",
+]
+requiredEvidence = [
+  "Native verification and focused pytest in a temporary SQLite workspace with no network.",
+]
+targetedTests = [
+  "backend/test_polza_nano_admission_pipeline.py",
+  "backend/test_polza_image_runtime.py",
+]
+fileGrowthExpectations = [
+  "Move added test into its own bounded test file, no pre-existing source growth.",
+]
+forbiddenOperations = [
+  "Do not edit provider paths, enable live settings, read secrets, send paid requests or deploy a test-only package.",
+]
+rollbackBoundary = "Test sources only. No deployment."
