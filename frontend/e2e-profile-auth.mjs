@@ -297,6 +297,10 @@ async function run() {
       page.setDefaultTimeout(20000)
       const authState = await mockApi(page)
 
+      if (device.name === 'mobile') await page.addInitScript(() => {
+        Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true })
+        Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true })
+      })
       await page.goto(`${base}/profile?profile_auth=${Date.now()}`, { waitUntil: 'networkidle' })
       await page.locator('.account-page').waitFor()
 

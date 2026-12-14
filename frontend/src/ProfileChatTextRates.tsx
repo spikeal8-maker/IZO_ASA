@@ -3,6 +3,7 @@ import { loadChatModels, type PhoneChatModel } from './phone/features/chat/api.t
 import { textModelRateRows, type TextModelRate, type TextModelRow } from './profileChatRates.ts'
 import { profileModelRate } from './tokenVisual.ts'
 import { fetchPolzaQuote, POLZA_IMAGE_MODELS, type PolzaImageModel } from './studio/polzaImageOfferApi'
+import { boundedStudioRead } from './studio/studioJobPolling'
 import './profileChatRates.css'
 
 // IZO-PROFILE-TEXT-RATES-001: read-only per-million product-token rates for
@@ -83,10 +84,9 @@ function ProfilePolzaImageRates() {
   useEffect(() => {
     const owner = new AbortController()
     for (const id of models) {
-      const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(5000)])
-      void fetchPolzaQuote(signal, id).then(offer => {
-        if (!signal.aborted && offer) setOffers(previous => ({ ...previous, [id]: offer }))
-      }).catch(() => undefined)
+      void boundedStudioRead(owner.signal, signal => fetchPolzaQuote(signal, id), null, 5000).then(offer => {
+        if (!owner.signal.aborted && offer) setOffers(previous => ({ ...previous, [id]: offer }))
+      })
     }
     return () => owner.abort()
   }, [])
