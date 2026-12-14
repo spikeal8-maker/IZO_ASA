@@ -21,6 +21,7 @@ from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
 from ...services.polza_catalog import PolzaCatalogError
 from ...services import polza_draft_recommendations
+from ...services import polza_admin_qa_estimate as qa
 from ...services.polza_retail_admin import PolzaRetailAdminError
 from ...services import polza_image_policy_admin, polza_image_quote, polza_video_sale
 
@@ -307,6 +308,38 @@ def create_polza_admin_router(
                     raise HTTPException(409, "POLZA_MEDIA_SUPPLIER_PRICE_CHANGED") from None
             full["supplierCapRub"] = format(limit, "f")
         return full
+
+    @router.get("/qa-image-estimate")
+    async def qa_image_estimate(request: Request) -> JSONResponse:
+        """Read-only supplier cost of one Nano Banana 3 test; never a dispatch."""
+        deps.require_admin(request)
+        # Strict allowlist: price, route, mode and identity stay server-owned.
+        items = request.query_params.multi_items()
+        params = dict(items)
+        revision = params.get("revision", "")
+        if (len({key for key, _ in items}) != len(items)
+                or set(params) != {"revision", "resolution", "budgetRub"}
+                or not re.fullmatch(r"[1-9][0-9]{0,15}", revision)
+                or int(revision) >= 2**53 - 1
+                or params.get("resolution") not in qa.VALID_RESOLUTIONS):
+            raise HTTPException(422, "POLZA_QA_QUERY_INVALID")
+        with closing(deps.db()) as conn:
+            try:
+                state = polza_catalog.catalog_state(conn)
+            except PolzaCatalogError as exc:
+                raise HTTPException(exc.status_code or 503, exc.code) from None
+        estimate = qa.estimate_admin_qa_cost_from_catalog(
+            state=state, expected_revision=int(revision), resolution=params["resolution"],
+            actor_role="admin", budget_max_rub=params.get("budgetRub"),
+        )
+        # Only an exact revision mismatch is a conflict; other blockers are safe facts.
+        stale = estimate.blocker_code == "POLZA_QA_CATALOG_REVISION_STALE"
+        payload = {"canEstimate": estimate.can_estimate,
+                   "estimatedCostRub": format(estimate.estimated_cost_rub, "f") if estimate.estimated_cost_rub is not None else None,
+                   "canDispatch": False, "blocker": estimate.blocker_code, "catalogRevision": state["revision"]}
+        if stale:
+            return JSONResponse(payload, status_code=409, headers={"Cache-Control": "no-store"})
+        return result(payload)
 
     @router.get("/image-policy")
     async def get_image_policy(request: Request) -> JSONResponse:

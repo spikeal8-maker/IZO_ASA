@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 276
+- Routes: 277
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -272,21 +272,22 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 126 | public/optional/review |
-| PUT | `/target-margin` | `set_target_margin` | 133 | public/optional/review |
-| PUT | `/key` | `save` | 149 | public/optional/review |
-| DELETE | `/key` | `remove` | 166 | public/optional/review |
-| POST | `/key/check` | `check` | 178 | public/optional/review |
-| GET | `/health` | `health_status` | 184 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 191 | public/optional/review |
-| GET | `/catalog` | `catalog` | 223 | public/optional/review |
-| POST | `/catalog/refresh` | `catalog_refresh` | 232 | public/optional/review |
-| GET | `/image-policy` | `get_image_policy` | 312 | public/optional/review |
-| PUT | `/image-policy` | `put_image_policy` | 322 | public/optional/review |
-| GET | `/video-policy` | `get_video_policy` | 361 | public/optional/review |
-| PUT | `/video-policy` | `put_video_policy` | 370 | public/optional/review |
-| GET | `/retail` | `get_retail` | 394 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 405 | public/optional/review |
+| GET | `/settings` | `settings` | 127 | public/optional/review |
+| PUT | `/target-margin` | `set_target_margin` | 134 | public/optional/review |
+| PUT | `/key` | `save` | 150 | public/optional/review |
+| DELETE | `/key` | `remove` | 167 | public/optional/review |
+| POST | `/key/check` | `check` | 179 | public/optional/review |
+| GET | `/health` | `health_status` | 185 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 192 | public/optional/review |
+| GET | `/catalog` | `catalog` | 224 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 233 | public/optional/review |
+| GET | `/qa-image-estimate` | `qa_image_estimate` | 313 | public/optional/review |
+| GET | `/image-policy` | `get_image_policy` | 345 | public/optional/review |
+| PUT | `/image-policy` | `put_image_policy` | 355 | public/optional/review |
+| GET | `/video-policy` | `get_video_policy` | 394 | public/optional/review |
+| PUT | `/video-policy` | `put_video_policy` | 403 | public/optional/review |
+| GET | `/retail` | `get_retail` | 427 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 438 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

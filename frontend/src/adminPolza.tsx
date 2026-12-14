@@ -408,6 +408,7 @@ export default function AdminPolza() {
       {catalogFailed && <p role="alert">Каталог моделей и цены сейчас недоступны — это не пустой каталог. Повтори загрузку или обнови каталог вручную.</p>}
       {(catalog || (!catalogLoading && !catalogFailed)) && <PolzaCatalogMatrix
         rows={catalogRows} catalogCurrent={catalogPhase === 'ready' && !!catalog && !catalog.lastError}
+        catalogRevision={catalog?.revision ?? 0}
         group={group}
         onGroupChange={(value) => {
           if (accessSaving) return false
