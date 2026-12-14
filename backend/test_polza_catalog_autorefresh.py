@@ -11,7 +11,7 @@ from app.services import polza_catalog_autorefresh as m
 
 NOW=datetime(2026,12,11,20,45,tzinfo=timezone.utc)
 def model(identifier="model/a",group="image"):
-    return {"upstreamId":identifier,"group":group}
+    return {"upstreamId":identifier,"group":group,"catalogObservationVersion":m.OBSERVATION_VERSION}
 def clock(): return NOW
 
 @pytest.fixture
@@ -35,6 +35,18 @@ def test_legacy_rows_refresh_even_if_new_and_preserve_unrelated_policy(db):
     assert asyncio.run(m.refresh_if_due(db,fetch,clock=clock))=="refreshed"
     assert state(db)["rows"]==[model("new/test","video")]
     with closing(db()) as c: assert c.execute("SELECT value_json FROM admin_settings WHERE key='policy_fixture'").fetchone()==("sentinel",)
+
+def test_recent_legacy_snapshot_updates_observation_shape_only_once(db):
+    saved(db,[{"upstreamId":"old","group":"image"}])
+    calls = 0
+    async def fetch():
+        nonlocal calls
+        calls += 1
+        return [model("new")]
+    assert asyncio.run(m.refresh_if_due(db,fetch,clock=clock))=="refreshed"
+    assert asyncio.run(m.refresh_if_due(db,fetch,clock=clock))=="current"
+    assert state(db)["revision"]==2
+    assert calls==1
 
 def test_fresh_valid_rows_make_no_call(db):
     saved(db,[model()])

@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-DURATION-PREVIEW-003"
+baseSha = "b0285f32f81c1ae12b46ba16eb3a62c85d4db55e"
+goal = "Show catalog-based video cost and margin by resolution and duration without turning on sales."
+userOutcome = "The owner can compare strict video rates at supported lengths; one existing catalogue refresh fills new preview fields without a four-hour wait."
+beforeScenario = "The IZO listing only shows the fixed one-second working quote scenario and conditional purchase tiers."
+afterScenario = "An explicitly separate calculation shows exact strictly matched native-RUB video rates, duration and margin, not a clickable sale."
+nonGoals = [
+  "No route activation, pricing publication, billing, provider calls, admission expansion, input video or support for unknown units.",
+]
+declaredFiles = [
+  "docs/generated/architecture-inventory.json",
+  "backend/app/services/polza_catalog_autorefresh.py",
+  "backend/test_polza_catalog_autorefresh.py",
+  "backend/app/services/polza_catalog_supplier_rates.py",
+  "backend/test_polza_catalog_supplier_rates.py",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "tasks/IZO-POLZA-VIDEO-DURATION-PREVIEW-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 4
+maxChangedLines = 330
+acceptance = [
+  "Only exact Grok MIE documented resolution/rate profile, supported duration, no references and no audio pricing ambiguity.",
+  "Existing sale quote, creator, customer access and supplier receipt unchanged; duration preview has no write or paid calls.",
+]
+requiredEvidence = [
+  "Current live-shaped supplier exact data, negative parser tests and desktop/mobile admin calculator with exact Decimal-shaped totals.",
+]
+targetedTests = [
+  "backend/test_polza_catalog_supplier_rates.py",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+]
+fileGrowthExpectations = [
+  "One scoped reference component and strict supplier rate interpretation; legacy row epoch refresh once.",
+]
+forbiddenOperations = [
+  "No payment, paid tests, route permissions or persisted customer pricing.",
+]
+rollbackBoundary = "Catalog preview only. Existing checkout quotes, sales, videos and historical jobs invariant. Legacy binaries ignore additional row metadata."

@@ -13,6 +13,7 @@ import sqlite3
 
 from . import polza_catalog as cache
 from .application_lifespan import GenerationConsumerOwner
+from .polza_catalog_supplier_rates import OBSERVATION_VERSION
 
 MAX_AGE = timedelta(hours=4)
 NORMAL_CHECK_SECONDS = 300
@@ -65,6 +66,9 @@ def _utc(text):
 def _due(state, now):
     if state["lastError"] is not None or not state["rows"] or not any(isinstance(row.get("group"), str) for row in state["rows"]):
         return True
+    if any(type(row.get("catalogObservationVersion")) is not int
+           or row["catalogObservationVersion"] < OBSERVATION_VERSION for row in state["rows"]):
+        return True  # Refresh legacy cached observations once, even when still fresh.
     stamp = _utc(state["fetchedAt"])
     return stamp is None or not timedelta(0) <= now - stamp < MAX_AGE
 
