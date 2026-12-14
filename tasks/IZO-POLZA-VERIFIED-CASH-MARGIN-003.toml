@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-VERIFIED-CASH-MARGIN-003"
+baseSha = "e3b5129ca357aa403f974e2b8fdcc6590a73bd97"
+goal = "Make CRM cash contribution include verified Polza media supplier receipts exactly once."
+userOutcome = "CRM subtracts verified supplier costs from cash received, without confusing a token debit or catalogue estimate with cash."
+beforeScenario = "Verified image and video receipts are visible separately but the margin metric omits them."
+afterScenario = "Verified receipt overrides other generation cost for the same job; cash metric includes it exactly once and states what is excluded."
+nonGoals = [
+  "No DB/history/retail mutation, no provider activity, no allocation of subscription cash to individual jobs, no assumed local costs.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/test_admin_polza_cash_margin.py",
+  "frontend/src/adminAnalytics.tsx",
+  "tasks/IZO-POLZA-VERIFIED-CASH-MARGIN-003.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-analytics"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 230
+acceptance = [
+  "With verified media receipt, exactly once supplier cost normalized as native RUB and reflected in cash contribution.",
+  "Without verified receipt existing generic reporting remains unchanged; no double counting or hypothetical cash on job.",
+  "UI label explicitly excludes local costs and missing receipts.",
+]
+requiredEvidence = [
+  "Tests isolated showing mixed generic, missing receipt, and same-job generic plus verified native RUB; no provider call or DB write.",
+]
+targetedTests = [
+  "backend/test_admin_polza_cash_margin.py",
+  "backend/test_polza_image_receipt_reporting.py",
+  "backend/test_polza_video_receipt_reporting.py",
+]
+fileGrowthExpectations = [
+  "Small change to existing finance report and label.",
+]
+forbiddenOperations = [
+  "No live data changes, provider call, push, merge or deployment from the worker.",
+]
+rollbackBoundary = "Read-only report and labels; source-only revert."

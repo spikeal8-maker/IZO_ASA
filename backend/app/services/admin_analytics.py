@@ -578,12 +578,22 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
             main_debited += max(0, int(metadata.get("balance_part") or -delta))
             daily_debited += max(0, int(metadata.get("daily_part") or 0))
 
-    actual_usd = actual_rub = 0.0
-    unreconciled_usd = unreconciled_rub = 0.0
+    image_costs = verified_image_costs(conn, user_id)
+    video_costs = verified_video_costs(conn, user_id)
+    ambiguous_receipts = image_costs.keys() & video_costs.keys()
+    image_costs = {job: cost for job, cost in image_costs.items() if job not in ambiguous_receipts}
+    video_costs = {job: cost for job, cost in video_costs.items() if job not in ambiguous_receipts}
+    image_total = sum(image_costs.values(), Decimal(0))
+    video_total = sum(video_costs.values(), Decimal(0))
+    verified = {**image_costs, **video_costs}
+    cash_actual, cash_unreconciled = Decimal(0), Decimal(0)
+    actual_usd, actual_rub = 0.0, Decimal(0)
+    unreconciled_usd, unreconciled_rub = 0.0, Decimal(0)
     actual_jobs = unreconciled_jobs = local_jobs = 0
     local_seconds = 0.0
     calibration = _video_cost_calibration(conn)
-    for row in conn.execute("SELECT mode,provider,status,settings_json,created_at,started_at,completed_at FROM jobs WHERE user_id=?", (user_id,)):
+    for row in conn.execute("SELECT id,mode,provider,status,settings_json,created_at,started_at,completed_at FROM jobs WHERE user_id=?", (user_id,)):
+        receipt = verified.get(str(row["id"]))
         settings = _json_object(row["settings_json"])
         economics = _generation_economics(
             settings,
@@ -593,24 +603,26 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
             elapsed_seconds=_elapsed_seconds(row["started_at"] or row["created_at"], row["completed_at"]),
             cost_multiplier=calibration.get(_video_cost_key(settings, row["mode"]), 1.0),
         )
+        if receipt is not None:
+            cash_actual += receipt
+        elif economics["cost_kind"] == "actual":
+            cash_actual += Decimal(str(economics["actual_cost_rub"] or 0))
+        elif economics["cost_kind"] == "unreconciled_estimate":
+            cash_unreconciled += Decimal(str(economics["unreconciled_cost_rub"] or 0))
         if economics["cost_kind"] == "actual":
             actual_jobs += 1
             actual_usd += float(economics["actual_cost_usd"] or 0)
-            actual_rub += float(economics["actual_cost_rub"] or 0)
+            actual_rub += Decimal(str(economics["actual_cost_rub"] or 0))
         elif economics["cost_kind"] == "unreconciled_estimate":
             unreconciled_jobs += 1
             unreconciled_usd += float(economics["unreconciled_cost_usd"] or 0)
-            unreconciled_rub += float(economics["unreconciled_cost_rub"] or 0)
+            unreconciled_rub += Decimal(str(economics["unreconciled_cost_rub"] or 0))
         if str(row["provider"] or "") == "comfyui" and str(row["status"] or "") == "completed":
             duration = _elapsed_seconds(row["started_at"] or row["created_at"], row["completed_at"])
             if duration is not None:
                 local_jobs += 1
                 local_seconds += duration
 
-    image_costs = verified_image_costs(conn, user_id)
-    image_total = sum(image_costs.values(), Decimal(0))
-    video_costs = verified_video_costs(conn, user_id)
-    video_total = sum(video_costs.values(), Decimal(0))
     paid = conn.execute(
         "SELECT COALESCE(SUM(amount),0) amount FROM payments WHERE internal_user_id=? AND status IN ('paid','partially_refunded','refunded')",
         (internal_user_id,),
@@ -639,13 +651,13 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
             "polza_video_supplier_cost_rub": format(video_total, "f") if video_costs else None,
             "polza_video_supplier_receipt_count": len(video_costs),
             "actual_api_cost_usd": round(actual_usd, 6),
-            "actual_api_cost_rub": round(actual_rub, 2),
+            "actual_api_cost_rub": float(round(actual_rub, 2)),
             "actual_api_jobs": actual_jobs,
             "unreconciled_api_cost_usd": round(unreconciled_usd, 6),
-            "unreconciled_api_cost_rub": round(unreconciled_rub, 2),
+            "unreconciled_api_cost_rub": float(round(unreconciled_rub, 2)),
             "unreconciled_api_jobs": unreconciled_jobs,
             "potential_api_cost_usd": round(actual_usd + unreconciled_usd, 6),
-            "potential_api_cost_rub": round(actual_rub + unreconciled_rub, 2),
+            "potential_api_cost_rub": float(round(actual_rub + unreconciled_rub, 2)),
             "local_completed_jobs": local_jobs,
             "local_compute_seconds": round(local_seconds, 3),
             "local_cost_configured": False,
@@ -655,14 +667,14 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
             "paid_rub": int(paid["amount"] or 0),
             "refunded_rub": int(returned["amount"] or 0),
             "net_received_rub": int(paid["amount"] or 0) - int(returned["amount"] or 0),
-            "margin_before_local_cost_rub": round(
-                int(paid["amount"] or 0) - int(returned["amount"] or 0) - actual_rub,
+            "margin_before_local_cost_rub": float(round(
+                int(paid["amount"] or 0) - int(returned["amount"] or 0) - cash_actual,
                 2,
-            ),
-            "potential_margin_after_unreconciled_rub": round(
-                int(paid["amount"] or 0) - int(returned["amount"] or 0) - actual_rub - unreconciled_rub,
+            )),
+            "potential_margin_after_unreconciled_rub": float(round(
+                int(paid["amount"] or 0) - int(returned["amount"] or 0) - cash_actual - cash_unreconciled,
                 2,
-            ),
+            )),
         },
     }
 

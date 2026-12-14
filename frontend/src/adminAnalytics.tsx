@@ -764,7 +764,7 @@ function UserCard({ u, onClose, onChanged }: { u: CrmUserRow; onClose: () => voi
                 <span className="revenue"><small>Принёс платформе</small><b>{moneyExact(cashEconomics.net_received_rub)}</b></span>
                 <span className="cost"><small>Расход OpenRouter</small><b>{moneyExact(generationEconomics.actual_api_cost_rub)}</b></span>
                 {n0(generationEconomics.unreconciled_api_jobs) > 0 && <span className="cost"><small>Не сверено с OpenRouter</small><b>{moneyExact(generationEconomics.unreconciled_api_cost_rub)}</b><em>{S(generationEconomics.unreconciled_api_jobs)} заявок после тайм-аута</em></span>}
-                <span><small>Маржа до локальных расходов</small><b>{moneyExact(cashEconomics.margin_before_local_cost_rub)}</b></span>
+                <span><small>Деньги за вычетом известных расходов API</small><b>{moneyExact(cashEconomics.margin_before_local_cost_rub)}</b></span>
                 <span><small>Генерации</small><b>{S(totalJobs.total)}</b><em>{S(totalJobs.completed)} готово · {S(totalJobs.failed)} ошибок</em></span>
                 <span><small>Изображения / видео</small><b>{S(totalJobs.images)} / {S(totalJobs.videos)}</b></span>
                 <span><small>Потрачено токенов</small><b>{S(tokenEconomics.total_consumed)}</b><em>{S(tokenEconomics.main_consumed)} основных · {S(tokenEconomics.daily_consumed)} дневных</em></span>
@@ -810,7 +810,7 @@ function UserCard({ u, onClose, onChanged }: { u: CrmUserRow; onClose: () => voi
                 <span><small>Чисто после возвратов</small><b>{moneyExact(cashEconomics.net_received_rub)}</b></span>
                 <span className="cost"><small>Фактический OpenRouter</small><b>{moneyExact(generationEconomics.actual_api_cost_rub)}</b><em>{moneyExact(generationEconomics.actual_api_cost_usd, 'USD')}</em></span>
                 <span className="cost"><small>Вероятные несверенные списания</small><b>{moneyExact(generationEconomics.unreconciled_api_cost_rub)}</b><em>{S(generationEconomics.unreconciled_api_jobs)} заявок · до {moneyExact(generationEconomics.potential_api_cost_rub)} вместе с фактическими</em></span>
-                <span><small>Маржа до локальных расходов</small><b>{moneyExact(cashEconomics.margin_before_local_cost_rub)}</b></span>
+                <span><small>Деньги за вычетом известных расходов API</small><b>{moneyExact(cashEconomics.margin_before_local_cost_rub)}</b></span>
                 <span><small>Маржа с учётом риска</small><b>{moneyExact(cashEconomics.potential_margin_after_unreconciled_rub)}</b></span>
               <PolzaImageSpend economics={generationEconomics} /><PolzaVideoSpend economics={generationEconomics} /></section>
               <details className="crm-summary-details"><summary>Как посчитаны токены и деньги</summary><div><span>Начислено основных: +{S(tokenEconomics.granted)}</span><span>Списано основных до возвратов: −{S(tokenEconomics.main_debited)}</span><span>Возвращено основных: +{S(tokenEconomics.main_refunded)}</span><span>Возвращено дневных: +{S(tokenEconomics.daily_refunded)}</span><span>Денежные возвраты: {moneyExact(cashEconomics.refunded_rub)}</span></div></details>
