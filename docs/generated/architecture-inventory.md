@@ -11,7 +11,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 - SQLite tables: 70
 - SQLite indexes: 99
 - Foreign-key declarations: 3
-- Frontend/static API literals: 51
+- Frontend/static API literals: 52
 - Route process role: `all-dev-current-monolith`
 
 ## Route authorization
@@ -148,6 +148,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/phone/v1/jobs/{dynamic}` | frontend/src/phone/core/jobs.ts |
 | `/api/phone/v1/platform` | frontend/src/phone/api.ts |
 | `/api/polza/studio/` | frontend/src/PolzaStudio.tsx |
+| `/api/polza/studio/file/` | frontend/src/creative/offers.ts |
 | `/api/tools/transcribe` | frontend/src/phone/features/audio/api.ts, frontend/src/phone/features/chat/api.ts |
 | `/api/tools/transcribe/polza` | frontend/src/publicVoicePolza.ts |
 | `/api/tools/transcribe/polza/options` | frontend/src/desktopChat/DesktopChatWorkspace.tsx, frontend/src/phone/features/chat/PhoneChatWorkspace.tsx |

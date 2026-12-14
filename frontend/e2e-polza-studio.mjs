@@ -100,7 +100,7 @@ try{
         assert.equal(await studio.getByText('Скачать GLB').count(),0)
         assert.equal(await studio.locator('textarea').inputValue(),'')
         await page.goto(origin+(mobile?'/phone/audio':'/audio'))
-        await studio.locator('summary').click()
+        await studio.getByRole('button',{name:'Музыка',exact:true}).waitFor()
         await studio.locator('textarea').fill('Rain')
         await studio.getByText('Создать · 2 ток.').waitFor()
         console.log('Audio price and prompt OK')

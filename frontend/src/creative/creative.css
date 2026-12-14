@@ -1,0 +1,113 @@
+.creative {
+  --acid: #c9e429;
+  --iris: #cbadff;
+  --soft: #a7b3ae;
+  --edge: #2b3330;
+  --ink: #080c09;
+  --surface: #111613;
+  display: grid;
+  grid-template-columns: clamp(355px, 30vw, 460px) minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  color: #f0f5f2;
+  background: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  color-scheme: dark;
+}
+.creative *, .creative *::before, .creative *::after { box-sizing: border-box; min-width: 0 }
+.creative :is(h1,h2,p) { margin: 0; color: inherit; letter-spacing: -.025em }
+.creative small { display: block; font-size: 12px; line-height: 1.5; color: var(--soft); font-weight: 450 }
+.creative svg { width: 18px; height: 18px; flex: none; stroke-width: 1.8 }
+.creative :is(button,a,select,textarea) { font: inherit; color: inherit; letter-spacing: normal }
+.creative :is(button, a), .cr-local summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 11px; min-height: 37px; border-radius: 10px;
+  background: #191f1c; border: 1px solid var(--edge);
+  font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.creative :is(a, button):not(:disabled):not(.disabled):hover, .creative summary:hover {
+  background: #273129; color: #fff; border-color: #596552; box-shadow: none; transform: none;
+}
+.creative button:disabled { cursor: default; opacity: .52 }
+.creative :focus-visible { outline: 2px solid var(--acid); outline-offset: 2px }
+.creative :is(.cr-composer,.cr-output,.cr-items) { scrollbar-width: thin; scrollbar-color: #465046 transparent }
+.cr-composer {
+  display: flex; flex-direction: column; gap: 21px; padding: 24px clamp(18px, 1.7vw, 26px);
+  overflow-y: auto; background: #0e1310; border-right: 1px solid var(--edge);
+}
+.cr-composer > * { flex: none }
+.cr-composer h1 { display: flex; gap: 10px; align-items: center; font-size: 23px; font-weight: 720; line-height: 1.24 }
+.cr-composer h1 svg { width: 26px; height: 26px; color: var(--acid) }
+.cr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: #070a08; padding: 4px; border: 1px solid var(--edge); border-radius: 14px }
+.cr-tabs button { background: transparent; padding: 9px 2px; flex-direction: column; gap: 4px; color: #c5cec8; border-color: transparent; font-size: 12px }
+.cr-tabs button svg { width: 20px; height: 20px }
+.cr-tabs button[aria-pressed=true] { color: var(--acid); background: #252e18; border-color: #546321 }
+.cr-tabs button[aria-pressed=true]:not(:disabled):not(.disabled):hover { background: #303a23; color: var(--acid) }
+.cr-field { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; justify-content: space-between }
+.creative label { letter-spacing: normal; color: #e4ede7; text-transform: none; font-size: 14px; font-weight: 580 }
+.cr-field label { font-weight: 640; line-height: 24px; font-size: 14px }
+.cr-provider { display: inline-flex !important; align-items: center; gap: 7px }
+.cr-provider::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--iris); box-shadow: 0 0 8px #bf85ff99 }
+.cr-model, .cr-prompt { width: 100%; position: relative; border-radius: 12px; background: #080c0a; border: 1px solid #35403a }
+.creative .cr-model select { appearance: none; width: 100%; min-height: 46px; height: 46px; border: none; background: transparent; font-weight: 550; padding: 0 36px 0 13px; text-overflow: ellipsis; cursor: pointer; border-radius: 12px }
+.cr-model select:disabled { opacity: 1; cursor: default; -webkit-text-fill-color: currentColor }
+.cr-model select option { background: #121915 }
+.cr-model svg { pointer-events: none; color: var(--soft); position: absolute; right: 12px; top: 14px }
+.cr-field .cr-example { color: var(--iris); background: none; border: none; padding: 0 4px; min-height: 24px; gap: 5px; font-size: 12px }
+.cr-example svg { width: 15px }
+.cr-prompt:focus-within, .cr-model:focus-within, .cr-upload:focus-within { border-color: var(--acid) }
+.creative .cr-prompt textarea { display: block; width: 100%; min-height: 120px; height: clamp(120px, 16dvh, 230px); resize: vertical; outline: none; background: none; border: 0; padding: 13px 14px 0; line-height: 1.6 }
+.cr-prompt textarea::placeholder { color: #8e9b92; opacity: 1 }
+.cr-prompt small { text-align: right; padding: 4px 13px 10px; font-variant-numeric: tabular-nums }
+.cr-chips { display: flex; flex-wrap: wrap; gap: 6px }
+.cr-chips button { min-height: 29px; font-size: 12px; color: #c0ccc5; font-weight: 480; border-radius: 20px; padding: 4px 9px; gap: 4px; background: var(--surface) }
+.cr-chips svg { width: 12px; height: 12px; color: var(--soft) }
+.cr-run { display: grid; gap: 8px; text-align: center }
+.creative .cr-primary { min-height: 52px; border: 0; border-radius: 13px; background: linear-gradient(110deg, #d6ed38, #b6d413); color: #141a05; font-size: 15px; font-weight: 720 }
+.creative .cr-primary:not(:disabled):not(.disabled):hover, .cr-playback .cr-play:not(:disabled):not(.disabled):hover { background: #dbfa2a; color: #0e1202; box-shadow: 0 3px 22px #b5ce1726 }
+.creative .cr-primary:disabled { opacity: .72 }
+.cr-upload { display: grid; grid-template-columns: 1fr auto; align-items: center; background: #0a0e0b; border: 1px dashed #51604e; border-radius: 12px; padding: 10px; gap: 5px }
+.cr-upload label { cursor: pointer; position: relative; display: flex; align-items: center; gap: 12px; padding: 6px; overflow-wrap: anywhere }
+.cr-upload label svg { color: var(--acid); width: 24px; height: 24px }
+.cr-upload img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px }
+.cr-upload input { opacity: 0; inset: 0; width: 100%; height: 100%; position: absolute; cursor: pointer }
+.cr-upload :is(audio, [role=alert]) { grid-column: 1/-1; width: 100% }
+.creative [role=alert] { color: #ffb79f }
+.cr-notice, .cr-composer > [role=status] { border-radius: 12px; padding: 13px; background: #1c231f; color: #c4cdc8; overflow-wrap: anywhere }
+.cr-local { border-top: 1px solid var(--edge); padding-top: 13px }
+.cr-local summary { list-style: none; color: var(--soft); width: 100%; border: none; background: transparent; justify-content: start; padding-inline: 3px }
+.cr-local summary::-webkit-details-marker { display: none }
+.cr-local summary svg:last-child { margin-left: auto }
+.cr-local[open] summary svg:last-child { transform: rotate(90deg) }
+.cr-local .desktop-audio, .cr-local .desktop-audio > section { display: grid; min-height: 0; background: none; box-shadow: none; padding: 6px 0; border: none; grid-template-columns: minmax(0,1fr); font-size: 13px }
+.cr-local .desktop-audio h1 { font-size: 16px }
+.cr-local :is(.desktop-audio-controls,.desktop-audio-result) { display: grid; grid-template-columns: 1fr }
+.cr-local .desktop-audio select { min-width: 0; width: 100% }
+
+@media (max-width: 860px) {
+  .creative { display: block; overflow-y: auto }
+  .phone-content .creative {
+    --acid: #dfa6ff; --iris: #c992ff; --edge: #34313e; --soft: #b6b2c3;
+    --surface: #14121b; --ink: #0c0a10;
+    display: flex; flex-direction: column; gap: 14px; overflow: visible; background: transparent;
+  }
+  .phone-content .creative .cr-output, .phone-content .creative .cr-composer { display: contents }
+  .phone-content .creative .cr-stage { order: -1; height: clamp(275px, 35dvh, 360px); flex: none; background-color: #11101a }
+  .phone-content .cr-composer h1 { order: -2 }
+  .phone-content .creative :is(.cr-tabs, .cr-prompt, .cr-model, .cr-upload) { background: #0f0f18 }
+  .phone-content .creative button[aria-pressed=true] { border-color: #874baf; background: #2f1e40; color: #e8bcff }
+  .phone-content .creative :is(.cr-primary, .cr-play) { background: linear-gradient(110deg,#b635ef,#7547f4); color: white }
+  .phone-content .creative :is(.cr-primary, .cr-play):not(:disabled):hover { background: #8931dc; color: #fff }
+  .phone-content .cr-model select option { background: #16121c }
+  .cr-composer { padding: 18px 16px; border: 0; gap: 16px }
+  .phone-content .creative .cr-stage:has(.cr-playback, .cr-tools) { height: clamp(330px, 43dvh, 430px) }
+  .cr-composer h1 { font-size: 21px }
+  .creative .cr-prompt textarea { height: 103px; min-height: 86px; font-size: 16px; line-height: 1.4 }
+  .cr-chips button { min-height: 33px }
+  .cr-tabs button { padding: 7px 0; font-size: 12px }
+  .cr-tabs:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr }
+  .cr-tabs:has(> :nth-child(4)) button { flex-direction: row; min-height: 43px }
+}
