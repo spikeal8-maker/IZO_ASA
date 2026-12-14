@@ -125,9 +125,14 @@ def _read_marker(meta: dict, video: OwnedVideo) -> dict | None:
 
 def claim_submit(connect: Callable[[], sqlite3.Connection], video: OwnedVideo) -> Permit:
     """Commit first-send intent before the caller dispatches. A crash stays held."""
+    from . import polza_video_qa as qa
+
     with _write(connect) as conn:
         status, ledger, meta = _owned(conn, video)
         mark = _read_marker(meta, video)
+        active, scope = qa.current()
+        if active and not qa.can_work(conn,scope,video.job_id):
+            raise ValueError("POLZA_VIDEO_QA_JOB_NOT_AUTHORIZED")
         if mark is not None:
             if "supplier_id" in mark:
                 return Permit("poll", supplier_id=mark["supplier_id"])
