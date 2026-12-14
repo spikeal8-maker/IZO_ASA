@@ -687,7 +687,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
         else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
           setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
-          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+          setError('Цена изменилась. Подтвердите запуск заново, когда модель станет доступна.')
         } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')
@@ -1112,7 +1112,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         </> : <div className="video-empty-models">{config?.availability?.[mode]?.reason || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
-        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
+        {selectedIsPolza && polzaQuote && <div role="status"><p>Модель доступна · 1 с · 480p</p></div>}
         {polzaState === 'accepted' && accountId && polzaPurchases && <div role="status"><button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
               {!loading && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Нет модели'}</b></button>}
       </aside>

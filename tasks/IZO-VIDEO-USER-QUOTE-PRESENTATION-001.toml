@@ -1,0 +1,50 @@
+manifestVersion = 1
+id = "IZO-VIDEO-USER-QUOTE-PRESENTATION-001"
+baseSha = "42741bd90a36c107437c664ee66c997d9a529f9d"
+goal = "Hide actual paid Polza quote amounts in video generator and keep the mobile action disabled while no verified quote exists."
+userOutcome = "Desktop/mobile users see model availability, not monetary and token amounts; an unready mobile button cannot silently do nothing."
+beforeScenario = "Both paid video surfaces reveal quote values and mobile can render an enabled launch before quote."
+afterScenario = "Both show only readiness and format; mobile launch requires a valid quote without changing durable replay."
+nonGoals = [
+  "No video activation, provider or API calls, tariff policy, real users, deployments, or billing changes.",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/e2e-polza-video-purchase.mjs",
+  "tasks/IZO-VIDEO-USER-QUOTE-PRESENTATION-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "frontend/src/studio/polzaVideoPurchase.ts",
+]
+protectedFilesTouched = [
+  "frontend/src/VideoStudio.tsx",
+]
+domain = "video"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 150
+acceptance = [
+  "No displayed price or debit amount for paid Polza video on desktop or mobile, but format is visible.",
+  "Phone cannot submit while exact quote is missing. Existing retry can still use the original saved request.",
+  "No change to local model pricing, server accounting, tariff links or paid access flags.",
+]
+requiredEvidence = [
+  "Mocked browser on desktop and mobile: quote delayed, availability, payment-recovery and review hold; no actual vendor.",
+]
+targetedTests = [
+  "frontend/e2e-polza-video-purchase.mjs",
+]
+fileGrowthExpectations = [
+  "No growth in protected desktop production surface; narrow edits.",
+]
+forbiddenOperations = [
+  "No production publication, real calls, settings, secrets or spending.",
+]
+rollbackBoundary = "Frontend-only desktop/mobile quote status; no persistent state change."
