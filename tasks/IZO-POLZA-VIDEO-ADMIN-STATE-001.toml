@@ -1,0 +1,56 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-ADMIN-STATE-001"
+baseSha = "20ccaf99cebe4afe906ce6a3bb0269407a816998"
+goal = "Explain accurately in the admin video row whether configured visibility is active or execution is still off."
+userOutcome = "The admin can distinguish saved display/tariff settings from actual availability rather than a checked row with no working model."
+beforeScenario = "The live Polza video policy is enabled while worker, public sales and private socket are off, but the admin video row has no separate operational state."
+afterScenario = "The same row labels a safe operational blocker or readiness, retains editable saved settings and never implies a paid test is available."
+nonGoals = [
+  "No feature activation, payment, vendor session, changes to stored settings/prices, public chooser, or new API route.",
+]
+declaredFiles = [
+  "backend/app/services/polza_video_runtime.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_video_admin_runtime_state.py",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "tasks/IZO-POLZA-VIDEO-ADMIN-STATE-001.toml",
+]
+allowedPatterns = [
+  "frontend/e2e-polza-video-admin-runtime-state.mjs",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 230
+acceptance = [
+  "Administrator-only existing API returns minimal enum distinguishing disabled worker, disabled sales or unready relay without exposing keys, path, IDs or probing network.",
+  "Existing editable saved toggles not mutated; same row explains actual state independently in one short label, and no global price/billing/public mode change.",
+]
+requiredEvidence = [
+  "Focused admin test with exact runtime combinations, no supplier I/O, existing authenticated policy preserved.",
+]
+targetedTests = [
+  "backend/test_polza_video_admin_runtime_state.py",
+  "backend/test_polza_video_admin.py",
+]
+fileGrowthExpectations = [
+  "One pure runtime status function, field in existing response, compact text in existing row.",
+]
+forbiddenOperations = [
+  "No production changes, live provider, paid calls, switching controls, deployment or push from worker.",
+]
+rollbackBoundary = "Read-only admin display; no schema or policy alterations."
+
+[[scopeExpansions]]
+path = "frontend/e2e-polza-video-admin-runtime-state.mjs"
+reason = "Verify saved visibility versus actual blocker in the existing admin video row at desktop and mobile without growing legacy tests."
+recordedAtUtc = "2026-12-14T11:27:18.103944Z"
