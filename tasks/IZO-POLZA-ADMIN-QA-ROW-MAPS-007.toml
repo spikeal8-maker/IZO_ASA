@@ -25,6 +25,7 @@ declaredFiles = [
   "tasks/IZO-POLZA-ADMIN-QA-ROW-MAPS-007.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -58,3 +59,8 @@ forbiddenOperations = [
   "No external provider call, financial mutation, key access, public exposure, deploy or push from worker.",
 ]
 rollbackBoundary = "No schema or settings changes; revert source only."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh only the normalized backend symbol-map evidence digest for a new read-only admin GET. Preserve all audited mutation routes, assertions and status counts."
+recordedAtUtc = "2026-12-14T09:29:50.802354Z"
