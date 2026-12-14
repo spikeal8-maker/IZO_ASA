@@ -29,14 +29,31 @@ def relay_allowed_models() -> tuple[str, ...] | None:
     return tuple("polza:" + value for value in values)
 
 
-def relay_model_allowed(public_model_id: str) -> bool:
+def catalog_chat_enabled():
+    return os.getenv("IZO_POLZA_CHAT_CATALOG_ENABLED") == "1" and not os.getenv("POLZA_CHAT_RELAY_MODELS", "").strip()
+
+
+def catalog_chat_id(row):
+    model = row.get("upstreamId") or ""
+    if (row.get("catalogChatRoute") is True and _RELAY_ID.fullmatch(model)
+            and row.get("id") == "polza:"+model and len(model)<=200):
+        return row["id"]
+    return None
+
+
+def relay_model_allowed(public_model_id: str, *, row=None) -> bool:
     """Same bounded deployment model list as the private relay; unset means off."""
+    if catalog_chat_enabled():
+        return row is not None and catalog_chat_id(row) == public_model_id
     routed = relay_allowed_models()
     return routed is not None and public_model_id in routed
 
 
-def routed_retail_models() -> list[str]:
+def routed_retail_models(conn=None) -> list[str]:
     """Sorted canonical routed ids, only when the deployment list validates."""
+    if conn is not None and catalog_chat_enabled():
+        state = catalog_state(conn)
+        return sorted(mid for item in state["rows"] if (mid:=catalog_chat_id(item))) if not state["lastError"] else []
     routed = relay_allowed_models()
     return sorted(routed) if routed is not None else []
 
@@ -108,7 +125,7 @@ def read_retail(conn: Connection):
     row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (RETAIL_SETTINGS_KEY,)).fetchone()
     try:
         doc = json.loads(row[0]) if row is not None else {}
-        if not isinstance(doc, dict) or len(doc) > 120:
+        if not isinstance(doc, dict) or len(doc) > 3000:
             raise ValueError
         for model_id, entry in doc.items():
             _canonical_model(model_id)
@@ -152,7 +169,7 @@ def write_retail(conn: Connection, *, revision, model_id, entry, actor, request,
         entry = _expand_quick_entry(entry, rows.get(model_id), economy)
     entry = _validated_entry(entry)
     if entry["enabled"]:
-        if not relay_model_allowed(model_id):
+        if not catalog_chat_enabled() and not relay_model_allowed(model_id):
             raise PolzaRetailAdminError("POLZA_RETAIL_MODEL_NOT_ROUTED")
         try:
             catalog = catalog_state(conn)
@@ -160,8 +177,11 @@ def write_retail(conn: Connection, *, revision, model_id, entry, actor, request,
             raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNAVAILABLE", status_code=503) from None
         if catalog.get("lastError") is not None:
             raise PolzaRetailAdminError("POLZA_RETAIL_CATALOG_UNAVAILABLE", status_code=503)
-        assert_supplier_floor(next((row for row in catalog["rows"] if row["id"] == model_id), None), entry)
-    if model_id not in rows and len(rows) >= 120:
+        supplier = next((row for row in catalog["rows"] if row["id"] == model_id), None)
+        if not relay_model_allowed(model_id,row=supplier):
+            raise PolzaRetailAdminError("POLZA_RETAIL_MODEL_NOT_ROUTED")
+        assert_supplier_floor(supplier, entry)
+    if model_id not in rows and len(rows) >= 3000:
         raise PolzaRetailAdminError("POLZA_RETAIL_ROW_LIMIT")
     rows[model_id] = entry
     conn.execute(

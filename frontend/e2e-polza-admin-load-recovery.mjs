@@ -151,7 +151,7 @@ try {
       const example = page.locator('tr', { hasText: 'Nano Banana 3 Preview' })
       await example.locator('.polza-image-resolution-preview summary').click()
       for (const [resolution, retail] of [['1K','5.00'],['2K','7.50'],['4K','11.25'],['8K','22.50']]) {
-        assert.match(await example.locator('.polza-image-resolution-preview div').filter({ hasText: resolution }).innerText(), new RegExp(retail.replace('.', '\\.')))
+        assert.match(await example.locator('.polza-image-resolution-preview > div:not(.polza-qa-estimate)').filter({ hasText: resolution }).innerText(), new RegExp(retail.replace('.', '\\.')))
       }
       const exampleMargin = page.getByRole('textbox', { name: 'Целевая маржа, процентов' })
       await exampleMargin.fill('50')

@@ -38,7 +38,7 @@ CATALOG_SOCK_ENV = "POLZA_CATALOG_UNIX_SOCKET"
 # Fixed origin and path: not configurable, not admin-inputtable, never a URL
 # from a client or environment. The .invalid TLD cannot resolve off-socket.
 CATALOG_RELAY_URL = "http://polza-relay.invalid/api/v1/models"
-CATALOG_MAX_ROWS = 500
+CATALOG_MAX_ROWS = 3000
 # Above the measured production catalog (782055 bytes, 1Panel 1f8f317) with
 # headroom; anything larger fails closed instead of buffering.
 CATALOG_MAX_BYTES = 2 * 1024 * 1024
@@ -134,7 +134,8 @@ async def fetch_private_catalog(
     # Keep one strict normalized video profile from the same anonymous refresh.
     from .polza_video_sale import enrich_catalog
     from .polza_catalog_supplier_rates import with_catalog_supplier_rates
-    return with_catalog_supplier_rates(parsed, enrich_catalog(parsed, rows))
+    from .polza_studio import enrich
+    return enrich(parsed, with_catalog_supplier_rates(parsed, enrich_catalog(parsed, rows)))
 
 
 def _empty_state() -> dict[str, Any]:
@@ -191,8 +192,11 @@ def _persist(conn: sqlite3.Connection, state: dict[str, Any]) -> None:
 
 def save_refreshed(conn: sqlite3.Connection, rows: list[dict[str, Any]], *, now: str) -> dict[str, Any]:
     """Commit the fresh snapshot atomically; the caller owns the transaction."""
+    from .polza_catalog_access import remember_removed
+    old = catalog_state(conn)
+    remember_removed(conn, old, rows)
     state = {
-        "revision": catalog_state(conn)["revision"] + 1,
+        "revision": old["revision"] + 1,
         "fetchedAt": now,
         "lastError": None,
         "rows": rows,

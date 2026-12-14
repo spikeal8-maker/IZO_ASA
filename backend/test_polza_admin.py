@@ -276,7 +276,8 @@ def test_nano_banana_admin_policy_is_model_scoped_and_closed_by_default(admin_ap
     assert enabled.json()["routeReady"] is True and enabled.json()["policy"]["plans"] == ["plus"]
     assert enabled.json()["policy"]["creditRub"] == "0.5" and enabled.json()["policy"]["supplierCapRub"] == "2.9"
     assert audit[-1]["model"] == quote.NANO_BANANA_ID and calls == []
-    assert api.get(path).json() == default
+    assert default["runtimeState"] == "image_disabled"
+    assert api.get(path).json() == default | {"runtimeState": "key_missing"}
     assert api.put(path, params=params, json=body).status_code == 409
 
 

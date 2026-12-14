@@ -10,7 +10,9 @@ import { polzaVoiceModels } from '../publicVoicePolza.ts'
 import { usePolzaVoiceDraft } from '../usePolzaVoiceDraft.ts'
 import './desktopChat.css'
 
+import PolzaStudio from '../PolzaStudio'
 type Props = {
+  accountId?:string
   authed: boolean
   onRequireAuth: () => void
   onNavigate: (path: '/image' | '/video' | '/audio' | '/3d') => void
@@ -135,7 +137,7 @@ function FormattedText({ value }: { value: string }) {
   )
 }
 
-export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate }: Props) {
+export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth, onNavigate }: Props) {
   const [threads, setThreads] = useState<PhoneChatThread[]>([])
   const [currentId, setCurrentId] = useState('')
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
@@ -996,6 +998,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
           </div>
         </div>
         <footer className="dc-composer-area composer-area">
+          {authed && accountId && <PolzaStudio kind="tools" account={accountId}/>}
           <div className={`dc-composer composer is-${voicePhase}`}>
             {(voicePhase === 'error' || error) && (
               <div className="dc-composer-status is-error" role="status">

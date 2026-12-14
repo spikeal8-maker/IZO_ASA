@@ -1,0 +1,169 @@
+"""Account-scoped additional Polza media. No paid actions on GET."""
+from __future__ import annotations
+
+import asyncio
+import re
+from contextlib import closing
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from ...integrations import polza_studio as transport, polza_tools
+from ...integrations.polza_balance import check_polza_key
+from ...integrations.polza_health import for_application
+from ...security.secret_store import SecretStoreError
+from ...services import polza_studio as policy, polza_studio_jobs as jobs
+
+
+class Command(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    model: str = Field(max_length=128)
+    frame: str | None = Field(default=None, max_length=4200000)
+    uploads: dict[str,str] = Field(default_factory=dict, max_length=3)
+    question: str = Field(default="", max_length=240)
+    prompt: str = Field(min_length=0, max_length=1024)
+    quote: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+def create_studio_router(connect, require_user, verify, debit, economy, key, storage,
+                         relay=transport.Relay, probe=check_polza_key, reconcile=None):
+    router = APIRouter(prefix="/api/polza/studio")
+
+    def session(request):
+        user = require_user(request)
+        if request.headers.get("X-IZO-Studio-Owner") != user["internal_user_id"]:
+            raise HTTPException(409, "POLZA_STUDIO_ACCOUNT_CHANGED")
+        return user
+
+    def get_key():
+        try:
+            return key() or ""
+        except SecretStoreError:
+            return ""
+
+    def lookup(owner, ident):
+        with closing(connect()) as conn:
+            job = jobs.read(conn, owner, ident)
+        if not job:
+            raise HTTPException(404, "POLZA_STUDIO_MISSING")
+        return job
+
+    async def gateway(request):
+        secret = await asyncio.to_thread(get_key)
+        client = relay(secret)
+        if not await client.ready():
+            raise HTTPException(503, "POLZA_STUDIO_OFFLINE")
+        health = for_application(request.app.state)
+
+        async def current():
+            return await asyncio.to_thread(get_key)
+
+        try:
+            await asyncio.wait_for(health.refresh(current, probe), 2)
+        except TimeoutError:
+            pass
+        return client, lambda price: health.allows_new(secret, policy.money(price["cost"]))
+
+    @router.get("/offers")
+    async def offers(request: Request):
+        owner = session(request)["legacy_user_id"]
+        with closing(connect()) as conn:
+            available = policy.available(conn, owner, economy)
+        if not available:
+            return {"items": []}
+        _, permits = await gateway(request)
+        return {"items": [policy.public(q, owner) for q in available.values() if permits(q)]}
+
+    @router.get("/history")
+    def history(request: Request):
+        return {"items": jobs.history(connect, session(request)["legacy_user_id"])}
+
+    async def accept(client, owner, job, result):
+        ident = job["id"]
+        metered = job["price"]["profile"].get("operation")
+        if metered and result == {"rejected":True} and not job["supplier"]:
+            return jobs.checkpoint(connect, owner, ident, "failed")
+        if metered in polza_tools.PATHS:
+            receipt = await asyncio.to_thread(polza_tools.direct,result,job,storage())
+            return jobs.checkpoint(connect, owner, ident, "completed", debit=debit, **receipt)
+        supplier = transport.validate(result, job)
+        if result["status"] == "failed":
+            return jobs.checkpoint(connect, owner, ident, "failed" if metered else "review", supplier=supplier)
+        current = jobs.checkpoint(connect, owner, ident, "processing", supplier=supplier)
+        if result["status"] != "completed" or current["status"] != "processing":
+            return current
+        try:
+            cost, count = transport.receipt(result, job)
+        except Exception:
+            return jobs.checkpoint(connect, owner, ident, "review")
+        jobs.checkpoint(connect, owner, ident, "processing", polzaCostRub=cost)
+        names = []
+        for index in range(count):
+            data = await client.download(supplier, index)
+            names.append(await asyncio.to_thread(transport.save, storage(), job, index, data))
+        return jobs.checkpoint(connect, owner, ident, "completed", files=names, debit=debit, polzaCostRub=cost)
+
+    @router.post("/generate")
+    async def generate(request: Request, body: Command):
+        trusted = session(request)
+        owner = trusted["legacy_user_id"]
+        ident = jobs.job_id(owner, request.headers.get("Idempotency-Key"))
+        if re.search(r"[\x00-\x1f\x7f]", body.prompt+body.question):
+            raise HTTPException(422, "POLZA_STUDIO_INVALID")
+        command = body.model_dump()
+        for field in ("uploads","question"):
+            if not command[field]:
+                command.pop(field)
+        with closing(connect()) as conn:
+            old = jobs.replay(conn, owner, ident, policy.digest(command))
+            if old:
+                return jobs.visible(old)
+            quote = policy.available(conn, owner, economy).get(body.model)
+            if quote and len(body.prompt)>quote["profile"]["limit"]:
+                raise HTTPException(422, "POLZA_STUDIO_INVALID")
+            if not quote:
+                raise HTTPException(403, "POLZA_STUDIO_PLAN")
+        try:
+            await asyncio.to_thread(polza_tools.validate, body, quote["profile"])
+        except Exception:
+            raise HTTPException(422, "POLZA_STUDIO_FRAME" if body.frame or body.model==policy.VIDEO else "POLZA_STUDIO_INVALID") from None
+        verify(trusted)
+        client, permits = await gateway(request)
+        job, fresh = await asyncio.to_thread(jobs.admit, connect, owner, ident, command, economy, debit, permits, reconcile)
+        if fresh:
+            try:
+                result = await client.submit(job | {"frame":body.frame,"uploads":body.uploads,"question":body.question})
+                job = await accept(client, owner, job, result)
+            except Exception:
+                # A lost acknowledgement must never trigger a second paid POST.
+                job = lookup(owner, ident)
+                if job["status"] == "submitting":
+                    job = jobs.checkpoint(connect, owner, ident, "review")
+        return jobs.visible(job)
+
+    @router.post("/poll/{ident}")
+    async def poll(request: Request, ident: str):
+        owner = session(request)["legacy_user_id"]
+        job = lookup(owner, ident)
+        if job["status"] == "processing" and job["supplier"]:
+            client = relay(await asyncio.to_thread(get_key))
+            try:
+                job = await accept(client, owner, job, await client.status(job["supplier"]))
+            except Exception:
+                raise HTTPException(503, "POLZA_STUDIO_RETRY_STATUS") from None
+        return jobs.visible(job)
+
+    @router.get("/file/{name}")
+    def file(request: Request, name: str):
+        owner = require_user(request)["legacy_user_id"]
+        if not re.fullmatch(r"pzs_[a-f0-9]{40}-[01]\.(glb|wav|mp3|mp4|png|jpeg|webp)", name):
+            raise HTTPException(404)
+        job = lookup(owner, name.split("-")[0])
+        target = storage() / name
+        if name not in job["files"] or not target.is_file() or target.is_symlink():
+            raise HTTPException(404)
+        return FileResponse(target, filename=name, content_disposition_type="inline",
+                            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+    return router

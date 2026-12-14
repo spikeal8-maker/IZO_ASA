@@ -62,6 +62,10 @@ def phone_platform_manifest() -> dict[str, Any]:
             "navigation": "primary",
         },
     ]
+    from ..integrations.polza_studio import enabled
+    if enabled():
+        workspaces.append({"id": "3d", "label": "3D-модели", "shortLabel": "3D", "route": "/phone/3d",
+                           "enabled": True, "stage": "partial", "operations": ["text_to_3d"], "navigation": "menu"})
     return {
         "ok": True,
         "apiVersion": PHONE_API_VERSION,

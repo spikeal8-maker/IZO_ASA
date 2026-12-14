@@ -5,13 +5,13 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ## Summary
 
-- Routes: 277
+- Routes: 287
 - Registered workers: 12
 - Registered ephemeral tasks: 7
 - SQLite tables: 70
 - SQLite indexes: 99
 - Foreign-key declarations: 3
-- Frontend/static API literals: 50
+- Frontend/static API literals: 51
 - Route process role: `all-dev-current-monolith`
 
 ## Route authorization
@@ -19,8 +19,8 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | Static policy | Count |
 |---|---:|
 | REVIEW: admin route without detected gate | 14 |
-| admin | 92 |
-| public/optional/review | 110 |
+| admin | 93 |
+| public/optional/review | 119 |
 | session | 1 |
 | user | 58 |
 | webhook: MAX secret conditional | 1 |
@@ -147,6 +147,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/phone/v1/jobs` | frontend/src/phone/core/jobs.ts |
 | `/api/phone/v1/jobs/{dynamic}` | frontend/src/phone/core/jobs.ts |
 | `/api/phone/v1/platform` | frontend/src/phone/api.ts |
+| `/api/polza/studio/` | frontend/src/PolzaStudio.tsx |
 | `/api/tools/transcribe` | frontend/src/phone/features/audio/api.ts, frontend/src/phone/features/chat/api.ts |
 | `/api/tools/transcribe/polza` | frontend/src/publicVoicePolza.ts |
 | `/api/tools/transcribe/polza/options` | frontend/src/desktopChat/DesktopChatWorkspace.tsx, frontend/src/phone/features/chat/PhoneChatWorkspace.tsx |
@@ -171,7 +172,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `frontend/src/index.css` | frontend-shell | frontend-style-hotspot | true | true | 2501 | 2650 | 149 |
 | `frontend/src/newStudioV3.css` | frontend-studio | frontend-style-hotspot | true | true | 6071 | 6400 | 329 |
 | `frontend/src/newUi.css` | frontend-studio | frontend-style-hotspot | true | true | 3143 | 3400 | 257 |
-| `frontend/src/newUi.tsx` | frontend-studio | frontend-ui-hotspot | true | true | 3688 | 3950 | 262 |
+| `frontend/src/newUi.tsx` | frontend-studio | frontend-ui-hotspot | true | true | 3679 | 3950 | 271 |
 
 ## Symbol budgets
 

@@ -136,6 +136,50 @@ async function assertVideoSourceApplied(page, state, placement) {
   assert(state.generateRequests === 0, `${placement}: generation started automatically`)
 }
 
+async function checkDesktopMedia(page) {
+  const tabs = page.locator('.video-mode-tabs button')
+  const estimate = page.waitForRequest(req => req.url().endsWith('/api/video/estimate') && req.postDataJSON().mode === 'text_to_video')
+  await tabs.filter({ hasText: 'Текст → видео' }).click()
+  const text = (await estimate).postDataJSON()
+  assert(!text.firstFrame && !text.lastFrame && !text.references.length, 'text quote contains private media')
+  await tabs.nth(1).click()
+  if (!process.env.IZO_VIDEO_SMOKE_MP4) return
+
+  const clip = await readFile(process.env.IZO_VIDEO_SMOKE_MP4)
+  const jobs = []
+  await page.route('**/api/video/media/fixture-*', route => route.fulfill({ contentType: 'video/mp4', body: clip }))
+  await page.route('**/api/video/history*', route => route.fulfill({ json: { items: jobs } }))
+  await page.route('**/api/video/generate', route => {
+    const input = route.request().postDataJSON()
+    const id = 'fixture-' + jobs.length
+    const job = { ...input, id, status: 'completed', progress: 100, videoUrl: '/api/video/media/' + id, createdAt: new Date().toISOString() }
+    jobs.unshift(job)
+    return route.fulfill({ json: job })
+  })
+  const playable = async () => {
+    const video = page.locator('video[src*="' + jobs[0].id + '"]').first()
+    await video.waitFor({ timeout: 5000 })
+    await video.evaluate(async element => { element.muted = true; await element.play() })
+  }
+  for (const source of ['gallery', 'file']) {
+    if (source === 'file') {
+      const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n0kAAAAASUVORK5CYII=', 'base64')
+      await page.locator('.video-studio input[type=file]').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer })
+      await page.locator('.video-desktop-inputs .video-source img[src^="data:"]').waitFor({ timeout: 5000 })
+    }
+    const sent = page.waitForResponse('**/api/video/generate')
+    await page.locator('.video-studio button.video-generate').click({ timeout: 5000 })
+    await sent
+    assert(jobs[0].mode === 'image_to_video' && jobs[0].model === model.id, 'incorrect mode or model')
+    assert(source === 'gallery' ? jobs[0].firstFrame.endsWith(image.url) : jobs[0].firstFrame.startsWith('data:image/'), 'incorrect source')
+    await playable()
+  }
+  await page.reload()
+  await playable()
+  assert(jobs.length === 2, 'reload submitted a job')
+  console.log('Desktop frame sources, MP4 playback and history OK')
+}
+
 async function runGalleryFlow(browser, viewport, placement) {
   const context = await browser.newContext({ viewport, isMobile: placement === 'mobile', hasTouch: placement === 'mobile' })
   const state = await installFixtures(context)
@@ -161,6 +205,7 @@ async function runGalleryFlow(browser, viewport, placement) {
   await assertVideoSourceApplied(page, state, placement)
   assert(state.useAsRequests === 1, `${placement}: gallery owner-check use-as call was not made exactly once`)
   await page.screenshot({ path: resolve(evidenceDir, `gallery-to-video-${placement}.png`) })
+  if (placement === 'desktop') await checkDesktopMedia(page)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.video-studio').waitFor({ state: 'visible' })
   assert(await page.locator(`.video-${placement}-inputs .video-source.filled img`).count() === 0, `${placement}: consumed handoff was reapplied after reload`)

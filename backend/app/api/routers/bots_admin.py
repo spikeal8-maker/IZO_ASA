@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable
 
 import secrets as secrets_module
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 try:
     from ...services.bot_workers import BotRuntime
@@ -28,6 +28,16 @@ except ImportError:  # Direct `python backend/main.py` execution.
 
 
 # --- Request models (admin-bot-only; relocated with their only consumers) ---
+
+
+class WebsiteLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    telegram: StrictBool
+    max: StrictBool
+
+
+def website_login(settings, production):
+    return {key: settings.get(key, not production) is True for key in ("telegram", "max")}
 
 
 class AdminBotTokenV2Request(BaseModel):
@@ -326,13 +336,31 @@ def create_bots_admin_router(
 
     # --- routes -------------------------------------------------------------
 
+    @router.put("/api/admin/bots/website-login")
+    async def set_website_login(body: WebsiteLogin, request: Request):
+        actor = infra.require_trusted_admin(request)
+        value = body.model_dump()
+        with infra.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "INSERT INTO admin_settings(key,value_json,updated_at) VALUES ('website_bot_login',?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+                (json.dumps(value), datetime.now(timezone.utc).isoformat()),
+            )
+            infra.audit(conn, "website_bot_login_updated", actor_internal_user_id=actor["internal_user_id"],
+                        entity_type="bot_integration", entity_id="website", after=value, request=request)
+        return {"ok": True, "websiteLogin": value}
+
     @router.get("/api/admin/bots/config-v2")
     async def admin_bots_config_v2(request: Request) -> dict[str, Any]:
         infra.require_trusted_admin(request)
         config = cfg.get_config()
         telegram_cfg = runtime.provider_config("telegram")
         max_cfg = runtime.provider_config("max")
+        with infra.connect() as conn:
+            stored = conn.execute("SELECT value_json FROM admin_settings WHERE key='website_bot_login'").fetchone()
         return {
+            "websiteLogin": website_login(infra.json_load(stored[0]) if stored else {}, cfg.is_production()),
             "ok": True,
             "config": safe_config(config),
             "runtime": {

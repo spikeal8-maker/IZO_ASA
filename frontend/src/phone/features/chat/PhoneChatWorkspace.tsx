@@ -1,3 +1,4 @@
+import { writePhoneDraft } from '../../core/accountDraft.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, ImagePlus, Mic, MoreHorizontal, Plus, RotateCcw, Search, Send, Settings2, X } from 'lucide-react'
 
@@ -70,14 +71,14 @@ function ChatSources({ tools }: { tools: PhoneChatTool[] }) {
   )}</section>
 }
 
-function ChatTools({ tools }: { tools: PhoneChatTool[] }) {
+function ChatTools({ accountId, tools }: { accountId: string; tools: PhoneChatTool[] }) {
   const visible = tools.filter((tool) => tool.name === 'generate_image')
   if (!visible.length) return null
   return <div className="phone-chat-tools">{visible.map((tool, index) => tool.resultUrl ? (
-    <figure key={`${tool.name}-${index}`}><img src={tool.resultUrl} alt="Изображение, созданное из чата" /><figcaption><a href={tool.resultUrl} download="izo-asa-image.png">Скачать</a><button type="button" onClick={() => { sessionStorage.setItem('izo.phone.video.source', tool.resultUrl || ''); window.location.assign('/phone/video') }}>Оживить</button></figcaption></figure>
+    <figure key={`${tool.name}-${index}`}><img src={tool.resultUrl} alt="Изображение, созданное из чата" /><figcaption><a href={tool.resultUrl} download="izo-asa-image.png">Скачать</a><button type="button" onClick={() => { writePhoneDraft('video.source', accountId, tool.resultUrl || ''); window.location.assign('/phone/video') }}>Оживить</button></figcaption></figure>
   ) : (
     <button key={`${tool.name}-${index}`} type="button" disabled={tool.status === 'running'} onClick={() => {
-      if (tool.prompt) sessionStorage.setItem('izo.phone.image.prompt', tool.prompt)
+      if (tool.prompt) writePhoneDraft('image.prompt', accountId, tool.prompt)
       window.location.assign('/phone/image')
     }}>
       <ImagePlus />
@@ -98,18 +99,19 @@ function MessageActions({ message, onRepeat }: { message: PhoneChatMessage; onRe
   </div>
 }
 
-function ChatMessage({ message, onRepeat }: { message: PhoneChatMessage; onRepeat: () => void }) {
+function ChatMessage({ accountId, message, onRepeat }: { accountId: string; message: PhoneChatMessage; onRepeat: () => void }) {
   const text = message.role === 'assistant' ? cleanAssistantText(message.content, message.tools || []) : message.content
   return <article className={`phone-chat-message ${message.role} ${message.status}`}>
     <MessageActions message={message} onRepeat={onRepeat} />
     {message.status === 'pending' ? <span className="phone-chat-thinking"><i /><i /><i /></span> : <p>{text || (message.tools?.length ? '' : 'Ответ не получен.')}</p>}
     <ChatSources tools={message.tools || []} />
-    <ChatTools tools={message.tools || []} />
+    <ChatTools accountId={accountId} tools={message.tools || []} />
     {message.role === 'assistant' && message.status === 'done' && message.chargedTokens > 0 && <small className={phoneTokenClass(message.tokenKind || 'main')}>{message.chargedTokens} ток.</small>}
   </article>
 }
 
-export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
+import PolzaStudio from '../../../PolzaStudio'
+export default function PhoneChatWorkspace({ accountId, offline }: { accountId: string; offline: boolean }) {
   const [threads, setThreads] = useState<PhoneChatThread[]>([])
   const [currentId, setCurrentId] = useState('')
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
@@ -377,7 +379,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
     <div className="phone-chat-thread">
       {!messages.length && <div className="phone-chat-empty"><b>С чего начнём?</b><span>Напишите сообщение или удерживайте микрофон.</span><div>{quickPrompts.map((prompt) => <button key={prompt} type="button" onClick={() => { setText(prompt); inputRef.current?.focus() }}>{prompt}</button>)}</div></div>}
-      {messages.map((message, index) => <ChatMessage key={message.id || index} message={message} onRepeat={() => {
+      {messages.map((message, index) => <ChatMessage accountId={accountId} key={message.id || index} message={message} onRepeat={() => {
         const source = message.role === 'user' ? message : [...messages.slice(0, index)].reverse().find((item) => item.role === 'user')
         if (source) { setText(source.content); inputRef.current?.focus() }
       }} />)}
@@ -386,6 +388,7 @@ export default function PhoneChatWorkspace({ offline }: { offline: boolean }) {
 
     {error && <div className="phone-chat-error" role="status">{error}<button type="button" aria-label="Закрыть сообщение" onClick={() => setError('')}><X /></button></div>}
     <footer className="phone-chat-composer">
+      {!offline && <PolzaStudio kind="tools" account={accountId}/>}
       {images.length > 0 && <div className="phone-chat-attachments">{images.map((src, index) => <span key={`${src.slice(-20)}-${index}`}><img src={src} alt="Вложение" /><button type="button" aria-label="Убрать изображение" onClick={() => setImages((value) => value.filter((_, itemIndex) => itemIndex !== index))}><X /></button></span>)}</div>}
       <textarea ref={inputRef} value={text} rows={1} maxLength={4000} placeholder="Сообщение…" onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void submit() } }} />
       <div className="phone-chat-composer-row">

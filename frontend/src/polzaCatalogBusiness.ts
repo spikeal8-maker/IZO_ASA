@@ -29,6 +29,8 @@ export interface QuotedUnit { unit: string; amount: string }
 export interface CatalogSupplierRate extends QuotedUnit { conditions: string[] }
 
 export interface CatalogBusinessRow {
+  archived?: boolean
+  archivedAt?: string
   upstreamId: string
   name: string
   supplier?: string

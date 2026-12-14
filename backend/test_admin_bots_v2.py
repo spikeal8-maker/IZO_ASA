@@ -362,3 +362,24 @@ def test_secret_store_failure_returns_safe_error(bot_admin_env, monkeypatch):
     assert response.status_code == 503
     assert "sensitive internal failure" not in response.text
     assert "Защищённое хранилище недоступно" in response.text
+
+
+def test_website_login_switch_is_independent_of_delivery(bot_admin_env, monkeypatch):
+    monkeypatch.setattr(main, "bot_login_available", lambda provider: True)
+    path = "/api/admin/bots/website-login"
+    choice = {"telegram": True, "max": False}
+    with TestClient(main.app) as guest:
+        assert guest.put(path, json=choice, headers=BROWSER_ORIGIN).status_code == 401
+        with monkeypatch.context() as production:
+            production.setattr(main, "is_production_like_env", lambda: True)
+            assert not any(guest.get("/api/auth/capabilities-v2").json()["bot_login"].values())
+    with TestClient(main.app, cookies=bot_admin_env["cookies"]) as client:
+        before = client.get("/api/admin/bots/config-v2").json()
+        assert client.put(path, json=choice, headers=BROWSER_ORIGIN).status_code == 200
+        after = client.get("/api/admin/bots/config-v2").json()
+        assert after["websiteLogin"] == choice
+        assert before["config"] == after["config"]
+        caps = client.get("/api/auth/capabilities-v2").json()
+        assert caps["password_login_available"] and caps["bot_login"]["telegram_bot_login_available"]
+        assert not caps["bot_login"]["max_bot_login_available"]
+        assert client.post("/api/auth/bot-login/start", json={"provider":"max"}, headers=BROWSER_ORIGIN).status_code == 503

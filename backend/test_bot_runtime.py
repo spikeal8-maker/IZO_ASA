@@ -20,6 +20,7 @@ from app.services.polling_health import PollingHealthRegistry
 BOT_ROUTE_PATTERN = re.compile(r"^/api/(telegram|max|bots|admin/bots|platforms)")
 
 EXPECTED_BOT_ROUTES = {
+    ("PUT", "/api/admin/bots/website-login"),
     ("DELETE", "/api/admin/bots/max/token-v2"),
     ("DELETE", "/api/admin/bots/telegram/token-v2"),
     ("GET", "/api/admin/bots/config-v2"),
@@ -73,7 +74,7 @@ def test_bot_route_inventory_is_stable() -> None:
         "added": sorted(current - EXPECTED_BOT_ROUTES),
         "removed": sorted(EXPECTED_BOT_ROUTES - current),
     }
-    assert len(current) == 31
+    assert len(current) == 32
 
 
 def test_bot_runtime_owns_worker_state() -> None:

@@ -22,6 +22,7 @@ import {
 import { phoneWorkspaceFromPath } from './routes.ts'
 import { loadPhoneJobs, type PhoneJob } from './core/jobs.ts'
 import PhoneChatWorkspace from './features/chat/PhoneChatWorkspace.tsx'
+import PolzaStudio from '../PolzaStudio'
 import PhoneAudioWorkspace from './features/audio/PhoneAudioWorkspace.tsx'
 import PhoneImageWorkspace from './features/image/PhoneImageWorkspace.tsx'
 import PhoneVideoWorkspace from './features/video/PhoneVideoWorkspace.tsx'
@@ -171,7 +172,7 @@ export default function PhoneApp() {
   const [manifest, setManifest] = useState<PhonePlatformManifest | null>(() => cachedManifest())
   const [me, setMe] = useState<MePayload | null>(null)
   const [path, setPath] = useState(window.location.pathname)
-  const [loading, setLoading] = useState(!manifest)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<PhoneApiError | null>(null)
   const [offline, setOffline] = useState(!navigator.onLine)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -188,39 +189,44 @@ export default function PhoneApp() {
     setError(null)
     try {
       const platform = await loadPhonePlatform(signal)
+      const response = await fetch('/api/me-v2', { signal, credentials: 'include', cache: 'no-store' })
+      if (!response.ok) throw new PhoneApiError(response.status, 'Не удалось подтвердить аккаунт.')
+      const payload: MePayload = await response.json()
+      const nextOwner = payload.internal_user_id
+      if (!nextOwner) throw new PhoneApiError(401, 'Нужно войти в аккаунт.')
+      if (signal?.aborted || revision !== meRevision.current) return
+      if (resolvedOwner.current !== nextOwner || imageOwnerScope.current?.signal.aborted) {
+        imageOwnerScope.current?.abort()
+        imageOwnerScope.current = new AbortController()
+        setImageOwnerSignal(imageOwnerScope.current.signal)
+        setImageWorkspaceVersion((version) => version + 1)
+        setActiveJobs([])
+      }
+      resolvedOwner.current = nextOwner
+      setMe(payload)
       setManifest(platform)
-      sessionStorage.setItem(MANIFEST_CACHE_KEY, JSON.stringify(platform))
+      try { sessionStorage.setItem(MANIFEST_CACHE_KEY, JSON.stringify(platform)) } catch { /* optional */ }
       setOffline(false)
-      fetch('/api/me-v2', { credentials: 'include', headers: { Accept: 'application/json' } })
-        .then(async (response) => {
-          if (response.status === 401 || response.status === 403) return null
-          return response.ok ? response.json() as Promise<MePayload> : undefined
-        })
-        .then((payload) => {
-          if (signal?.aborted || revision !== meRevision.current || payload === undefined) return
-          const nextOwner = payload?.internal_user_id || null
-          // The first resolution only enables account-scoped offers. Actual
-          // account transitions discard the previous workspace and handoff.
-          if (resolvedOwner.current !== undefined && resolvedOwner.current !== nextOwner) {
-            imageOwnerScope.current?.abort()
-            try { sessionStorage.removeItem('izo.phone.image.prompt') } catch { /* Storage may be unavailable. */ }
-            setImageWorkspaceVersion((version) => version + 1)
-          }
-          if (!imageOwnerScope.current || imageOwnerScope.current.signal.aborted) {
-            imageOwnerScope.current = new AbortController()
-            setImageOwnerSignal(imageOwnerScope.current.signal)
-          }
-          resolvedOwner.current = nextOwner
-          setMe(payload)
-        })
-        .catch(() => undefined)
-      loadPhoneJobs(true, signal).then(setActiveJobs).catch(() => undefined)
+      loadPhoneJobs(true, signal).then(async items => {
+        const check = await fetch('/api/me-v2', { signal, credentials: 'include', cache: 'no-store' })
+        const owner = check.ok ? (await check.json() as MePayload).internal_user_id : null
+        if (signal?.aborted || revision !== meRevision.current) return
+        if (owner === nextOwner) setActiveJobs(items)
+        else {
+          setMe(null)
+          setActiveJobs([])
+          imageOwnerScope.current?.abort()
+          setError(new PhoneApiError(401, 'Аккаунт изменился.'))
+        }
+      }).catch(() => undefined)
     } catch (caught) {
+      if (signal?.aborted || revision !== meRevision.current) return
+      setMe(null); setActiveJobs([]); imageOwnerScope.current?.abort(); resolvedOwner.current = null
       const failure = caught instanceof PhoneApiError ? caught : new PhoneApiError(0, 'Нет соединения с сервером.')
       setError(failure)
       setOffline(true)
     } finally {
-      setLoading(false)
+      if (revision === meRevision.current) setLoading(false)
     }
   }, [])
 
@@ -232,11 +238,16 @@ export default function PhoneApp() {
   useEffect(() => {
     const syncPath = () => setPath(window.location.pathname)
     const online = () => { setOffline(false); void refresh() }
+    const visible = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void refresh()
+    }
+    document.addEventListener('visibilitychange', visible)
     const offlineNow = () => setOffline(true)
     window.addEventListener('popstate', syncPath)
     window.addEventListener('online', online)
     window.addEventListener('offline', offlineNow)
     return () => {
+      document.removeEventListener('visibilitychange', visible)
       window.removeEventListener('popstate', syncPath)
       window.removeEventListener('online', online)
       window.removeEventListener('offline', offlineNow)
@@ -267,10 +278,10 @@ export default function PhoneApp() {
     navigate(workspace.route)
   }
 
-  if (loading && !manifest) {
+  if (loading && !me) {
     return <main className="phone-app phone-state"><PhoneBrand /><div className="phone-state-spinner" /><b>Открываем ИЗО АСА</b></main>
   }
-  if (!manifest) {
+  if (!manifest || !me?.internal_user_id) {
     const unauthorized = error?.status === 401
     return (
       <main className="phone-app phone-state">
@@ -298,7 +309,7 @@ export default function PhoneApp() {
       {error && manifest && !offline && <div className="phone-warning" role="status">Не удалось обновить настройки <button type="button" onClick={() => void refresh()}>Повторить</button></div>}
 
       <div className="phone-content">
-        {current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} ownerSignal={imageOwnerSignal} offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'video' ? <PhoneVideoWorkspace offline={offline} accountId={me?.internal_user_id || undefined} /> : current?.id === 'chat' ? <PhoneChatWorkspace offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline} /> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
+        {current?.id === '3d' ? <PolzaStudio kind="3d" account={me.internal_user_id} /> : current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} ownerSignal={imageOwnerSignal} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'video' ? <PhoneVideoWorkspace key={me.internal_user_id} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'chat' ? <PhoneChatWorkspace key={me.internal_user_id} accountId={me.internal_user_id} offline={offline} /> : current?.id === 'audio' ? <PhoneAudioWorkspace offline={offline}>{!offline && <PolzaStudio kind="music" account={me.internal_user_id} />}</PhoneAudioWorkspace> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
           <section className="phone-not-found"><h1>Такого раздела нет</h1><button type="button" onClick={() => navigate(manifest.defaultRoute, true)}>Открыть картинки</button></section>
         )}
       </div>

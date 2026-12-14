@@ -1,0 +1,182 @@
+"""Synthetic admin -> account -> isolated transport -> settlement, without network."""
+import base64
+import io
+import json
+import wave
+from contextlib import closing
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from PIL import Image
+import main
+from test_polza_studio import studio, BASE, ADMIN, NOW, counts, catalog, policy, wire
+from app.services import polza_profiles as profiles, polza_video_runtime as video
+
+
+def data(mime,content):
+    return "data:"+mime+";base64,"+base64.b64encode(content).decode()
+
+
+def source(kind):
+    params={"prompt":{"required":True}}
+    if kind=="3d":
+        params={"image_url":{"required":True}}
+    if kind=="video":
+        params["images"]={"max":1}
+    if kind=="tts":
+        params={"voice":{"default":"Zephyr"}}
+    return dict(id="fixture/"+kind,type=kind,endpoints=["/api/v1/"+profiles.PATHS.get(kind,"media")],
+                top_provider=dict(name="fixture",parameters=params,pricing=dict(currency="RUB",per_request="6")))
+
+
+def publish(c,record):
+    model=record["id"]
+    row=dict(id="polza:"+model,upstreamId=model,modelType=record["type"],name=model)
+    with closing(main.db()) as conn, conn:
+        catalog.save_refreshed(conn,policy.enrich({"data":[record]},[row]),now=NOW)
+    entry=c.get(ADMIN).json()["models"][model]
+    assert c.put(ADMIN,json=dict(model=model,enabled=True,plans=["plus"],revision=entry["revision"])).status_code==200
+    return c.get(BASE+"/offers").json()["items"]
+
+
+@pytest.mark.parametrize("kind",["3d","image","video","music","embedding","classification","chat","stt","tts"])
+def test_profile_route(studio,kind,monkeypatch):
+    client,who,fake=studio
+    root=Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(root/"ops/docker/dev"))
+    monkeypatch.syspath_prepend(str(root/"backend/app/services"))
+    import polza_tool_transport as relay
+    monkeypatch.setenv(video.ENABLE,"1")
+    monkeypatch.setenv(video.ENV,video.SOCKET)
+    monkeypatch.setattr(video,"_socket_ready",lambda:True)
+    monkeypatch.setattr(video,"_ready_until",float("inf"))
+    monkeypatch.setenv(video.SALES,"1")
+    monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","1")
+    monkeypatch.setenv("IZO_POLZA_CHAT_CATALOG_ENABLED","1")
+    monkeypatch.delenv("POLZA_CHAT_RELAY_MODELS",raising=False)
+    record=source(kind)
+    image=io.BytesIO()
+    Image.new("RGB",(4,4)).save(image,format="PNG")
+    frame=data("image/png",image.getvalue())
+    pcm=io.BytesIO()
+    with wave.open(pcm,"wb") as w:
+        w.setparams((1,2,16000,0,"NONE","NONE"))
+        w.writeframes(bytes(320))
+    mp3=b"ID3"+bytes(80)
+    ident="gen_12345678"
+    media=dict(model=record["id"],object="media.generation",id=ident)
+    original=fake.download
+    sent=[]
+
+    async def download(ref,index):
+        assert ref==ident and index==0
+        if kind=="3d":
+            return await original(ref,index)
+        return dict(image=image.getvalue(),music=mp3,video=b"0000ftypmoovmdat"+bytes(40))[kind]
+
+    async def request(path,*,payload):
+        assert path=="/studio/run"
+        upstream,mime,raw=relay.request(record,payload)
+        assert upstream==record["endpoints"][0]
+        if kind=="stt":
+            assert b"data:audio/wav;base64," in raw and mime.startswith("multipart")
+        else:
+            body=json.loads(raw)
+            assert body["model"]==record["id"]
+            if kind=="3d": assert body["input"]["image_url"]==frame
+            if kind=="video": assert body["input"]["images"]==[frame]
+            if kind=="tts": assert body["voice"]=="Zephyr"
+            if kind=="classification": assert body["questions"]["decision"]["instructions"]=="positive?"
+        assert counts()==(1,0,95)
+        sent.append(path)
+        if kind not in profiles.PATHS:
+            return dict(media,status="processing")
+        return {"usage":{"cost_rub":"1.21"},**dict(
+            tts={"audio":base64.b64encode(mp3).decode()},stt={"text":"heard"},
+            embedding={"data":[{"embedding":[0.1,0.2]}]},classification={"answers":{"decision":{"noul":0.83}}},
+            chat={"choices":[{"message":{"content":"yes"}}]})[kind]}
+
+    async def status(ref):
+        return dict(media,status="completed",data=[{"url":"fixture"}],usage={"cost_rub":"1.21"})
+
+    gateway=wire.Relay("fixture")
+    gateway.request=request
+    fake.submit=gateway.submit
+    fake.status=status
+    fake.download=download
+    with client() as c:
+        offer,=publish(c,record)
+        assert offer["tokens"]==5
+        command=dict(model=record["id"],prompt="hello" if offer["promptRequired"] else "",quote=offer["quote"])
+        if kind=="3d":
+            assert c.post(BASE+"/generate",json=command).status_code==422
+            command["uploads"]={"image_url":frame}
+        if kind=="video":
+            command["frame"]=frame
+            monkeypatch.setenv(video.SALES,"0")
+            assert c.post(BASE+"/generate",json=command).status_code==403
+            monkeypatch.setenv(video.SALES,"1")
+        if kind=="stt":
+            command["uploads"]={"recording":data("audio/wav",pcm.getvalue())}
+        if kind=="classification":
+            command["question"]="positive?"
+        assert counts()==(0,0,100)
+        result=c.post(BASE+"/generate",json=command).json()
+        assert result["status"] in ("processing","completed"),result
+    with client() as c:
+        if result["status"]=="processing":
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(lambda _:c.post(BASE+"/poll/"+result["id"]).json(),range(2)))
+            assert results[0]==results[1]
+        job=c.post(BASE+"/generate",json=command).json()
+        assert job["status"]=="completed" and job["settled"] and job["tokens"]==2
+        assert job["retailRub"]=="2.02" and counts()==(1,1,98) and len(sent)==1
+        assert c.get(BASE+"/history").json()["items"]==[job]
+        assert frame not in str(job)
+        if job["files"]:
+            assert c.get(BASE+"/file/"+job["files"][0]).status_code==200
+        else:
+            assert job["answer"]
+        who.update(internal_user_id="B",legacy_user_id="B")
+        c.headers.update({"X-IZO-Studio-Owner":"B"})
+        assert not c.get(BASE+"/history").json()["items"] and not c.get(BASE+"/offers").json()["items"]
+        assert c.post(BASE+"/generate",json=command).status_code==403
+
+
+@pytest.mark.parametrize("reply,status,balance",[
+    ({"rejected":True},"failed",100),({}, "review",95),
+    ({"usage":{"cost_rub":"7"},"data":[{"embedding":[1]}]},"review",95),
+    ({"usage":{"cost_rub":"1","cost":"2"},"data":[{"embedding":[1]}]},"review",95)])
+def test_receipt(studio,reply,status,balance):
+    client,_,fake=studio
+    async def submit(job):
+        fake.sends+=1
+        return reply
+    fake.submit=submit
+    with client() as c:
+        offer,=publish(c,source("embedding"))
+        command=dict(model=offer["model"],prompt="abc",quote=offer["quote"])
+        for _ in range(2):
+            assert c.post(BASE+"/generate",json=command).json()["status"]==status
+        assert counts()==(1,0,balance) and fake.sends==1
+
+
+def test_duration_and_specificity():
+    item=source("video")
+    item["top_provider"]["parameters"].update(duration={"default":5},sound={"default":True})
+    item["top_provider"]["pricing"]=dict(currency="RUB",unitParam="duration",tiers=[
+        dict(conditions=[],cost_rub="1"),dict(conditions=["sound=true"],cost_rub="2.01")])
+    assert profiles.compile_profile(item)[1]=="10.05000000"
+    item["top_provider"]["pricing"]["per_unknown"]="1"
+    with pytest.raises(ValueError):
+        profiles.compile_profile(item)
+
+
+def test_supplier_version_alias(tmp_path):
+    from app.integrations import polza_tools
+    job=dict(kind="classification",model="typesafe/jev",price={"cost":"1"})
+    response=dict(model="jev-1.13.0",usage={"cost_rub":"0.0115"},answers={"decision":{"noul":0.97}})
+    assert polza_tools.direct(response,job,tmp_path)["answer"]=="0.97"
+    with pytest.raises(ValueError):
+        polza_tools.direct(response | {"model":"unrelated"},job,tmp_path)

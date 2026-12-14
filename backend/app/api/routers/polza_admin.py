@@ -16,6 +16,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from ...integrations.polza_balance import check_polza_key
+from ...integrations.polza_studio import Relay, enabled as studio_enabled
+from ...services import polza_studio, polza_image_runtime
 from ...integrations.polza_health import for_application
 from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
@@ -254,6 +256,48 @@ def create_polza_admin_router(
             raise HTTPException(503, "POLZA_CATALOG_SETTINGS_UNAVAILABLE") from None
         return result({"catalog": state})
 
+    @router.get("/catalog-access")
+    async def get_catalog_access(request: Request):
+        from ...services import polza_catalog_access
+        deps.require_admin(request)
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN")
+            snapshot = polza_catalog_access.state(conn)
+        from ...services import polza_catalog_autorefresh
+        return result({**snapshot, "autoRefresh": polza_catalog_autorefresh.OWNER.running,
+                       "catalogChat": polza_retail_admin.catalog_chat_enabled()})
+
+    @router.put("/catalog-access")
+    async def set_catalog_access(request: Request):
+        from ...services import polza_catalog_access
+        actor = deps.require_admin(request)
+        payload = await read_json(request, 4096)
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            entry = polza_catalog_access.select(conn, payload)
+            audit(conn, actor, "catalog_target", request, {"model": payload["model"], **entry})
+            return result(entry)
+
+    @router.get("/studio-policy")
+    async def get_studio(request: Request):
+        deps.require_admin(request)
+        with closing(deps.db()) as conn:
+            data = polza_studio.admin_rows(conn, deps.openrouter_economy_settings)
+        status = "disabled"
+        if studio_enabled():
+            status = "ready" if await Relay(await current_key()).ready() else "relay_offline"
+        return result({"models": data, "runtime": status})
+
+    @router.put("/studio-policy")
+    async def save_studio(request: Request):
+        actor = deps.require_admin(request)
+        payload = await read_json(request, 4096)
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            updated = polza_studio.publish(conn, payload, deps.openrouter_economy_settings)
+            audit(conn, actor, "studio_policy", request, {"model": payload["model"], **updated})
+            return result(polza_studio.admin_rows(conn, deps.openrouter_economy_settings)[payload["model"]])
+
     def image_state(conn: Any, state: dict) -> dict:
         if state["model"] == polza_image_quote.NANO_BANANA_ID:
             state = state | {"routeReady": os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") == "1"
@@ -347,9 +391,20 @@ def create_polza_admin_router(
         model_id = request.query_params.get("model", polza_image_quote.MODEL_ID)
         with closing(deps.db()) as conn:
             try:
-                return result(image_state(conn, polza_image_policy_admin.read_policy(conn, model_id=model_id)))
+                state = image_state(conn, polza_image_policy_admin.read_policy(conn, model_id=model_id))
             except polza_image_policy_admin.ImagePolicyError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
+        if os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1" or not state.get("routeReady", True):
+            stage = "image_disabled"
+        elif not await current_key():
+            stage = "key_missing"
+        elif not await polza_image_runtime.app_submit_ready(get_key):
+            stage = "relay_not_ready"
+        elif model_id == polza_image_quote.NANO_BANANA_ID and os.getenv("IZO_POLZA_NANO_BANANA_QA_OWNER"):
+            stage = "qa_only"
+        else:
+            stage = "ready"
+        return result({**state, "runtimeState": stage})
 
     @router.put("/image-policy")
     async def put_image_policy(request: Request) -> JSONResponse:
@@ -430,7 +485,7 @@ def create_polza_admin_router(
             try:
                 revision, rows = polza_retail_admin.read_retail(conn)
                 return result({"ok": True, "retail": {"revision": revision, "rows": rows},
-                               "routedModels": polza_retail_admin.routed_retail_models()})
+                               "routedModels": polza_retail_admin.routed_retail_models(conn)})
             except PolzaRetailAdminError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
 
@@ -466,7 +521,7 @@ def create_polza_admin_router(
                     economy=getattr(deps, "openrouter_economy_settings", None),
                 )
                 return result({"ok": True, "retail": {"revision": new_rev, "rows": rows},
-                               "routedModels": polza_retail_admin.routed_retail_models()})
+                               "routedModels": polza_retail_admin.routed_retail_models(conn)})
             except PolzaRetailAdminError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
 
