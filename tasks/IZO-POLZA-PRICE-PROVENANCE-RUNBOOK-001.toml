@@ -1,0 +1,45 @@
+manifestVersion = 1
+id = "IZO-POLZA-PRICE-PROVENANCE-RUNBOOK-001"
+baseSha = "fde3e118a30ad8dd2aff5d93b90acc957f0078dc"
+goal = "Record actual Polza route-dependent catalog rates and future-price/receipt boundaries for operators."
+userOutcome = "Operators know which rates can be restored, what is a receipt, and when admin QA is safe."
+beforeScenario = "Runbook only documents cache and does not explain rate units, provider routes or pending receipt-driven pricing."
+afterScenario = "Runbook separates live read-only prices, actual receipts, cash, and not-yet-released admin QA and future repricing."
+nonGoals = [
+  "Documentation only; no restart, pricing publication, generation or API changes.",
+]
+declaredFiles = [
+  "docs/polza-catalog-runbook.md",
+  "tasks/IZO-POLZA-PRICE-PROVENANCE-RUNBOOK-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "docs"
+maxProductionFiles = 0
+maxChangedLines = 150
+acceptance = [
+  "Document actual MIE resolution rates versus route pricing and immutable historical charge.",
+  "Do not claim unsupported runtime/admin QA or active observed-price recalculation.",
+]
+requiredEvidence = [
+  "Current live-shaped anonymous response, comparable documented API schema and existing OpenRouter code, no keys.",
+]
+targetedTests = [
+]
+fileGrowthExpectations = [
+  "Append one operator section only.",
+]
+forbiddenOperations = [
+  "No keys, live writes, supplier generation or restart.",
+]
+rollbackBoundary = "Docs only."
