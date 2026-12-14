@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-RECEIPT-CRM-002"
+baseSha = "ace8337383f9b5f070c36d46f1842e8d7fa1bb30"
+goal = "Show verified Polza video supplier expense separately in CRM without expanding eligibility or settlement."
+userOutcome = "Admins can see verified video expenses separate from image expenses, cash, tokens and quotes."
+beforeScenario = "Verified image receipts are included but existing paid video settlement receipts are not reported."
+afterScenario = "A settled owned video with a validated supplier receipt shows native RUB; ambiguous or absent evidence is not zero."
+nonGoals = [
+  "No billing or quote mutations, no public video activation, no generation, no changes to unrecorded outcomes or migrations.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/app/services/polza_video_receipt_reporting.py",
+  "backend/test_polza_video_receipt_reporting.py",
+  "frontend/src/adminAnalytics.tsx",
+  "frontend/smoke-polza-video-receipt.mjs",
+  "tasks/IZO-POLZA-VIDEO-RECEIPT-CRM-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 425
+acceptance = [
+  "Only matched admission, owned job, proof hash/bytes, terminal dispatch and unique receipt count; absent or ambiguous distinct from native RUB zero.",
+  "Finance and history preserve existing image, OpenRouter, token, quote and cash fields unchanged.",
+]
+requiredEvidence = [
+  "Focused admin API, scoped query benchmark, native scope, exact CRM fixture desktop and 390px. No paid calls.",
+]
+targetedTests = [
+  "backend/test_polza_video_receipt_reporting.py",
+  "frontend/smoke-polza-video-receipt.mjs",
+]
+fileGrowthExpectations = [
+  "Keep bounded SQL isolated, use compact existing CRM layout.",
+]
+forbiddenOperations = [
+  "No provider I/O, payment, sales/eligibility mutation or automatic generation.",
+]
+rollbackBoundary = "Reporting only; pair code deployment, do not roll back production DB."
