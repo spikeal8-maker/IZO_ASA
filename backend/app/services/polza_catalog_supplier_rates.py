@@ -95,6 +95,38 @@ def _image_resolution_example(model, pricing, supplemental):
             "rates": [{"resolution": key[0].split("=")[1], "amount": conditions[key]} for key in expected]}
 
 
+def _video_duration_example(model, pricing, supplemental):
+    """Pure reference for Grok MIE duration pricing, never an admission."""
+    if model.get("id") != "grok-imagine-video-1-5" or model.get("type") != "video":
+        return None
+    top, params, endpoints = model.get("top_provider"), model.get("parameters"), model.get("endpoints")
+    if (not isinstance(top, dict) or top.get("name") != "mie"
+            or len(pricing) != 1 or pricing[0] is not top.get("pricing")
+            or set(pricing[0]) != {"currency", "tiers", "unitParam"}
+            or pricing[0]["currency"] != "RUB" or pricing[0]["unitParam"] != "duration"
+            or not isinstance(endpoints, list) or sorted(str(item) for item in endpoints) != [
+                "/api/v1/media", "/api/v1/media/:id/operations"]
+            or not isinstance(params, dict) or set(params) != {
+                "prompt", "aspect_ratio", "resolution", "duration", "images"}):
+        return None
+    duration, resolution = params["duration"], params["resolution"]
+    if (not isinstance(duration, dict) or not isinstance(resolution, dict)
+            or type(duration.get("min")) is not int or type(duration.get("max")) is not int
+            or not 1 <= duration["min"] <= duration["max"] <= 120
+            or resolution.get("values") not in (["480p", "720p"], ["720p", "480p"])):
+        return None
+    tiers = pricing[0]["tiers"]
+    if not isinstance(tiers, list) or len(tiers) != 3 or len(supplemental) != 3:
+        return None
+    conditions = {tuple(entry["conditions"]): entry["amount"] for entry in supplemental}
+    expected = [("resolution=480p",), ("resolution=720p",)]
+    if set(conditions) != {(), *expected} or any(Decimal(conditions[key]) <= 0 for key in expected):
+        return None
+    return {"route": "mie", "mode": "text_to_video", "refs": 0,
+            "minSeconds": duration["min"], "maxSeconds": duration["max"],
+            "rates": [{"resolution": key[0].split("=")[1], "rubPerSecond": conditions[key]} for key in expected]}
+
+
 def with_catalog_supplier_rates(payload, normalized):
     """Keep supplemental observations distinct from quotedUnits and all sale logic."""
     raw_by_id = {}
@@ -120,4 +152,7 @@ def with_catalog_supplier_rates(payload, normalized):
             example = _image_resolution_example(raw, blocks, supplemental)
             if example is not None:
                 row["catalogResolutionExample"] = example
+            video = _video_duration_example(raw, blocks, supplemental)
+            if video is not None:
+                row["catalogVideoDurationExample"] = video
     return normalized

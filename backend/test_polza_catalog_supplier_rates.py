@@ -143,3 +143,40 @@ def test_reference_resolution_model_does_not_change_quote_or_reuse_different_rou
         else:
             top["pricing"]["currency"] = "USD"
         assert "catalogResolutionExample" not in normalize(other)
+
+
+def test_grok_duration_example_is_reference_only_and_does_not_reuse_ambiguous_units():
+    tiers = [{"conditions": [], "cost_rub": "3.0375"},
+             {"conditions": ["resolution=480p"], "cost_rub": "1.62"},
+             {"conditions": ["resolution=720p"], "cost_rub": "3.0375"}]
+    raw = model("grok-imagine-video-1-5", "video", unitParam="duration", tiers=tiers)
+    raw["top_provider"]["name"] = "mie"
+    raw["endpoints"] = ["/api/v1/media", "/api/v1/media/:id/operations"]
+    raw["parameters"] = {"prompt": {}, "aspect_ratio": {}, "images": {},
+                         "duration": {"min": 1, "max": 15}, "resolution": {"values": ["480p", "720p"]}}
+
+    def normalize(item):
+        payload = {"data": [item]}
+        row, = with_catalog_supplier_rates(payload, parse_polza_models(payload))
+        assert not row["quotedUnits"]
+        return row
+
+    preview = normalize(raw)["catalogVideoDurationExample"]
+    assert preview == {"route": "mie", "mode": "text_to_video", "refs": 0,
+                       "minSeconds": 1, "maxSeconds": 15, "rates": [
+                           {"resolution": "480p", "rubPerSecond": "1.62"},
+                           {"resolution": "720p", "rubPerSecond": "3.0375"}]}
+    for field in ("duplicate", "alternative_unit", "no_cap", "route", "audio"):
+        other = deepcopy(raw)
+        top = other["top_provider"]
+        if field == "duplicate":
+            top["pricing"]["tiers"][2]["conditions"] = ["resolution=480p"]
+        elif field == "alternative_unit":
+            top["pricing"]["billingUnit"] = "input_output_duration"
+        elif field == "no_cap":
+            other["parameters"]["duration"]["max"] = 121
+        elif field == "audio":
+            other["parameters"]["audio"] = {}
+        else:
+            top["name"] = "unknown"
+        assert "catalogVideoDurationExample" not in normalize(other)

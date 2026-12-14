@@ -2,7 +2,7 @@ import { CatalogSupplierRates } from './adminPolzaCatalogMatrix'
 import { useEffect, useRef, useState } from 'react'
 import { adminFetch } from './adminApi'
 import { parseRubScaled, providerRubLabel, type CatalogBusinessRow } from './polzaCatalogBusiness.ts'
-import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
+import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks, suggestedKopeckLabel } from './polzaAdminQuote.ts'
 
 const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
 type Tier = typeof tiers[number][0]
@@ -23,6 +23,33 @@ const errors: Record<string,string> = {
   VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Можно сбросить черновик и обновить строку.',
   VIDEO_POLICY_UNCONFIRMED:'Не подтверждена цена или доступность видео.',
 }
+function VideoDurationPreview({ row, margin }: { row: CatalogBusinessRow; margin: bigint | null }) {
+  const data = row.catalogVideoDurationExample
+  const [picked, setPicked] = useState<number | null>(null)
+  if (data?.route !== 'mie' || data.mode !== 'text_to_video' || data.refs !== 0 ||
+      !Number.isInteger(data.minSeconds) || !Number.isInteger(data.maxSeconds) ||
+      data.minSeconds < 1 || data.maxSeconds > 120 || data.minSeconds > data.maxSeconds ||
+      !Array.isArray(data.rates) || data.rates.length !== 2) return null
+  const seconds = picked !== null && picked >= data.minSeconds && picked <= data.maxSeconds ? picked : data.minSeconds
+  const values = ['480p', '720p'].map(resolution => {
+    const matches = data.rates.filter(rate => rate?.resolution === resolution)
+    const perSecond = matches.length === 1 ? parseRubScaled(matches[0].rubPerSecond) : null
+    if (perSecond === null || perSecond <= 0n) return null
+    const base = perSecond * BigInt(seconds)
+    return { resolution, base: formatRubTwoDecimals(base), sale: suggestedKopeckLabel(base, margin) }
+  })
+  if (values.some(value => value === null)) return null
+  return <details className="polza-video-duration-preview">
+    <summary>Ориентир: 480p и 720p</summary>
+    <label>Длительность для расчёта, с <select value={seconds} onChange={event => setPicked(Number(event.target.value))}>
+      {Array.from({ length: data.maxSeconds - data.minSeconds + 1 }, (_, index) => data.minSeconds + index)
+        .map(n => <option key={n} value={n}>{n}</option>)}
+    </select></label>
+    <small>Видео по тексту · MIE · без исходников · не применяется к списаниям</small>
+    {values.map(value => value && <div key={value.resolution}><small>{value.resolution} · закупка {value.base}</small><br />Продажа {value.sale ?? '—'}</div>)}
+  </details>
+}
+
 export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,catalogRevision,onDirtyChange}: {
   media:'image'|'video'; row:CatalogBusinessRow; supplierDate:string
   busy:boolean; marginInput:string; catalogRevision:number; onDirtyChange:(model:string,dirty:boolean)=>void
@@ -139,7 +166,8 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
     <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying ? <>{buying} <small>{unit}</small></> : !row.catalogSupplierRates?.length ? '—' : null}<CatalogSupplierRates row={row} /></td>
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>
-      {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}</td>
+      {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}
+      {video && <VideoDurationPreview row={row} margin={margin} />}</td>
     <td>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?'Показ включён':'Показ выключен'}</td>
   </tr>
 }
