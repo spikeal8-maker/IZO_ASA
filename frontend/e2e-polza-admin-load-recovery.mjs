@@ -33,7 +33,8 @@ const catalogRows = [
   // Exact supported publishing rows (vetted backend ids) plus catalogue-only rows.
   { id: 'polza:bytedance/seedream-4', upstreamId: 'bytedance/seedream-4', name: 'Seedream 4', supplier: 'bytedance', modelType: 'image', group: 'image', pricingVerified: false, quotedUnits: [{ unit: 'per_request', amount: '3.40' }] },
   { id: 'polza:google/gemini-2.5-flash-image', upstreamId: 'google/gemini-2.5-flash-image', name: 'Nano Banana', supplier: 'google', modelType: 'image', group: 'image', pricingVerified: false, quotedUnits: [{ unit: 'per_request', amount: '2.90' }] },
-  { id: 'polza:grok-imagine-video-1-5', upstreamId: 'grok-imagine-video-1-5', name: 'Grok Imagine Video', supplier: 'xai', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.4' }] },
+  { id: 'polza:grok-imagine-video-1-5', upstreamId: 'grok-imagine-video-1-5', name: 'Grok Imagine Video', supplier: 'xai', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.4' }], catalogVideoDurationExample: { route:'mie', mode:'text_to_video', refs:0, minSeconds:1, maxSeconds:15,
+    rates:[{resolution:'480p',rubPerSecond:'1.62'},{resolution:'720p',rubPerSecond:'3.0375'}] } },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Acme Video', supplier: 'acme', modelType: 'video', group: 'video', pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }] },
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', pricingConditional: false, currency: 'RUB', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/unrouted', upstreamId: 'acme/unrouted', name: 'Unrouted', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, pricingConditional: false },
@@ -131,6 +132,14 @@ try {
       const videoIds = await videoTable.locator('td.polza-cell-model small').allInnerTexts()
       const firstDataRow = videoTable.locator('tr').filter({ has: page.locator('td.polza-cell-model') }).first()
       assert.ok((await firstDataRow.innerText()).includes('grok-imagine-video-1-5'), `${label}: supported video row is not first in its tab`)
+      const exampleVideo = firstDataRow.locator('.polza-video-duration-preview')
+      await exampleVideo.locator('summary').click()
+      await exampleVideo.locator('select').selectOption('5')
+      const video480 = exampleVideo.locator('div').filter({ hasText: '480p' })
+      const video720 = exampleVideo.locator('div').filter({ hasText: '720p' })
+      assert.match(await video480.innerText(), /8\.10 ₽[\s\S]*13\.50 ₽/)
+      assert.match(await video720.innerText(), /15\.19 ₽[\s\S]*25\.32 ₽/)
+      assert.equal(paidCalls, 0)
       void videoIds
       const acmeVideo = page.locator('tr', { hasText: 'acme/vid' })
       await acmeVideo.waitFor()
