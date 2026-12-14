@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-USER-CHOOSER-002"
+baseSha = "444179d2158fdc8667cd7315d4a95c87e2c1abc7"
+goal = "Present honest image model availability on desktop and phone without exposing prices in the generator."
+userOutcome = "User can select an available model; other-plan models are shown as locked links, not selectable items."
+beforeScenario = "The paid image chooser exposes prices and places locked models in the active select."
+afterScenario = "Only eligible offers enter the select. Locked offers use named plan links. Missing ones stay hidden. No numeric cost is shown in the generator."
+nonGoals = [
+  "No tariff, pricing, billing, backend, payment, public switches or deployment changes by the implementer.",
+]
+declaredFiles = [
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/e2e-polza-image-offer.mjs",
+  "tasks/IZO-POLZA-IMAGE-USER-CHOOSER-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 160
+acceptance = [
+  "Existing pending attempt remains pinned to its model and can be resumed without new purchase.",
+  "Allow usable and locked offers simultaneously; a locked link never changes the eligible choice or issues a POST.",
+  "No RUB or token quote in image generator, while backend quote and settlement stay unchanged.",
+]
+requiredEvidence = [
+  "Browser test both eligible + locked, unavailable and replay; TypeScript check; no paid requests.",
+]
+targetedTests = [
+  "frontend/e2e-polza-image-offer.mjs",
+]
+fileGrowthExpectations = [
+  "One bounded shared picker and one browser test update.",
+]
+forbiddenOperations = [
+  "No provider calls, secrets, settings, real accounts, deployment, pushes or commits from worker.",
+]
+rollbackBoundary = "Restore chooser UI only; no API or persistent-state change."
