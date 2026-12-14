@@ -19,7 +19,7 @@ def data(mime,content):
 
 
 def source(kind):
-    params={"prompt":{"required":True}}
+    params={} if kind in profiles.PATHS else {"prompt":{"required":True}}
     if kind=="3d":
         params={"image_url":{"required":True}}
     if kind=="video":
@@ -84,6 +84,7 @@ def test_profile_route(studio,kind,monkeypatch):
         else:
             body=json.loads(raw)
             assert body["model"]==record["id"]
+            assert body["provider"]=={"only":["fixture"],"allow_fallbacks":False,"max_price":{"request":6}}
             if kind=="3d": assert body["input"]["image_url"]==frame
             if kind=="video": assert body["input"]["images"]==[frame]
             if kind=="tts": assert body["voice"]=="Zephyr"
@@ -180,3 +181,92 @@ def test_supplier_version_alias(tmp_path):
     assert polza_tools.direct(response,job,tmp_path)["answer"]=="0.97"
     with pytest.raises(ValueError):
         polza_tools.direct(response | {"model":"unrelated"},job,tmp_path)
+
+
+def test_review_recovery(studio):
+    client,_,fake=studio
+    fake.lose=True
+    with client() as c:
+        offer,=publish(c,source("embedding"))
+        command=dict(model=offer["model"],prompt="abc",quote=offer["quote"])
+        job=c.post(BASE+"/generate",json=command).json()
+        assert job["status"]=="review" and counts()==(1,0,95)
+        with closing(main.db()) as db,db:
+            db.execute("UPDATE jobs SET status='submitting',created_at='2001-01-01' WHERE id=?",(job["id"],))
+        recovered=c.post(BASE+"/poll/"+job["id"]).json()
+        assert recovered["status"]=="review"
+        assert c.get(BASE+"/history",headers={"X-IZO-Pending":"test-command-001"}).json()["accepted"]
+        body=dict(id=job["id"],reference="RECEIPT-001",supplierCostRub="0")
+        for fresh in (True,False):
+            response=c.post("/api/admin/polza/studio-review/undelivered",json=body)
+            assert response.json()["changed"]==fresh
+        assert counts()==(1,0,100) and fake.sends==1
+        assert c.post(BASE+"/generate",json=command).json()["status"]=="failed"
+
+
+def test_failed_with_spend(studio):
+    client,_,fake=studio
+    async def submit(job):
+        return dict(id="gen_12345678",model=job["model"],status="failed",object="media.generation",usage={"cost_rub":"1"})
+    fake.submit=submit
+    with client() as c:
+        offer,=publish(c,source("image"))
+        command=dict(model=offer["model"],prompt="abc",quote=offer["quote"])
+        job=c.post(BASE+"/generate",json=command).json()
+        assert job["status"]=="review" and counts()==(1,0,95)
+        url="/api/admin/polza/studio-review/undelivered"
+        body=dict(id=job["id"],reference="RECEIPT-002",supplierCostRub="0")
+        assert c.post(url,json=body).status_code==409
+        assert c.post(url,json=body|{"supplierCostRub":"1"}).status_code==200
+        assert counts()==(1,0,100)
+
+
+def test_required_and_multiview():
+    item=source("3d")
+    params={key:{"required":True} for key in profiles.IMAGES[2:]}
+    item["top_provider"].update(parameters=params,pricing=dict(currency="RUB",tiers=[
+        dict(conditions=[],cost_rub="1"),dict(conditions=["has_multiview_images=true","input_images_count=3"],cost_rub="8")]))
+    assert profiles.compile_profile(item)[1]=="8.00000000"
+    item["type"]="image"
+    with pytest.raises(ValueError):
+        profiles.compile_profile(item)
+    item=source("tts")
+    item["top_provider"]["parameters"]["voice"]={"values":[]}
+    assert profiles.extend({"data":[item]},[dict(upstreamId=item["id"],modelType="tts",id="polza:"+item["id"])])[0].get("studioInput") is None
+
+
+def test_invalid_required_fields():
+    for kind,params in [
+        ("tts",{"language":{"required":True}}),
+        ("3d",{key:{"required":True} for key in profiles.IMAGES}),
+        ("video",{"videos":{"required":True},"images":{"min":2}}),
+    ]:
+        item=source(kind)
+        item["top_provider"]["parameters"]=params
+        with pytest.raises(ValueError):
+            profiles.compile_profile(item)
+
+
+def test_delivery_failure_review(studio):
+    client,_,fake=studio
+    async def submit(job):
+        fake.sends+=1
+        return await status("gen_12345678")
+    async def status(ident):
+        return dict(id=ident,model="fixture/image",status="completed",object="media.generation",
+                    data=[{"url":"fixture"}],usage={"cost_rub":"1"})
+    async def lost(*args):
+        raise TimeoutError
+    fake.submit=submit
+    fake.status=status
+    fake.download=lost
+    with client() as c:
+        offer,=publish(c,source("image"))
+        command=dict(model=offer["model"],prompt="abc",quote=offer["quote"])
+        job=c.post(BASE+"/generate",json=command).json()
+        for state in ("processing","review","review"):
+            assert c.post(BASE+"/poll/"+job["id"]).json()["status"]==state
+        assert fake.sends==1 and counts()==(1,0,95)
+        assert c.post("/api/admin/polza/studio-review/undelivered",json=dict(
+            id=job["id"],reference="RECEIPT-003",supplierCostRub="1")).status_code==200
+        assert counts()==(1,0,100)

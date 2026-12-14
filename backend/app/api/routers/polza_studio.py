@@ -77,7 +77,15 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
 
     @router.get("/history")
     def history(request: Request):
-        return {"items": jobs.history(connect, session(request)["legacy_user_id"])}
+        owner=session(request)["legacy_user_id"]
+        items=jobs.history(connect,owner)
+        key=request.headers.get("X-IZO-Pending")
+        if key:
+            with closing(connect()) as conn:
+                existing=jobs.read(conn,owner,jobs.job_id(owner,key))
+            if existing:
+                return {"items":items,"accepted":True}
+        return {"items":items}
 
     async def accept(client, owner, job, result):
         ident = job["id"]
@@ -89,7 +97,13 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             return jobs.checkpoint(connect, owner, ident, "completed", debit=debit, **receipt)
         supplier = transport.validate(result, job)
         if result["status"] == "failed":
-            return jobs.checkpoint(connect, owner, ident, "failed" if metered else "review", supplier=supplier)
+            try:
+                charged=transport.extract_polza_actual_cost_rub(result)
+            except Exception:
+                charged=None
+            state="failed" if metered and charged==0 and not job.get("polzaCostRub") else "review"
+            extra={"polzaCostRub":format(charged,"f")} if charged and not job.get("polzaCostRub") else {}
+            return jobs.checkpoint(connect, owner, ident, state, supplier=supplier, **extra)
         current = jobs.checkpoint(connect, owner, ident, "processing", supplier=supplier)
         if result["status"] != "completed" or current["status"] != "processing":
             return current
@@ -99,9 +113,12 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             return jobs.checkpoint(connect, owner, ident, "review")
         jobs.checkpoint(connect, owner, ident, "processing", polzaCostRub=cost)
         names = []
-        for index in range(count):
-            data = await client.download(supplier, index)
-            names.append(await asyncio.to_thread(transport.save, storage(), job, index, data))
+        try:
+            for index in range(count):
+                data = await client.download(supplier, index)
+                names.append(await asyncio.to_thread(transport.save, storage(), job, index, data))
+        except Exception:
+            return jobs.checkpoint(connect, owner, ident, "processing", deliveryFailure=True)
         return jobs.checkpoint(connect, owner, ident, "completed", files=names, debit=debit, polzaCostRub=cost)
 
     @router.post("/generate")
@@ -146,6 +163,10 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
     async def poll(request: Request, ident: str):
         owner = session(request)["legacy_user_id"]
         job = lookup(owner, ident)
+        if job["status"]=="submitting":
+            with closing(connect()) as conn, conn:
+                jobs.recover(conn,owner)
+            job=lookup(owner,ident)
         if job["status"] == "processing" and job["supplier"]:
             client = relay(await asyncio.to_thread(get_key))
             try:

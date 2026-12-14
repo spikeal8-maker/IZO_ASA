@@ -152,6 +152,7 @@ export function PolzaCatalogMatrix({
       </select>}
     </nav>
     <div className="polza-controls polza-matrix-controls">
+      {studio.failed && <button type="button" onClick={()=>studio.reload('')}>Публикация моделей недоступна. Повторить</button>}
       {access.failed && <button type="button" onClick={access.reload}>Настройки каталога недоступны. Повторить</button>}
       {!!access.data?.archive.length && <button type="button" aria-pressed={showArchive} disabled={busy||Object.values(mediaDirty).some(Boolean)||!!editingToggle}
         onClick={()=>{setShowArchive(!showArchive);chooseGroup('all');setSearch('')}}>
@@ -205,7 +206,7 @@ export function PolzaCatalogMatrix({
                 entry={studioEntry} name={row.name} model={row.upstreamId} runtime={studio.data.runtime}
                 busy={busy} reload={studio.reload} rates={<CatalogSupplierRates row={row}/>} onDirty={onDirty}
                 selection={!studioEntry.enabled&&!studioEntry.plans.length?selection:undefined} />
-              const pending=selection && (row.archived || (retailControl(row,retail)==='none' && (row.group!=='text'||retail))) ?
+              const pending=selection && (row.archived || (!!studio.data && (retailControl(row,retail)==='none' && (row.group!=='text'||retail)))) ?
                 <CatalogSelection key={selection.revision} row={row} saved={selection} busy={busy} onDirty={onDirty} update={access.update}/> : null
               const restore=selection?.enabled && !retail?.rows[publicPolzaId(row.upstreamId)] && retailControl(row,retail)==='full'
               const editor = <>{restore && editingToggle?.id!==row.upstreamId && <button type="button" disabled={busy}

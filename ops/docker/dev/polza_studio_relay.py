@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, unquote
 from polza_image_relay import CDN_HOST, CONTROL, ID, KEY, PATH, TLS, Handler, Server, _unique, error, forward
 
 SOCKET = Path("/run/izo-polza-studio/polza-studio.sock")
-MODEL = re.compile(r"[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){1,3}")
+MODEL = re.compile(r"[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){0,3}", re.ASCII | re.I)
 
 
 def route_for(model):

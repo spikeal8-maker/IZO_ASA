@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 287
+- Routes: 288
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -286,18 +286,19 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | PUT | `/catalog-access` | `set_catalog_access` | 271 | public/optional/review |
 | GET | `/studio-policy` | `get_studio` | 282 | public/optional/review |
 | PUT | `/studio-policy` | `save_studio` | 292 | public/optional/review |
-| GET | `/qa-image-estimate` | `qa_image_estimate` | 357 | public/optional/review |
-| GET | `/image-policy` | `get_image_policy` | 389 | public/optional/review |
-| PUT | `/image-policy` | `put_image_policy` | 410 | public/optional/review |
-| GET | `/video-policy` | `get_video_policy` | 449 | public/optional/review |
-| PUT | `/video-policy` | `put_video_policy` | 458 | public/optional/review |
-| GET | `/retail` | `get_retail` | 482 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 493 | public/optional/review |
+| POST | `/studio-review/undelivered` | `resolve_studio` | 302 | public/optional/review |
+| GET | `/qa-image-estimate` | `qa_image_estimate` | 375 | public/optional/review |
+| GET | `/image-policy` | `get_image_policy` | 407 | public/optional/review |
+| PUT | `/image-policy` | `put_image_policy` | 428 | public/optional/review |
+| GET | `/video-policy` | `get_video_policy` | 467 | public/optional/review |
+| PUT | `/video-policy` | `put_video_policy` | 476 | public/optional/review |
+| GET | `/retail` | `get_retail` | 500 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 511 | public/optional/review |
 | GET | `/offers` | `offers` | 69 | public/optional/review |
 | GET | `/history` | `history` | 79 | public/optional/review |
-| POST | `/generate` | `generate` | 108 | public/optional/review |
-| POST | `/poll/{ident}` | `poll` | 146 | public/optional/review |
-| GET | `/file/{name}` | `file` | 158 | public/optional/review |
+| POST | `/generate` | `generate` | 125 | public/optional/review |
+| POST | `/poll/{ident}` | `poll` | 163 | public/optional/review |
+| GET | `/file/{name}` | `file` | 179 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

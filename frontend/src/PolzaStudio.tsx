@@ -45,6 +45,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const running=useRef(false)
+  const mutation=useRef(0)
   const refreshLatest=useRef(refresh)
   useEffect(()=>{refreshLatest.current=refresh},[refresh])
   const selected=offers.find(item=>item.model===choice) ?? offers[0]
@@ -60,40 +61,53 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
   useEffect(()=>{
     if(!account)return
     const controller=new AbortController()
-    const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account},cache:'no-store' as const}
+    const epoch=mutation.current
+    const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(pending?{'X-IZO-Pending':pending}:{})},cache:'no-store' as const}
     const read=async (path:string)=>{
       const response=await fetch(root+path,options)
       if(!response.ok)throw Error()
       const value=await response.json()
+      if(path==='history'&&value.accepted===true&&pending&&!controller.signal.aborted&&epoch===mutation.current){
+        if(sessionStorage.getItem(cacheKey)===pending)sessionStorage.removeItem(cacheKey)
+        setPending('')
+      }
       return Array.isArray(value.items)?value.items:[]
     }
     void Promise.allSettled([read('offers'),read('history')]).then(([prices,history])=>{
       if(controller.signal.aborted)return
       setOffers(prices.status==='fulfilled'?prices.value.filter((q:Offer)=>matches(kind,q.kind)&&(kind!=='video'||(textVideo
         ? q.metered&&!q.uploads?.length : !q.metered||q.frameAllowed||q.uploads?.includes('images')))):[])
-      if(history.status==='fulfilled') setJobs(history.value)
-      else setJobs([])
+      if(history.status==='fulfilled'&&epoch===mutation.current)setJobs(history.value)
       if(prices.status==='rejected'||history.status==='rejected')setError('Сервис временно недоступен. Обновите список.')
       setLoaded(true)
     })
     return ()=>controller.abort()
-  },[account,kind,version,textVideo])
+  },[account,kind,version,textVideo,pending,cacheKey])
 
   useEffect(()=>{
     if(!account||!active||!['processing','submitting'].includes(active.status))return
     const controller=new AbortController()
-    const tick=window.setTimeout(async()=>{
+    let timer:number
+    const poll=async()=>{
       try{
         const response=await fetch(root+'poll/'+active.id,{method:'POST',signal:controller.signal,headers:{'X-IZO-Studio-Owner':account}})
         if(!response.ok)throw Error()
         const job=await response.json()
         if(!controller.signal.aborted){
+          mutation.current++
+          setError('')
           setJobs(items=>items.map(item=>item.id===job.id?job:item))
           if(job.settled)refreshLatest.current?.()
         }
-      }catch{if(!controller.signal.aborted)setError('Не удалось получить результат. Проверьте историю позже.')}
-    },4000)
-    return ()=>{window.clearTimeout(tick);controller.abort()}
+      }catch{
+        if(!controller.signal.aborted){
+          setError('Не удалось получить результат. Повторяем проверку статуса.')
+          timer=window.setTimeout(poll,10000)
+        }
+      }
+    }
+    timer=window.setTimeout(poll,4000)
+    return ()=>{window.clearTimeout(timer);controller.abort()}
   },[account,active])
 
   async function submit(){
@@ -120,6 +134,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
           model:selected.model,prompt:selected.promptRequired===false?'':prompt.trim(),quote:selected.quote})})
       const data=await response.json()
       if(response.ok && data.id){
+        mutation.current++
         setJobs(items=>[data,...items.filter(j=>j.id!==data.id)])
         refresh?.()
       }else if(data.detail==='POLZA_STUDIO_FRAME')setError('Выберите изображение PNG, WebP или JPEG до 3 МБ.')
@@ -134,7 +149,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
       else throw Error()
       sessionStorage.removeItem(cacheKey)
       setPending('')
-    }catch{setError('Запуск не подтверждён. Проверьте историю. Повторите только исходный запрос с теми же файлами.')}
+    }catch{setVersion(v=>v+1);setError('Запуск не подтверждён. Проверьте историю. Повторите только исходный запрос с теми же файлами.')}
     finally{running.current=false;setBusy(false)}
   }
 
@@ -160,7 +175,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
     </>}
     {error && <p role="alert">{error}</p>}
     {active && <p role="status">{active.status==='review'?'Платёж и результат требуют сверки. Не повторяйте запуск.':'Задание выполняется…'}</p>}
-    {account && <button type="button" onClick={()=>{setError('');setVersion(v=>v+1)}}>Обновить список и историю</button>}
+    {account && <button type="button" disabled={busy} onClick={()=>{setError('');setVersion(v=>v+1)}}>Обновить список и историю</button>}
     {history.length>0&&<h3>История</h3>}
     {history.map(job=><article key={job.id}>
       <strong>{job.prompt}</strong><small>{job.model} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>

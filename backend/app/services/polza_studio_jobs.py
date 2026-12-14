@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -38,6 +38,41 @@ def replay(conn, owner, ident, intent):
     if saved and saved["intent"] != intent:
         raise HTTPException(409, "POLZA_STUDIO_COMMAND_CHANGED")
     return saved
+
+
+def recover(conn, owner):
+    # A previous process may have died after committing the hold. Do not retry the POST.
+    cutoff=(datetime.now(timezone.utc)-timedelta(minutes=5)).isoformat()
+    conn.execute("UPDATE jobs SET status='review' WHERE user_id=? AND provider='polza' "
+                 "AND id GLOB 'pzs_*' AND status='submitting' AND created_at<?",(owner,cutoff))
+
+
+def resolve_review(conn, ident, reference, supplier_cost):
+    from ..billing.generation_accounting import refund_generation_tokens
+    row=conn.execute("SELECT user_id FROM jobs WHERE provider='polza' AND id=?", (ident,)).fetchone()
+    if not row:
+        raise HTTPException(404,"POLZA_STUDIO_MISSING")
+    owner=row[0]
+    recover(conn,owner)
+    job=read(conn,owner,ident)
+    if job["status"]=="failed" and job.get("resolution")==reference and job.get("polzaCostRub")==supplier_cost:
+        return False
+    if job["status"]!="review":
+        raise HTTPException(409,"POLZA_STUDIO_NOT_IN_REVIEW")
+    from decimal import Decimal
+    if job.get("polzaCostRub") and Decimal(job["polzaCostRub"])!=Decimal(supplier_cost):
+        raise HTTPException(409,"POLZA_STUDIO_COST_CONFLICT")
+    # Admin confirmed non-delivery. Return the user's funds, retaining any
+    # supplier loss separately for audit. No external refund or paid request.
+    if job["price"]["profile"].get("operation"):
+        polza_settlement.finish(conn,owner,job,None,job["mode"])
+    elif not refund_generation_tokens(conn,ident,reason="polza_studio_nondelivery"):
+        raise HTTPException(409,"POLZA_STUDIO_REFUND_CONFLICT")
+    data={k:v for k,v in job.items() if k not in ("id","status","prompt")}
+    data.update(resolution=reference,settled=True,tokens=0,polzaCostRub=supplier_cost,retailRub="0.00")
+    conn.execute("UPDATE jobs SET status='failed',settings_json=?,completed_at=? WHERE id=? AND user_id=?",
+                 (json.dumps(data),datetime.now(timezone.utc).isoformat(),ident,owner))
+    return True
 
 
 def admit(connect, owner, ident, body, economy, debit, permits, reconcile=None):
@@ -90,6 +125,12 @@ def checkpoint(connect, owner, ident, state, *, debit=None, **changes):
         old = read(conn, owner, ident)
         if not old:
             raise HTTPException(404, "POLZA_STUDIO_MISSING")
+        if changes.pop("deliveryFailure",False):
+            changes["deliveryAttempts"]=old.get("deliveryAttempts",0)+1
+            if changes["deliveryAttempts"]>=3:
+                state="review"
+        if state=="failed" and old.get("polzaCostRub"):
+            state="review"
         if old["status"] in {"completed","failed","review"}:
             return old
         if state in ("completed","failed") and old["price"]["profile"].get("operation"):

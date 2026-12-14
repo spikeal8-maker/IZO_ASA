@@ -89,6 +89,8 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "docs/admin-mutation-audit.md",
+  "tools/test_admin_mutation_audit.py",
 ]
 forbiddenPatterns = [
   ".env",
@@ -157,3 +159,13 @@ rollbackBoundary = "Revert this integration commit without changing storage or p
 path = "frontend/src/desktopChat/DesktopChatWorkspace.tsx"
 reason = "Place text, embedding and classification tools in the existing authenticated composer"
 recordedAtUtc = "2026-12-14T17:14:53.355088Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh normalized main and symbol map evidence after route integration, required by CI check test_admin_mutation_audit."
+recordedAtUtc = "2026-12-14T18:10:36.313388Z"
+
+[[scopeExpansions]]
+path = "tools/test_admin_mutation_audit.py"
+reason = "Account for additional audited Polza mutations while retaining all existing assertions on the 19 critical routes."
+recordedAtUtc = "2026-12-14T18:12:00.949046Z"

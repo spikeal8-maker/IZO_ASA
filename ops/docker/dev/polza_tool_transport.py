@@ -16,7 +16,8 @@ def request(item, obj):
     if obj["profile"]!=profile or obj["cap"]!=cap or obj["model"]!=item["id"]:
         raise ValueError
     kind=profile["operation"]
-    params={"model":item["id"]}
+    restriction={"only":[profile["route"]],"allow_fallbacks":False,"max_price":{"request":float(cap)}}
+    params={"model":item["id"],"provider":restriction}
     prompt=obj["prompt"]
     files=obj["uploads"]
     frame=obj["frame"]
@@ -48,6 +49,7 @@ def request(item, obj):
         params.update(input=prompt,response_format="mp3",**profile["defaults"])
     elif kind=="stt":
         boundary=uuid.uuid4().hex
+        params["provider"]=json.dumps(restriction)
         params["file"]=files["recording"]
         payload="".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
                         for k,v in params.items())+f"--{boundary}--\r\n"
@@ -63,8 +65,7 @@ def request(item, obj):
         else:
             for key,value in files.items():
                 inputs[key]=[value] if key in ("images","videos") else value
-        params.update({"async":True,"input":inputs,"provider":{"only":[profile["route"]],
-                       "allow_fallbacks":False,"max_price":{"request":float(cap)}}})
+        params.update({"async":True,"input":inputs})
     return "/api/v1/"+PATHS.get(kind,"media"),"application/json",json.dumps(params).encode()
 
 

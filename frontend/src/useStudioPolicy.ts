@@ -16,6 +16,7 @@ const endpoint = '/admin/polza/studio-policy'
 
 export function useStudioPolicy(revision: number, margin?: number) {
   const [snapshot, setSnapshot] = useState<{key: string; data: Data} | null>(null)
+  const [failure,setFailure]=useState('')
   const [attempt, setAttempt] = useState(0)
   const key = [revision,margin,attempt].join('/')
   useEffect(() => {
@@ -23,11 +24,12 @@ export function useStudioPolicy(revision: number, margin?: number) {
     void adminFetch(endpoint, {signal: controller.signal, cache:'no-store'}).then(async response => {
       if (!response.ok) throw Error()
       const data = await response.json() as Data
-      if (!controller.signal.aborted && data?.models) setSnapshot({key,data})
-    }).catch(() => undefined)
+      if (!data?.models) throw Error()
+      if (!controller.signal.aborted){setFailure('');setSnapshot({key,data})}
+    }).catch(() => {if(!controller.signal.aborted)setFailure(key)})
     return () => controller.abort()
   }, [key])
-  return {data: snapshot?.key === key ? snapshot.data : null, reload: (model:string,entry?:Entry) => {
+  return {failed:failure===key,data: snapshot?.key === key ? snapshot.data : null, reload: (model:string,entry?:Entry) => {
     if (!entry) {setAttempt(n => n+1);return}
     setSnapshot(old=>old?.key===key ? {...old,data:{...old.data,models:{...old.data.models,[model]:entry}}} : old)
   }}

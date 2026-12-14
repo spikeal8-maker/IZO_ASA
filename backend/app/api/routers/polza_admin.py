@@ -298,6 +298,24 @@ def create_polza_admin_router(
             audit(conn, actor, "studio_policy", request, {"model": payload["model"], **updated})
             return result(polza_studio.admin_rows(conn, deps.openrouter_economy_settings)[payload["model"]])
 
+    @router.post("/studio-review/undelivered")
+    async def resolve_studio(request: Request):
+        from ...services.polza_studio_jobs import resolve_review
+        actor=deps.require_admin(request)
+        payload=await read_json(request,1024)
+        if (not isinstance(payload,dict) or set(payload)!={"id","reference","supplierCostRub"}
+                or not all(isinstance(v,str) for v in payload.values())
+                or not re.fullmatch(r"pzs_[a-f0-9]{40}",payload["id"])
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{8,64}",payload["reference"])
+                or not re.fullmatch(r"[0-9]{1,6}(?:[.][0-9]{1,8})?",payload["supplierCostRub"])):
+            raise HTTPException(422,"POLZA_STUDIO_REVIEW_INVALID")
+        with closing(deps.db()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            changed=resolve_review(conn,payload["id"],payload["reference"],payload["supplierCostRub"])
+            if changed:
+                audit(conn,actor,"studio_undelivered",request,payload)
+            return result({"resolved":True,"changed":changed})
+
     def image_state(conn: Any, state: dict) -> dict:
         if state["model"] == polza_image_quote.NANO_BANANA_ID:
             state = state | {"routeReady": os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") == "1"

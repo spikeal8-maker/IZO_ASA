@@ -47,10 +47,10 @@ def options(params):
     return defaults
 
 
-def tier_cost(pricing, defaults, motion):
+def tier_cost(pricing, defaults, motion, images):
     values = {k:str(v).lower() for k,v in defaults.items()}
-    values.update(has_video=str(motion).lower(),has_multiview_images="false",has_custom_face_count="false",
-                  has_style="false",input_images_count="0")
+    values.update(has_video=str(motion).lower(),has_multiview_images=str(images>1).lower(),has_custom_face_count="false",
+                  has_style="false",input_images_count=str(images))
     matches=[]
     for tier in pricing["tiers"]:
         if set(tier)!={"conditions","cost_rub"} or not isinstance(tier["conditions"],list):
@@ -68,11 +68,11 @@ def tier_cost(pricing, defaults, motion):
     return price
 
 
-def ceiling(kind, pricing, defaults, motion, limit):
+def ceiling(kind, pricing, defaults, motion, limit, images):
     # Fixed profile, one requested output. Usage-priced operations reserve a
     # published maximum; settlement always uses the returned RUB receipt.
     if "tiers" in pricing:
-        return tier_cost(pricing,defaults,motion)
+        return tier_cost(pricing,defaults,motion,images)
     if "per_request" in pricing:
         return amount(pricing["per_request"])
     if "video_per_second" in pricing:
@@ -116,7 +116,7 @@ def compile_profile(record):
     defaults=options(params) if kind not in PATHS else {}
     if kind=="tts" and params.get("voice"):
         voice=params["voice"]
-        value=voice.get("default") or voice["values"][0]
+        value=voice.get("default") or (voice.get("values") or [None])[0]
         if not SAFE.fullmatch(value) or (voice.get("values") and value not in voice["values"]):
             raise ValueError
         defaults["voice"]=value
@@ -135,12 +135,35 @@ def compile_profile(record):
     limit=min(1024,params.get("prompt",{}).get("max_length") or 1024)
     if type(limit) is not int or limit<1:
         raise ValueError
-    cap=ceiling(kind,pricing,defaults,motion,limit)
+    if len(uploads)>3:
+        raise ValueError
+    if kind in PATHS:
+        supported={"chat":{"messages","max_tokens","stream"},"embedding":{"input","encoding_format"},
+                   "tts":{"prompt","text","input","response_format",*defaults},"stt":{"file"},
+                   "classification":{"state","questions"}}[kind]
+        if any(spec.get("required") and key not in supported for key,spec in params.items()):
+            raise ValueError
+    else:
+        supported=set(defaults)|set(uploads)|{"prompt"}
+        if "audio1" in uploads:
+            supported.add("uploadUrlList")
+        if any(spec.get("required") and key not in supported for key,spec in params.items()):
+            raise ValueError
+        for key in ("images","videos"):
+            spec=params.get(key,{})
+            count=int(key in uploads)
+            if not (spec.get("min") or 0)<=count<=spec.get("max",100):
+                raise ValueError
+    images=sum(key in (*IMAGES,"images") for key in uploads)
+    cap=ceiling(kind,pricing,defaults,motion,limit,images)
+    frame=kind=="video" and bool(params.get("images",{}).get("max")) and not motion
+    if frame:
+        cap=max(cap,ceiling(kind,pricing,defaults,motion,limit,1))
     if not 0<cap<=100000:
         raise ValueError
     cap=cap.quantize(Decimal("0.00000001"),rounding=ROUND_CEILING)
     profile=dict(operation=kind,route=route,defaults=defaults,limit=limit,uploads=uploads,
-                 frame=kind=="video" and bool(params.get("images",{}).get("max")) and not motion,
+                 frame=frame,
                  prompt=not uploads or bool(params.get("prompt",{}).get("required")),
                  rateHash=hashlib.sha256(json.dumps(pricing,sort_keys=True).encode()).hexdigest())
     return profile,format(cap,"f")
@@ -161,6 +184,6 @@ def extend(raw, rows):
             if item["type"]!=row["modelType"] or row["id"]!="polza:"+key:
                 continue
             row["studioInput"],row["studioCostRub"]=compile_profile(item)
-        except (TypeError,KeyError,AttributeError,ArithmeticError,ValueError):
+        except (TypeError,KeyError,IndexError,AttributeError,ArithmeticError,ValueError):
             continue
     return rows
