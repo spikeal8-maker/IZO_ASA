@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-RECEIPT-ANALYTICS-001"
+baseSha = "fde3e118a30ad8dd2aff5d93b90acc957f0078dc"
+goal = "Show verified Polza image receipt cost in existing user reporting without rewriting billing."
+userOutcome = "The admin can distinguish real RUB supplier spend from published price, credits, and cash revenue."
+beforeScenario = "Existing user analytics reads only OpenRouter billing fields, so Polza purchases are omitted."
+afterScenario = "Existing generation analytics uses authoritative ledger receipts for admitted Polza images, not job settings or estimate."
+nonGoals = [
+  "No future pricing, provider calls, plan flags, charge, settlement, or other modality changes.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/app/services/polza_image_receipt_reporting.py",
+  "backend/test_admin_analytics.py",
+  "tasks/IZO-POLZA-IMAGE-RECEIPT-ANALYTICS-001.toml",
+]
+allowedPatterns = [
+  "backend/test_polza_image_receipt_reporting.py",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 300
+acceptance = [
+  "Only matched existing supplier receipts count in RUB; conflicts/unknown cannot be counted.",
+  "Cash payments, quote, and customer tokens are unchanged, including refunds.",
+]
+requiredEvidence = [
+  "Existing admin endpoint integration test, source identity negative cases and immutable ledger; no spend.",
+]
+targetedTests = [
+  "backend/test_admin_analytics.py",
+]
+fileGrowthExpectations = [
+  "Keep bounded SQL and receipt validation outside large analytics module.",
+]
+forbiddenOperations = [
+  "No production writes, keys, paid tests or deployment before standard gates.",
+]
+rollbackBoundary = "Reporting only; no DB migration, ledger edits or public behavior."
+
+[[scopeExpansions]]
+path = "backend/test_polza_image_receipt_reporting.py"
+reason = "Existing admin test module at reviewed size ceiling; isolate receipt API and negative fixtures."
+recordedAtUtc = "2026-12-14T06:07:01.558466Z"
