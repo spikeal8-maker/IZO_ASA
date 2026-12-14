@@ -238,6 +238,8 @@ def test_required_and_multiview():
 def test_invalid_required_fields():
     for kind,params in [
         ("tts",{"language":{"required":True}}),
+        ("image",{"n":{"min":2}}),
+        ("image",{"max_images":{"max":0}}),
         ("music",{"uploadUrlList":{"min":3}}),
         ("music",{"uploadUrlList":{"max":1}}),
         ("3d",{key:{"required":True} for key in profiles.IMAGES}),
@@ -293,3 +295,10 @@ def test_persistent_status_loss(studio):
         assert c.post(BASE+"/poll/"+job["id"]).json()["status"]=="review"
         assert c.post(BASE+"/generate",json=command).json()["status"]=="review"
         assert fake.sends==1 and counts()==(1,0,95)
+
+
+def test_fixed_price_relay_ceiling(studio):
+    from test_polza_studio import catalog_rows
+    with closing(main.db()) as db,db:
+        catalog.save_refreshed(db,catalog_rows("100001"),now=NOW)
+        assert not policy.prices(db,lambda:{"tokenRub":1000})

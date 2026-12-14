@@ -32,6 +32,8 @@ def options(params):
         choices = spec.get("values") or []
         value = spec.get("default")
         if key in ("n","max_images"):
+            if not spec.get("min",0)<=1<=spec.get("max",1):
+                raise ValueError
             value=1
         if key=="duration" and spec.get("min") and not choices:
             value=spec["min"]

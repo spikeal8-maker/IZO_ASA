@@ -132,6 +132,8 @@ def prices(conn, economy):
             continue
         try:
             cost = money(row.get("studioCostRub"))
+            if cost > 100000:
+                continue
         except ValueError:
             continue
         retail = (cost * 10000 / (10000 - margin)).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
