@@ -42,6 +42,7 @@ export interface CatalogBusinessRow {
   pricingConditional?: boolean
   quotedUnits?: QuotedUnit[] | null
   catalogSupplierRates?: CatalogSupplierRate[]
+  catalogVideoDurationExample?: { route: 'mie'; mode: 'text_to_video'; refs: 0; minSeconds: number; maxSeconds: number; rates: { resolution: string; rubPerSecond: string }[] }
   catalogResolutionExample?: { route: 'mie'; mode: 'text_to_image'; refs: 0; rates: { resolution: string; amount: string }[] }
 }
 
