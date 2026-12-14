@@ -44,7 +44,9 @@ async function ready() {
 }
 
 async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, review=false, lockedMix=false, lockedImageMode=false, verifiedLockedOnly=false}={}) {
-  const state={requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,phonePolls:0,off,stale,configBroken:false}
+  let releaseRequote
+  const holdRequote = new Promise(resolve => { releaseRequote = resolve })
+  const state={releaseRequote,requests:[],debits:new Set(),accepted:false,oldRouteCalls:0,phonePolls:0,off,stale,configBroken:false}
   await ctx.route('**/api/**', route=>{
     const req=route.request(), p=new URL(req.url()).pathname
     if(p==='/api/auth/bootstrap-v2') return route.fulfill({json:{installation_id:'qa',anonymous_id:'qa'}})
@@ -54,7 +56,8 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
     if(p==='/api/phone/v1/platform') return route.fulfill({json:platform})
     if(p==='/api/video/config' && state.configBroken) return route.fulfill({status:500,json:{detail:'fixture'}})
     if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy,planLocked]:[legacy]):[],image_to_video:lockedImageMode?(verifiedLockedOnly?[lockedImage,planLockedImage]:[lockedImage]):[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
-    if(p==='/api/video/polza/offer') return state.off||guest?route.fulfill({status:503,json:{detail:'unavailable'}}):route.fulfill({json:state.stale==='updated'?updated:quote})
+    if(p==='/api/video/polza/offer' && state.stale==='updated') return holdRequote.then(()=>route.fulfill({json:updated}))
+    if(p==='/api/video/polza/offer') return state.off||guest?route.fulfill({status:503,json:{detail:'unavailable'}}):route.fulfill({json:quote})
     if(p==='/api/video/polza/generate') {
       const body=req.postDataJSON(), key=req.headers()['idempotency-key']
       state.requests.push({body,key,quote:req.headers()['x-izo-video-quote']})
@@ -96,7 +99,8 @@ async function scenario(browser, phone) {
   const buy=p.locator(phone?'.phone-video-prompt button':'.video-studio button.video-generate')
   await p.goto(base+path,{waitUntil:'domcontentloaded'})
   await selectPolza(p,phone)
-  await p.getByText(/3\.50/).waitFor()
+  await p.getByText('Модель доступна · 1 с · 480p',{exact:true}).waitFor()
+  assert.equal(await p.getByText(/(?:3\.50|4\.25)\s*₽|1 с · 480p ·/).count(),0)
   await prompt.fill('blue ocean');await buy.click()
   await p.getByText(/\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f \u043f\u043e\u043a\u0430 \u043d\u0435\u0442/).waitFor()
   assert.equal(state.requests.length,1)
@@ -146,9 +150,16 @@ async function staleScenario(browser,phone) {
   await p.goto(base+path,{waitUntil:'domcontentloaded'})
   await selectPolza(p,phone)
   await prompt.fill('blue ocean')
-  await p.getByText(/3\.50/).waitFor()
+  await p.getByText('Модель доступна · 1 с · 480p',{exact:true}).waitFor()
+  assert.equal(await p.getByText(/(?:3\.50|4\.25)\s*₽|1 с · 480p ·/).count(),0)
   await buy.click()
-  await p.getByText(/4\.25/).waitFor()
+  await p.getByText(/Цена изменилась/).waitFor()
+  try {
+    assert.equal(await buy.isDisabled(),true,'create remains disabled while the replacement quote is held')
+    assert.equal(state.requests.length,1);assert.equal(state.debits.size,0)
+  } finally { state.releaseRequote() }
+  await p.getByText('Модель доступна · 1 с · 480p',{exact:true}).waitFor()
+  assert.equal(await p.getByText(/(?:3\.50|4\.25)\s*₽|1 с · 480p ·/).count(),0)
   assert.equal(state.requests.length,1);assert.equal(state.debits.size,0)
   await buy.click()
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.includes('video_fixture_polza')&&v.videoWidth===64))
