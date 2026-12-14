@@ -10,6 +10,8 @@ def test_cash_remainder_counts_verified_media_once_and_keeps_unknown_separate(mo
 
     monkeypatch.setattr(analytics, "verified_image_costs", lambda *_: {"pic": Decimal("3.00000001")})
     monkeypatch.setattr(analytics, "verified_video_costs", lambda *_: {"video": Decimal("1.62")})
+    monkeypatch.setattr(analytics, "verified_native_video_observations",
+                        lambda *_: {"video": Decimal("1.62"), "held": Decimal("50")})
     monkeypatch.setattr(analytics, "_video_cost_calibration", lambda *_: {})
     monkeypatch.setattr(analytics, "_scalar", lambda *_: 0)
 
@@ -42,3 +44,5 @@ def test_cash_remainder_counts_verified_media_once_and_keeps_unknown_separate(mo
     assert cash["potential_margin_after_unreconciled_rub"] == pytest.approx(77.88)
     assert receipt["polza_image_supplier_cost_rub"] == "3.00000001"
     assert receipt["polza_video_supplier_cost_rub"] == "1.62"
+    assert receipt["polza_video_native_unsettled_cost_rub"] == "50"
+    assert receipt["polza_video_native_unsettled_count"] == 1

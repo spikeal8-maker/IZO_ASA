@@ -1,0 +1,42 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-UNSETTLED-CRM-001"
+baseSha = "6b106f1ba843675eb1307f2bdb47e8b8fa9a34e6"
+goal = "Preserve and show exact separately observed provider video costs before a deliverable settles."
+userOutcome = "CRM shows actual provider cost for a video not delivered, without changing the customer's balance or duplicating finalized costs."
+beforeScenario = "A terminal provider amount can be lost while artifact or quote settlement remains incomplete."
+afterScenario = "One owner-bound native observation is visible to staff only until ordinary final reconciliation; historic prices and cash calculations remain unchanged."
+nonGoals = ["No provider dispatch, flags, payment, pricing authority, public endpoint, backfill, or history rewrite."]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/app/services/polza_video_receipt_reporting.py",
+  "backend/app/services/polza_video_settlement.py",
+  "backend/test_admin_polza_cash_margin.py",
+  "backend/test_polza_video_native_receipt_observation.py",
+  "backend/test_polza_video_receipt_reporting.py",
+  "frontend/smoke-polza-video-receipt.mjs",
+  "frontend/src/adminAnalytics.tsx",
+  "tasks/IZO-POLZA-VIDEO-UNSETTLED-CRM-001.toml",
+]
+allowedPatterns = []
+forbiddenPatterns = [".github/**", "backend/main.py", "backend/app/integrations/**", "ops/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 4
+maxChangedLines = 560
+acceptance = [
+  "Exact owner, admission, immutable supplier and canonical positive amount; malformed historical data does not display.",
+  "Separate not-delivered cost, including over-quote and failed jobs; completed or ambiguous rows never count twice.",
+  "Existing administrator-only APIs and CRM UI disclose no external identifiers; ledger, prices, cash and settled receipt totals stay unchanged.",
+]
+requiredEvidence = ["Isolated native receipt, CRM authorization and read-back, page limit, failed/over-quote and non-duplication tests; UI exact component proof."]
+targetedTests = [
+  "backend/test_admin_polza_cash_margin.py",
+  "backend/test_polza_video_native_receipt_observation.py",
+  "backend/test_polza_video_receipt_reporting.py",
+  "frontend/smoke-polza-video-receipt.mjs",
+]
+fileGrowthExpectations = ["One closely scoped writer, one validated reporting path, reused existing staff UI, no new endpoint."]
+forbiddenOperations = ["No actual provider requests, payments, production data access, gate changes, or silent resettlement."]
+rollbackBoundary = "Code-only rollback preserves the customer's price, debit and the immutable observed supplier evidence."
