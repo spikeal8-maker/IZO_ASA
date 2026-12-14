@@ -27,6 +27,8 @@ const me = {
   account: { role: 'admin', plan: 'admin', token_balance: 100 },
 }
 
+const QA_RATES = [['1K', '3.00'], ['2K', '4.50'], ['4K', '6.75'], ['8K', '13.50']]
+
 const catalogRows = [
   { id: 'polza:google/gemini-2.5-flash-image', upstreamId: 'google/gemini-2.5-flash-image', name: 'Nano Banana', group: 'image', modelType: 'image',
     pricingVerified: false, pricingConditional: false, quotedUnits: [{ unit: 'per_request', amount: '2.90' }] },
@@ -38,12 +40,16 @@ const catalogRows = [
   { id: 'polza:acme/embed', upstreamId: 'acme/embed', name: 'Embed', modelType: 'embedding', group: 'embeddings', currency: 'RUB', inputPerMillionRub: '2.40', outputPerMillionRub: null, pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/stt', upstreamId: 'acme/stt', name: 'STT', supplier: 'acme', modelType: 'stt', group: 'audio', ownedBy: 'Acme', catalogDate: '2026-01-15', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'stt_per_minute', amount: '1.25' }], pricingConditional: false },
   { id: 'polza:acme/vid', upstreamId: 'acme/vid', name: 'Video Gen', supplier: 'acme', modelType: 'video', group: 'video', ownedBy: 'Acme', catalogDate: '2026-03-01', inputPerMillionRub: null, outputPerMillionRub: null, pricingVerified: true, quotedUnits: [{ unit: 'video_per_second', amount: '0.5' }], pricingConditional: false },
+  // Catalogue-only reference row: no IZO publishing control, only the admin price check.
+  { id: 'polza:google/gemini-nano-banana-3', upstreamId: 'google/gemini-nano-banana-3', name: 'Nano Banana 3 Preview', modelType: 'image', group: 'image', currency: 'RUB', pricingVerified: false, pricingConditional: true, quotedUnits: null,
+    catalogResolutionExample: { route: 'mie', mode: 'text_to_image', refs: 0, rates: QA_RATES.map(([resolution, amount]) => ({ resolution, amount })) } },
 ]
 
 let pricingRevision = 3
 let savedPricingRows = []
 let putBodies = 0
 let paidCalls = 0
+let qaCalls = 0
 
 try {
   await ready()
@@ -51,6 +57,7 @@ try {
   try {
     for (const viewport of [{ width: 1880, height: 962 }, { width: 360, height: 844 }]) {
       putBodies = 0
+      qaCalls = 0
       pricingRevision = 3
       savedPricingRows = []
       let targetMarginBps = 4000, rejectMargin = true, retailWrites = 0
@@ -78,6 +85,19 @@ try {
         }
         if (pathname === '/api/admin/polza/catalog') return route.fulfill(json({ catalog: readCatalog() }))
         if (pathname === '/api/admin/polza/catalog/refresh') { catalogRevision++; return route.fulfill(json({ catalog: readCatalog() })) }
+        if (pathname === '/api/admin/polza/qa-image-estimate') {
+          qaCalls++
+          const query = new URL(request.url()).searchParams
+          assert.deepEqual([...query.keys()].sort(), ['budgetRub', 'resolution', 'revision'])
+          const rate = QA_RATES.find(([resolution]) => resolution === query.get('resolution'))
+          assert.ok(rate, `unknown resolution ${query.get('resolution')}`)
+          const stale = Number(query.get('revision')) !== catalogRevision
+          const over = Number(rate[1]) > Number(query.get('budgetRub'))
+          const ok = !stale && !over
+          return route.fulfill(json({ canEstimate: ok, estimatedCostRub: rate[1], canDispatch: false,
+            blocker: stale ? 'POLZA_QA_CATALOG_REVISION_STALE' : over ? 'POLZA_QA_OVER_BUDGET'
+              : 'POLZA_QA_VENDOR_HARD_CAP_UNVERIFIED', catalogRevision }, stale ? 409 : 200))
+        }
         if (pathname === '/api/admin/polza/retail') {
           if (request.method() === 'PUT') {
             const {revision, modelId, entry} = request.postDataJSON()
@@ -262,6 +282,44 @@ try {
       await banana.locator('.polza-cell-sell').filter({ hasText: '4.84 ₽' }).waitFor()
       await banana.getByText('Генерация пока не включена', { exact: true }).waitFor()
       assert.equal(await banana.getByRole('checkbox', { name: /На сайте:/ }).isDisabled(), true)
+
+      // 12a. Admin price check lives inside the existing Nano Banana 3 row only.
+      const qaRow = matrix.locator('tr', { hasText: 'google/gemini-nano-banana-3' })
+      await qaRow.locator('.polza-image-resolution-preview summary').click()
+      const qa = qaRow.locator('.polza-qa-estimate')
+      const ask = qa.getByRole('button', { name: 'Проверить цену теста' })
+      await ask.waitFor()
+      assert.equal(await qaRow.getByRole('checkbox').count(), 0, `${label}: the reference row stays non-publishable`)
+      assert.equal(await qa.getByRole('button', { name: /Платный|запуск/ }).count(), 0, `${label}: no faux paid launch button`)
+      assert.match(await qa.getByText('не списание', { exact: false }).innerText(), /предел/i)
+      assert.equal(qaCalls, 0, `${label}: no background estimate request`)
+      const writesBefore = retailWrites + putBodies
+      await ask.click()
+      await qa.getByText('3.00 ₽', { exact: false }).waitFor()
+      await qa.getByText('Платный запуск пока недоступен', { exact: true }).waitFor()
+      assert.equal(qaCalls, 1, `${label}: exactly one explicit request`)
+      // Changing size invalidates the shown answer instead of leaving it stale.
+      await qa.getByRole('combobox', { name: 'Размер для проверки цены теста' }).selectOption('4K')
+      await qa.getByText('3.00 ₽', { exact: false }).waitFor({ state: 'detached' })
+      assert.equal(qaCalls, 1, `${label}: a size change never fires a request by itself`)
+      await ask.click()
+      await qa.getByText('6.75 ₽', { exact: false }).waitFor()
+      // A budget below the exact price is a closed answer, never a charge.
+      await qa.getByRole('textbox', { name: 'Предел расчёта цены теста, рублей' }).fill('5,00')
+      await ask.click()
+      await qa.getByText('6.75 ₽', { exact: false }).waitFor()
+      await qa.getByText(/выше указанного предела/).waitFor()
+      assert.equal(qaCalls, 3)
+      // A changed revision is a conflict, not a silent success. The component
+      // re-renders with the live revision, so staleness is an API contract here.
+      const stale = await page.evaluate(async () => {
+        const res = await fetch('/api/admin/polza/qa-image-estimate?revision=99&resolution=1K&budgetRub=100', { credentials: 'include' })
+        const body = await res.json()
+        return [res.status, body.blocker, body.canDispatch, body.canEstimate]
+      })
+      assert.deepEqual(stale, [409, 'POLZA_QA_CATALOG_REVISION_STALE', false, false])
+      assert.equal(paidCalls, 0, `${label}: the price check never calls a provider`)
+      assert.equal(retailWrites + putBodies, writesBefore, `${label}: the price check never writes settings`)
       await costTabs.getByRole('button', { name: /^Текст/ }).click()
       // 12b. Optional default-off focus filter: real routed image/video plus
       // verified text; catalogue-only, unverified and unsupported rows never pass.

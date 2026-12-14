@@ -1,0 +1,57 @@
+manifestVersion = 1
+id = "IZO-POLZA-ADMIN-QA-ROW-RELEASE-004"
+baseSha = "dd0b7f3ec9926e4f05b83e9dd6ed86132fe481c8"
+goal = "Show an administrator the exact no-charge estimate and reason a paid Nano Banana 3 test cannot run yet."
+userOutcome = "In the existing Nano Banana 3 row, an administrator can calculate the chosen one-image test against their budget without publishing or paying."
+beforeScenario = "The row has catalogue reference prices but cannot validate the currently selected estimate against the live catalogue revision."
+afterScenario = "Same row has a compact read-only administrator check using the current trusted resolution price and showing the scope and blocked paid launch."
+nonGoals = [
+  "No vendor request, generation, charge, public list, policy write, new auth or pricing history change.",
+]
+declaredFiles = [
+  "backend/app/services/polza_admin_qa_estimate.py",
+  "backend/test_polza_admin_qa_estimate.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/test_polza_admin.py",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/AdminPolzaQaEstimate.tsx",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-POLZA-ADMIN-QA-ROW-RELEASE-004.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "feature"
+maxProductionFiles = 5
+maxChangedLines = 880
+acceptance = [
+  "Administrator only, exact revision and mode/sizes, trusted server supplier price, no dispatch or writes.",
+  "Only the existing Nano Banana 3 catalogue row; keyboard-safe and no layout change while calculating; no faux paid test button.",
+]
+requiredEvidence = [
+  "Integration rejects unauthorized/stale with zero external calls; chosen size and budget use real persisted catalogue data; browser verified desktop/mobile before release.",
+]
+targetedTests = [
+  "backend/test_polza_admin.py",
+  "backend/test_polza_admin_qa_estimate.py",
+  "frontend/e2e-polza-admin-catalog-matrix.mjs",
+]
+fileGrowthExpectations = [
+  "One pure helper, one small component and append-only existing auth-gated route.",
+]
+forbiddenOperations = [
+  "No external provider call, financial mutation, key access, public exposure, deploy or push from worker.",
+]
+rollbackBoundary = "No schema or settings changes; revert source only."

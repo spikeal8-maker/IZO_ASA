@@ -18,6 +18,7 @@ import {
 } from './polzaAdminQuote.ts'
 import { PLANS, publicPolzaId, retailControl, retailUnavailableReason, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
 import { withPublishableFirst } from './adminPolzaLoadRecovery.ts'
+import { AdminPolzaQaEstimate } from './AdminPolzaQaEstimate'
 
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
 export type RetailOpener = (row: CatalogBusinessRow, change: RetailChange) => void
@@ -29,6 +30,7 @@ const planLabel: Record<RetailPlan,string> = { mini: "Mini", plus: "Plus", pro: 
 interface MatrixProps {
   rows: CatalogBusinessRow[]
   catalogCurrent: boolean
+  catalogRevision: number
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
   renderMediaRow: (row: CatalogBusinessRow, media: 'image' | 'video') => ReactNode
@@ -97,7 +99,7 @@ function hasIzoControls(row: CatalogBusinessRow, retail: RetailState | null, gro
 }
 
 export function PolzaCatalogMatrix({
-  rows, catalogCurrent, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
+  rows, catalogCurrent, catalogRevision, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
   retail, retailError, onOpenRetail,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
@@ -183,6 +185,7 @@ export function PolzaCatalogMatrix({
               }
               const editor = renderAccess(row)
               return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} controlled={controlled}
+                catalogRevision={catalogRevision}
                 retail={retail} retailError={retailError} onOpenRetail={onOpenRetail}
                 change={editingToggle?.id === row.upstreamId ? editingToggle : undefined} editor={editor} />
             })}
@@ -193,12 +196,13 @@ export function PolzaCatalogMatrix({
   </section>
 }
 
-function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, controlled }: {
+function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, controlled, catalogRevision }: {
   row: CatalogBusinessRow
   change?: RetailChange
   editor: ReactNode
   controlled: boolean
   busy: boolean
+  catalogRevision: number
   marginBps: bigint | null
   retail: RetailState | null
   retailError: string
@@ -257,7 +261,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
         {estimate?.suggested && <small className="polza-cell-sell-note">ориентир · не подключена</small>}
-      </div>) : <ImageResolutionPreview row={row} marginBps={marginBps} />}
+      </div>) : <ImageResolutionPreview row={row} marginBps={marginBps} catalogRevision={catalogRevision} busy={busy} />}
     </td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}
       title={state.ok ? 'Цена подтверждена каталогом' : 'Цена не подтверждена или условная'}>{state.text}</span></td>
@@ -286,7 +290,9 @@ const SUPPLIER_RATE_UNITS: Record<string, string> = {
   tier_input_output_duration: 'с учётом входной и выходной длительности',
 }
 
-function ImageResolutionPreview({ row, marginBps }: { row: CatalogBusinessRow; marginBps: bigint | null }) {
+function ImageResolutionPreview({ row, marginBps, catalogRevision, busy }: {
+  row: CatalogBusinessRow; marginBps: bigint | null; catalogRevision: number; busy: boolean
+}) {
   const part = row.catalogResolutionExample
   if (part?.route !== 'mie' || part.mode !== 'text_to_image' || part.refs !== 0 || !Array.isArray(part.rates)) return '—'
   const sizes = ['1K', '2K', '4K', '8K']
@@ -300,6 +306,8 @@ function ImageResolutionPreview({ row, marginBps }: { row: CatalogBusinessRow; m
     <summary>Ориентир: 1K–8K</summary>
     <small>1 изображение по тексту · MIE · не применяется к списаниям</small>
     {sizes.map((size, index) => <div key={size}><small>{size}</small> {values[index]}</div>)}
+    {/* One in-flow admin check inside the existing row; never a second preview. */}
+    <AdminPolzaQaEstimate row={row} catalogRevision={catalogRevision} disabled={busy} />
   </details>
 }
 
