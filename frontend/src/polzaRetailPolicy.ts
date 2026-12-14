@@ -69,8 +69,8 @@ export function retailControl(row: CatalogBusinessRow, retail: RetailState | nul
 /** One short user-facing reason for a row without a working checkbox. */
 export function retailUnavailableReason(row: CatalogBusinessRow, retail: RetailState | null): string {
   if (retail === null) return 'Настройки недоступны'
-  if (row.pricingConditional === true) return 'Нужна фиксированная цена'
   if (!retail.routed.has(publicPolzaId(row.upstreamId))) return 'Модель не подключена к ИЗО'
+  if (row.pricingConditional === true) return 'Расчёт продажи не настроен'
   if (row.pricingVerified !== true) return 'Цена не подтверждена каталогом'
   if (row.quotedUnits?.length) return 'Цена в другой единице — публикация недоступна'
   return 'Цены в рублях недоступны'

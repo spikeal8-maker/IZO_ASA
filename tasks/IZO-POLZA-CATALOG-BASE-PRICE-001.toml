@@ -1,0 +1,50 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-BASE-PRICE-001"
+baseSha = "a3769bda4f0a2030ddb82b60acc7242ce42b0975"
+goal = "Show confirmed conditional Polza base text prices in the admin purchase column and correctly explain why publication is unavailable."
+userOutcome = "The owner sees GPT-6 Luna supplier rates without confusing a catalog price with a ready IZO sales route."
+beforeScenario = "A verified conditional price is hidden and unconnected rows falsely look like they need any price at all."
+afterScenario = "Verified base rates appear with a conditional label; sale estimates remain blocked and the actual missing route is named."
+nonGoals = [
+  "No activation, backend, key, payout, tariff, sale or upstream provider changes. No paid requests.",
+]
+declaredFiles = [
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaRetailPolicy.ts",
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "tasks/IZO-POLZA-CATALOG-BASE-PRICE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 150
+acceptance = [
+  "Published verified RUB input/output shown in admin read-only purchase column with variable price label and exact source amounts.",
+  "Missing route named before conditional sale constraint; no checkbox, no sale estimate or request for unsupported models.",
+  "Confirmed fixed rates and real working controls unchanged.",
+]
+requiredEvidence = [
+  "Focused browser fixture for GPT-6 Luna conditional verified RUB, unavailable routing, DeepSeek fixed-price controls, no paid calls.",
+]
+targetedTests = [
+  "frontend/adminPolzaRetail.test.ts",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+]
+fileGrowthExpectations = [
+  "Use existing table only, no new frontend module.",
+]
+forbiddenOperations = [
+  "No real provider calls, customer account, pricing mutations, deployment by worker, or spending.",
+]
+rollbackBoundary = "Frontend-only admin presentation."
