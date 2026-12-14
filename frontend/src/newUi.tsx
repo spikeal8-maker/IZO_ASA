@@ -3203,7 +3203,7 @@ export default function NewStudio(): ReactElement {
   )
 
   function mediaStudio(kind: 'image' | 'music' | '3d') {
-    return <PolzaStudio kind={kind} account={me?.internal_user_id || undefined} signIn={() => setAuthOpen(true)} refresh={() => void refreshAuthStateV2()} />
+    return <PolzaStudio kind={kind} account={me?.internal_user_id || undefined} signIn={() => setAuthOpen(true)} refresh={() => void refreshAuthStateV2()}>{kind==='music'&&<DesktopAudioWorkspace authed={authStatus==='authed'} onRequireAuth={()=>setAuthOpen(true)} />}</PolzaStudio>
   }
 
   const topbarAvatarSrc = userMediaUrl(acct.avatarUrl)
@@ -3656,7 +3656,7 @@ export default function NewStudio(): ReactElement {
           ) : tab === 'video' ? (
             <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio accountId={me?.internal_user_id || undefined} authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
           ) : tab === 'audio' ? (
-            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем звуковую студию…</div></div>}><DesktopAudioWorkspace authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)}>{mediaStudio('music')}</DesktopAudioWorkspace></Suspense>
+            mediaStudio('music')
           ) : tab === '3d' ? (
             mediaStudio('3d')
           ) : tab === 'chat' ? (

@@ -1,0 +1,74 @@
+.cr-output { display: grid; overflow: auto; grid-template-rows: minmax(420px,1fr) auto; gap: 20px; padding: 22px 26px; min-height: 0 }
+.cr-stage {
+  display: grid; position: relative; isolation: isolate; overflow: hidden;
+  grid-template-rows: auto minmax(0,1fr) auto; gap: 5px;
+  padding: clamp(14px, 1.65vw, 26px); border: 1px solid var(--edge); border-radius: 22px;
+  background: radial-gradient(ellipse at 36% 45%, #33461455, transparent 47%),
+    radial-gradient(ellipse at 68% 60%, #41285855, transparent 40%), #0c100e;
+}
+.cr-stage::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(#8eb08938 .8px, transparent .9px) center / 20px 20px; mask-image: linear-gradient(transparent, black 28%, black 70%, transparent) }
+.cr-stage:has(.cr-canvas)::before {
+  background: linear-gradient(90deg, #a4ffac32 1px, transparent 1px), linear-gradient(#a4ffac32 1px,transparent 1px);
+  background-size: 55px 55px; inset: 10% -30% -15%;
+  transform: perspective(350px) rotateX(65deg); mask-image: radial-gradient(ellipse, black, transparent 70%);
+}
+.cr-stage-top, .cr-stage-top > *, .cr-history header, .cr-history h2, .cr-caption, .cr-tools, .cr-playback { display: flex; align-items: center; gap: 10px }
+.cr-stage-top { justify-content: space-between; min-height: 37px; color: #b7c3bb; font-size: 13px; font-weight: 570 }
+.cr-stage-top span svg { color: var(--acid) }
+.cr-stage-top div { gap: 4px }
+.cr-stage-top button { min-height: 34px; padding: 5px 10px }
+.creative :is(.cr-stage-top, .cr-items, .cr-tools) button[aria-pressed=true] { border-color: #9ab134; background: #222918; color: var(--acid) }
+.cr-visual { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center }
+.cr-wave, .cr-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100% }
+.cr-wave { pointer-events: none; max-height: 490px; margin: auto }
+.cr-canvas { cursor: grab; border-radius: 12px }
+.cr-canvas:active { cursor: grabbing }
+.cr-visual .cr-status-icon { width: 60px; height: 60px; color: var(--acid); stroke-width: 1.1 }
+.cr-axis { position: absolute; bottom: 14px; left: 0; color: #a7b394; pointer-events: none }
+.cr-visual .cr-axis { width: 29px; height: 29px }
+.cr-loading { display: flex; align-items: center; gap: 10px; text-align: center; color: var(--soft); max-width: 290px }
+.cr-tools { position: absolute; right: 0; flex-direction: column; border-radius: 13px; padding: 4px; background: #0c110fea; border: 1px solid var(--edge); gap: 3px }
+.cr-tools button { background: transparent; padding: 9px; border-color: transparent }
+.cr-caption { padding-top: 12px; min-height: 58px }
+.cr-caption div { flex: 1 }
+.cr-caption :only-child[role=status] { text-align: center }
+.cr-caption b, .cr-items :is(b, small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cr-caption b { font-size: 17px; letter-spacing: -.025em; font-weight: 630 }
+.cr-caption small { margin-top: 4px; overflow-wrap: anywhere; font-size: 13px }
+.cr-caption a { color: var(--acid); white-space: nowrap }
+.cr-playback { position: absolute; bottom: 2%; width: min(94%, 640px); border-radius: 20px; border: 1px solid #465048; background: #0e1310f2; padding: 12px; gap: 14px; font-size: 12px; font-variant-numeric: tabular-nums }
+.cr-playback input { flex: 1; padding: 0; accent-color: var(--acid); cursor: pointer; min-height: 35px }
+.cr-playback small { position: absolute; bottom: 100%; background: var(--ink); padding: 6px }
+.creative .cr-playback .cr-play { background: var(--acid); color: var(--ink); min-height: 43px; width: 43px; border-radius: 50% }
+.cr-playback .cr-play svg { fill: currentColor }
+.cr-transcript { display: grid; justify-items: start; width: 100%; height: 100%; grid-template-rows: 1fr auto; gap: 12px }
+.cr-transcript textarea { width: 100%; resize: none; background: #131a15; padding: 16px; border: 1px solid var(--edge); border-radius: 14px; line-height: 1.6 }
+.cr-history h2 { font-size: 17px; font-weight: 630 }
+.cr-history h2 svg { color: var(--soft) }
+.cr-history header span { background: #232a25; color: #c4cec7; font-size: 12px; padding: 1px 8px; border-radius: 8px }
+.cr-history header button { margin-left: auto; min-height: 35px; padding: 8px }
+.cr-items { display: flex; gap: 10px; overflow-x: auto; padding: 3px 3px 8px; margin: 9px 0 -8px; scroll-snap-type: x proximity }
+.cr-items button { flex: 0 0 min(295px, 92%); justify-content: flex-start; text-align: left; padding: 12px; border-radius: 14px; gap: 12px; background: var(--surface); scroll-snap-align: start }
+.cr-items button > svg { width: 42px; height: 42px; padding: 10px; background: #a68eff22; border-radius: 10px; color: var(--iris) }
+.cr-items button[aria-pressed=true] > svg { background: #c3ed2626; color: var(--acid) }
+.cr-items b { font-size: 14px; color: #f0f4f1; font-weight: 560; margin-bottom: 4px }
+.cr-history p { text-align: center; margin-top: 12px; color: #95a29a; padding: 23px 10px; border: 1px dashed var(--edge); border-radius: 14px; font-size: 13px; letter-spacing: normal }
+
+@media (max-width: 860px) {
+  .cr-output { padding: 14px; grid-template-rows: clamp(350px, 48dvh, 500px) auto; gap: 16px; overflow: visible }
+  .phone-content .cr-output { padding: 5px 0 15px }
+  .cr-stage { padding: 12px; border-radius: 16px; scroll-margin-block: 10px }
+  .cr-tools { flex-direction: row; bottom: 0; right: auto; padding: 2px }
+  .cr-tools button { min-height: 38px; padding: 8px }
+  .cr-visual .cr-canvas { height: calc(100% - 44px) }
+  .cr-playback { width: 100%; gap: 6px; padding: 6px; border-radius: 15px }
+  .creative .cr-playback .cr-play { width: 36px; min-height: 36px }
+  .cr-caption { flex-wrap: wrap; gap: 6px; padding-top: 6px }
+  .cr-caption div { flex-basis: 100% }
+  .cr-caption b { font-size: 15px }
+  .cr-caption small { font-size: 12px }
+  .cr-caption a { flex: 1 }
+  .cr-stage-top { gap: 4px; font-size: 12px }
+  .cr-stage-top button { padding: 6px 8px }
+  .cr-items button { flex-basis: min(290px, 86%) }
+}

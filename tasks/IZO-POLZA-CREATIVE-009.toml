@@ -1,0 +1,92 @@
+manifestVersion = 1
+id = "IZO-POLZA-CREATIVE-009"
+baseSha = "c25fd92af9bd2207286cc8ceca687fa34e7fd5cd"
+goal = "Create sound, music and 3D workspaces with Polza Studio on desktop and phone."
+userOutcome = "Choose an eligible model and inputs, understand the charge, generate, preview, revisit and download the result."
+beforeScenario = "Audio is a collapsed disclosure and 3D is a generic form with a file link only."
+afterScenario = "Dedicated audio and 3D studios have relevant controls, interactive previews and private history."
+nonGoals = [
+  "Deploy",
+  "Change tariffs",
+  "Paid calls",
+  "Provider or server configuration",
+]
+declaredFiles = [
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/PhoneApp.tsx",
+  "frontend/src/DesktopAudioWorkspace.tsx",
+  "frontend/src/phone/features/audio/PhoneAudioWorkspace.tsx",
+  "frontend/src/PolzaInputs.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/creative/CreativePlayer.tsx",
+  "frontend/src/creative/AudioWave.tsx",
+  "frontend/src/creative/ModelStage.tsx",
+  "frontend/src/creative/modelRenderer.ts",
+  "frontend/src/creative/creative.css",
+  "frontend/src/creative/creativeStage.css",
+  "frontend/src/creative/offers.ts",
+  "frontend/src/creative/WorkspaceInputs.tsx",
+  "frontend/package.json",
+  "frontend/package-lock.json",
+  "frontend/e2e-polza-studio.mjs",
+  "frontend/e2e-polza-profiles.mjs",
+  "frontend/e2e-polza-creative.mjs",
+  "backend/test_polza_profiles.py",
+  "docs/polza-creative.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+]
+allowedPatterns = [
+  "frontend/src/PolzaStudio.css",
+  "backend/test_polza_creative.py",
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 23
+maxChangedLines = 2900
+acceptance = [
+  "Desktop and phone sound, music and 3D generation and private history",
+  "Actual model input requirements, price and idempotent retry",
+  "Local audio and video preserved",
+]
+requiredEvidence = [
+  "Browser acceptance with synthetic users and provider",
+  "CI",
+  "Independent review",
+]
+targetedTests = [
+  "frontend/e2e-polza-creative.mjs",
+  "frontend/e2e-polza-studio.mjs",
+  "frontend/e2e-polza-profiles.mjs",
+  "backend/test_polza_profiles.py",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert UI package, no database change."
+
+[[scopeExpansions]]
+path = "frontend/src/PolzaStudio.css"
+reason = "Scope existing compact controls to inline panels so full workspaces can retain browser and accessibility contracts"
+recordedAtUtc = "2026-12-14T22:19:11.601912Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_creative.py"
+reason = "Separate temporary FastAPI studio and browser acceptance for six creative profiles without oversizing the existing profiles test file"
+recordedAtUtc = "2026-12-14T22:34:54.828759Z"

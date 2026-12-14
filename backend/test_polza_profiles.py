@@ -329,14 +329,9 @@ def test_fixed_price_relay_ceiling(studio):
 def test_browser_tariffs_to_video(studio,monkeypatch,width):
     """Run explicitly against a local build and a harmless generated MP4 fixture."""
     import os
-    import socket
-    import subprocess
-    import threading
-    import time
     clip=os.environ.get("IZO_VIDEO_SMOKE_MP4")
     if not clip:
         pytest.skip("Set IZO_VIDEO_SMOKE_MP4 to run browser acceptance")
-    import uvicorn
     from app.api.routers import polza_admin
     client,who,fake=studio
     monkeypatch.setenv("IZO_POLZA_STUDIO_ENABLED","1")
@@ -368,6 +363,17 @@ def test_browser_tariffs_to_video(studio,monkeypatch,width):
 
     fake.submit=submit
     fake.download=download
+    run_browser(client,who,"e2e-polza-batch.mjs",width)
+    assert sends==[("fixture/azure",False),("fixture/amber",True)]
+    assert counts()==(2,2,96)
+
+
+def run_browser(client,who,script,width):
+    import socket
+    import subprocess
+    import threading
+    import time
+    import uvicorn
     app=client().app
 
     @app.middleware("http")
@@ -392,10 +398,8 @@ def test_browser_tariffs_to_video(studio,monkeypatch,width):
                     break
                 time.sleep(.05)
             assert server.started
-            subprocess.run(["node","e2e-polza-batch.mjs",str(port),str(width)],
+            subprocess.run(["node",script,str(port),str(width)],
                            cwd=Path(__file__).resolve().parents[1]/"frontend",timeout=125,check=True)
         finally:
             server.should_exit=True
             thread.join(5)
-    assert sends==[("fixture/azure",False),("fixture/amber",True)]
-    assert counts()==(2,2,96)

@@ -31,6 +31,7 @@ try{
       page.on('pageerror',err=>console.log(err.message))
       let signedIn=false,owner='A',policy={revision:'a',plans:[],enabled:false,current:false,quote:{cost:'6.01',retail:'10.02',tokens:6,margin:4000}}
       const jobs=[]
+      let failHistory=false
       await page.route('**/*',route=>{
         const req=route.request(),url=new URL(req.url()),path=url.pathname
         if(url.origin!==origin)return route.abort()
@@ -56,8 +57,12 @@ try{
         }
         if(path.startsWith('/api/polza/studio/')){
           assert.equal(req.headers()['x-izo-studio-owner'],owner)
-          if(path.endsWith('/offers'))return send({items:policy.enabled?[{kind:'3d',model,name,tokens:6,limit:1024,quote:'a'.repeat(64)},{kind:'music',model:'suno/sounds',name:'Sounds',tokens:2,limit:400,quote:'b'.repeat(64)}]:[]})
-          if(path.endsWith('/history'))return send({items:owner==='A'?jobs:[]})
+          if(path.endsWith('/offers'))return send({items:policy.enabled?[{kind:'3d',model,name,tokens:6,limit:1024,quote:'a'.repeat(64)},{kind:'music',model:'suno/sounds',name:'Sounds',tokens:2,limit:400,quote:'b'.repeat(64)},
+            {kind:'music',model:'song',name:'Song',tokens:3,limit:400,quote:'c'.repeat(64),metered:true,promptRequired:true,uploads:[]}]:[]})
+          if(path.endsWith('/history')){
+            if(failHistory)return route.fulfill({status:503,json:{}})
+            return send({items:owner==='A'?jobs:[{id:'speech',kind:'stt',prompt:'',model:'speech',files:[],status:'failed',tokens:0}]})
+          }
           if(path.endsWith('/generate')){
             assert.ok(req.headers()['idempotency-key'])
             assert.deepEqual(req.postDataJSON(),{model,prompt:'Ceramic cup',quote:'a'.repeat(64)})
@@ -99,10 +104,21 @@ try{
         await studio.locator('textarea').waitFor()
         assert.equal(await studio.getByText('Скачать GLB').count(),0)
         assert.equal(await studio.locator('textarea').inputValue(),'')
+        failHistory=true
         await page.goto(origin+(mobile?'/phone/audio':'/audio'))
-        await studio.locator('summary').click()
+        await studio.getByRole('button',{name:'Музыка',exact:true}).waitFor()
         await studio.locator('textarea').fill('Rain')
         await studio.getByText('Создать · 2 ток.').waitFor()
+        const composer=studio.locator('.cr-composer')
+        await composer.getByRole('alert').waitFor()
+        await composer.locator('#cr-model').selectOption('song')
+        assert.equal(await composer.locator('#cr-prompt').inputValue(),'Rain')
+        await composer.getByRole('alert').waitFor()
+        assert.ok(await composer.locator('.pzs-submit').isDisabled())
+        failHistory=false
+        await composer.getByRole('button',{name:'Обновить список и историю'}).click()
+        await studio.getByText('Распознавание речи',{exact:true}).waitFor()
+        assert.ok(await composer.locator('.pzs-submit').isEnabled())
         console.log('Audio price and prompt OK')
         console.log(mobile?'phone':'desktop','admin tariff -> 3D -> history -> account isolation OK')
       }catch(err){
