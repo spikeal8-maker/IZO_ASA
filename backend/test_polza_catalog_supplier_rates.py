@@ -103,3 +103,43 @@ def test_supplier_disagreement_is_not_displayed_but_missing_fields_can_fall_back
     payload = {"data": [item]}
     row, = with_catalog_supplier_rates(payload, parse_polza_models(payload))
     assert [(rate["unit"], rate["amount"]) for rate in row.get("catalogSupplierRates", [])] == expected
+
+
+def test_reference_resolution_model_does_not_change_quote_or_reuse_different_route():
+    tiers = [{"conditions": [], "cost_rub": "13.50"}]
+    expected = dict(zip(("1K", "2K", "4K", "8K"), ("3.00", "4.50", "6.75", "13.50"), strict=True))
+    tiers.extend({"conditions": [f"image_resolution={key}"], "cost_rub": amount}
+                 for key, amount in expected.items())
+    raw = model("google/gemini-nano-banana-3", "image", tiers=tiers)
+    raw["top_provider"]["name"] = "mie"
+    raw["endpoints"] = ["/api/v1/media", "/api/v1/images/generations"]
+    raw["parameters"] = {"image_resolution": {"values": list(expected)}}
+
+    def normalize(item):
+        payload = {"data": [item]}
+        row, = with_catalog_supplier_rates(payload, parse_polza_models(payload))
+        assert not row["quotedUnits"]
+        return row
+
+    preview = normalize(raw)["catalogResolutionExample"]
+    assert preview == {"route": "mie", "mode": "text_to_image", "refs": 0,
+                       "rates": [{"resolution": key, "amount": amount} for key, amount in expected.items()]}
+    changed = deepcopy(raw)
+    changed["top_provider"]["pricing"]["tiers"][2]["cost_rub"] = "5.25"
+    assert normalize(changed)["catalogResolutionExample"]["rates"][1]["amount"] == "5.25"
+    for alteration in ("route", "duplicate", "missing", "unknown", "zero", "currency"):
+        other = deepcopy(raw)
+        top = other["top_provider"]
+        if alteration == "route":
+            top["name"] = "different"
+        elif alteration == "duplicate":
+            top["pricing"]["tiers"][2]["conditions"] = ["image_resolution=1K"]
+        elif alteration == "missing":
+            top["pricing"]["tiers"].pop()
+        elif alteration == "unknown":
+            top["pricing"]["tiers"][2]["conditions"].append("has_image=true")
+        elif alteration == "zero":
+            top["pricing"]["tiers"][2]["cost_rub"] = "0"
+        else:
+            top["pricing"]["currency"] = "USD"
+        assert "catalogResolutionExample" not in normalize(other)

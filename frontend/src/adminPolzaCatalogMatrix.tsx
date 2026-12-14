@@ -257,7 +257,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
         {estimate?.suggested && <small className="polza-cell-sell-note">ориентир · не подключена</small>}
-      </div>) : '—'}
+      </div>) : <ImageResolutionPreview row={row} marginBps={marginBps} />}
     </td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}
       title={state.ok ? 'Цена подтверждена каталогом' : 'Цена не подтверждена или условная'}>{state.text}</span></td>
@@ -284,6 +284,23 @@ const SUPPLIER_RATE_UNITS: Record<string, string> = {
   tier_parameter: 'по параметрам',
   tier_duration: 'с учётом длительности',
   tier_input_output_duration: 'с учётом входной и выходной длительности',
+}
+
+function ImageResolutionPreview({ row, marginBps }: { row: CatalogBusinessRow; marginBps: bigint | null }) {
+  const part = row.catalogResolutionExample
+  if (part?.route !== 'mie' || part.mode !== 'text_to_image' || part.refs !== 0 || !Array.isArray(part.rates)) return '—'
+  const sizes = ['1K', '2K', '4K', '8K']
+  const values = sizes.map(resolution => {
+    const matches = part.rates.filter(rate => rate?.resolution === resolution)
+    const amount = matches.length === 1 ? parseRubScaled(matches[0].amount) : null
+    return amount === null ? null : suggestedKopeckLabel(amount, marginBps)
+  })
+  if (part.rates.length !== sizes.length || values.some(value => value === null)) return '—'
+  return <details className="polza-image-resolution-preview">
+    <summary>Ориентир: 1K–8K</summary>
+    <small>1 изображение по тексту · MIE · не применяется к списаниям</small>
+    {sizes.map((size, index) => <div key={size}><small>{size}</small> {values[index]}</div>)}
+  </details>
 }
 
 export function CatalogSupplierRates({ row }: { row: CatalogBusinessRow }) {

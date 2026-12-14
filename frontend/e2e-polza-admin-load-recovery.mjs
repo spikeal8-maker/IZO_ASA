@@ -42,6 +42,9 @@ const catalogRows = [
     { unit: 'tier_parameter', amount: '3.00', conditions: ['image_resolution=1K'] },
     { unit: 'tier_parameter', amount: '13.50', conditions: ['image_resolution=8K'] },
   ] },
+  { id: 'polza:google/gemini-nano-banana-3', upstreamId: 'google/gemini-nano-banana-3', name: 'Nano Banana 3 Preview', modelType: 'image', group: 'image', currency: 'RUB', pricingConditional: true,
+    catalogResolutionExample: { route: 'mie', mode: 'text_to_image', refs: 0,
+      rates: ['1K','2K','4K','8K'].map((resolution, index) => ({ resolution, amount: ['3.00','4.50','6.75','13.50'][index] })) } },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', pricingVerified: false },
 ]
 
@@ -136,6 +139,17 @@ try {
       await page.locator('nav.polza-tabs').getByRole('button', { name: /^Изображения/ }).click()
       const imageFirst = page.locator('.polza-matrix tbody').first().locator('tr').filter({ has: page.locator('td.polza-cell-model') }).first()
       assert.ok(/(seedream|gemini)/.test(await imageFirst.innerText()), `${label}: supported image row is not first in its tab`)
+      const example = page.locator('tr', { hasText: 'Nano Banana 3 Preview' })
+      await example.locator('.polza-image-resolution-preview summary').click()
+      for (const [resolution, retail] of [['1K','5.00'],['2K','7.50'],['4K','11.25'],['8K','22.50']]) {
+        assert.match(await example.locator('.polza-image-resolution-preview div').filter({ hasText: resolution }).innerText(), new RegExp(retail.replace('.', '\\.')))
+      }
+      const exampleMargin = page.getByRole('textbox', { name: 'Целевая маржа, процентов' })
+      await exampleMargin.fill('50')
+      await example.locator('.polza-image-resolution-preview').getByText('9.00', { exact: false }).waitFor()
+      await exampleMargin.fill('40')
+      assert.equal(await example.locator('input[type="checkbox"]').count(), 0)
+      assert.equal(paidCalls, 0)
       const seedRow = page.locator('tr.polza-media-policy-row', { hasText: 'bytedance/seedream-4' })
       const retryRow = seedRow.getByRole('button', { name: /^Повторить загрузку настроек:/ })
       await retryRow.waitFor({ timeout: 12000 })

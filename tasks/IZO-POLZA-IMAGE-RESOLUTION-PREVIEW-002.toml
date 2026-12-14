@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-RESOLUTION-PREVIEW-002"
+baseSha = "c1a6011c9379a6d0475b9b59dbe5e8e84ba1098e"
+goal = "Show separate model-specific purchase and future retail estimates per verified image resolution."
+userOutcome = "The owner reads catalogue rates and gross-margin-based retail estimates for one text-to-image at 1K, 2K, 4K or 8K without unlocking an unsupported route."
+beforeScenario = "Conditional image rates appear only in Purchase; changing margin has no usable breakdown by confirmed resolution."
+afterScenario = "One known route shows calculator output per explicit resolution in existing Sell column, separate from a purchasable quote."
+nonGoals = [
+  "No live route, publication, billing, checkout, admin paid QA, receipt calibration or customer prices.",
+]
+declaredFiles = [
+  "docs/polza-catalog-runbook.md",
+  "backend/app/services/polza_catalog_supplier_rates.py",
+  "backend/test_polza_catalog_supplier_rates.py",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "tasks/IZO-POLZA-IMAGE-RESOLUTION-PREVIEW-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 300
+acceptance = [
+  "Only explicit verified parameter and route shape qualifies; reject unknown route, conflicting tiers or missing dimensions.",
+  "Use existing kopeck-ceil margin formula, visibly reference-only, no sales, entitlement or provider side effect.",
+]
+requiredEvidence = [
+  "Current live-shaped supplier exact rate example, parser tests for change/conflict, admin-browser 1440/390px and no paid calls.",
+]
+targetedTests = [
+  "backend/test_polza_catalog_supplier_rates.py",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+]
+fileGrowthExpectations = [
+  "One scoped reference component and strict supplier rate interpretation.",
+]
+forbiddenOperations = [
+  "No payment, external generation, route permissions or persisted customer pricing.",
+]
+rollbackBoundary = "Catalog preview only. Existing checkout quotes, sales and historical jobs unchanged."
