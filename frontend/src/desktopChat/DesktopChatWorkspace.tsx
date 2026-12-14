@@ -143,6 +143,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelId, setModelId] = useState('')
   const creatingThread = useRef(false)
+  const [threadCreating, setThreadCreating] = useState(false)
   const catalogRefresh = useRef<AbortController | null>(null)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
@@ -240,8 +241,11 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     const previousId = currentIdRef.current
     if (previousId && messagesRef.current) scrollPositionsRef.current[previousId] = messagesRef.current.scrollTop
     const sequence = ++threadLoadSequence.current
-    const loaded = await loadChatMessages(thread.id, signal)
-    if (sequence !== threadLoadSequence.current) return
+    const loaded = await loadChatMessages(thread.id, signal).catch((caught) => {
+      if (signal?.aborted || sequence !== threadLoadSequence.current) return null
+      throw caught
+    })
+    if (!loaded || signal?.aborted || sequence !== threadLoadSequence.current) return
     restoreScrollRef.current = scrollPositionsRef.current[thread.id] ?? Number.POSITIVE_INFINITY
     stickToBottomRef.current = restoreScrollRef.current === Number.POSITIVE_INFINITY
     setCurrentId(thread.id)
@@ -257,13 +261,20 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     const controller = new AbortController()
     const catalogController = new AbortController()
     catalogRefresh.current = catalogController
+    let historySelection = threadLoadSequence.current
     void listChatThreads(controller.signal)
       .then(async (saved) => {
-        setThreads(saved)
-        if (saved[0]) await openThread(saved[0], controller.signal)
+        if (controller.signal.aborted) return
+        setThreads((items) => [...items, ...saved.filter((thread) => !items.some((item) => item.id === thread.id))])
+        if (saved[0] && historySelection === threadLoadSequence.current && !currentIdRef.current) {
+          const opening = openThread(saved[0], controller.signal)
+          historySelection = threadLoadSequence.current
+          await opening
+        }
       })
       .catch((caught) => {
-        if (!controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'Не удалось открыть историю.')
+        if (!controller.signal.aborted && historySelection === threadLoadSequence.current)
+          setError(caught instanceof Error ? caught.message : 'Не удалось открыть историю.')
       })
     void loadChatModels(catalogController.signal, (catalog) => setModels(catalog.models))
       .then((catalog) => {
@@ -391,6 +402,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     if (!authed) return onRequireAuth()
     if (creatingThread.current) return
     creatingThread.current = true
+    setThreadCreating(true)
+    const selection = ++threadLoadSequence.current
     try {
       // IZO-NEW-CHAT-FRESH-DEFAULT-001: a deliberate New chat re-reads the
       // catalog once and uses the current effective default; a stale default
@@ -399,20 +412,27 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       const refresh = new AbortController()
       catalogRefresh.current = refresh
       const catalog = await loadChatModels(refresh.signal, (current) => setModels(current.models))
-      if (refresh.signal.aborted) return
+      if (refresh.signal.aborted || selection !== threadLoadSequence.current) return
       const freshDefault = freshDefaultModel(catalog)
       setModels(catalog.models)
       const thread = await createChatThread(freshDefault)
+      if (refresh.signal.aborted) return
+      setThreads((items) => [thread, ...items.filter((item) => item.id !== thread.id)])
+      if (selection !== threadLoadSequence.current) return
+      currentIdRef.current = thread.id
       setModelId(thread.chatModelId)
-      setThreads((items) => [thread, ...items])
       setCurrentId(thread.id)
       setMessages([])
       setArtifact(null)
       setError('')
       inputRef.current?.focus()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
-    } finally { creatingThread.current = false }
+      if (selection === threadLoadSequence.current)
+        setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
+    } finally {
+      creatingThread.current = false
+      setThreadCreating(false)
+    }
   }
 
   const appendImages = async (files: File[]) => {
@@ -521,12 +541,15 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     if (text.length > 4000) return
     if (!authed) return onRequireAuth()
     const rawContent = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
-    if (!rawContent || busy || !selectedModel || selectedModel.available === false) return
+    if (!rawContent || busy || creatingThread.current || !selectedModel || selectedModel.available === false) return
     let thread = current
     try {
       if (!thread) {
+        const selection = ++threadLoadSequence.current
         thread = await createChatThread(modelId)
-        setThreads((items) => [thread!, ...items])
+        setThreads((items) => [thread!, ...items.filter((item) => item.id !== thread!.id)])
+        if (selection !== threadLoadSequence.current) return
+        currentIdRef.current = thread.id
         setCurrentId(thread.id)
       }
       const user: PhoneChatMessage = {
@@ -1190,7 +1213,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
               >
                 <Mic />
               </button>
-              <button className="dc-send" type="button" aria-label="Отправить" disabled={busy || (authed && (!selectedModel || selectedModel.available === false)) || (!text.trim() && !images.length)} onClick={() => void submit()}>
+              <button className="dc-send" type="button" aria-label="Отправить" disabled={busy || threadCreating || (authed && (!selectedModel || selectedModel.available === false)) || (!text.trim() && !images.length)} onClick={() => void submit()}>
                 <Send />
               </button>
             </div>
