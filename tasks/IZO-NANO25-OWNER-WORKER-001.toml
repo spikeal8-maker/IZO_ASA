@@ -1,0 +1,27 @@
+manifestVersion = 1
+id = "IZO-NANO25-OWNER-WORKER-001"
+baseSha = "48419a42467b6020e7027f37a8d33bfd71c0aaa0"
+goal = "Connect a single closed Nano 2.5 owner admission to the real IZO image worker and dedicated UDS transport."
+userOutcome = "An exact authorized private Nano job can use the existing supplier receipt and artifact path without opening Nano to ordinary users."
+beforeScenario = "Legacy opt-in routes Nano through the generic Seedream transport without a session-bound dispatch grant or native unit proof."
+afterScenario = "One opted-in server-bound job submits exact capped MIE, with durable no retry, strict native receipt and verified local artifact."
+nonGoals = ["No route registration, existing relay edit, new schema, production setting, supplier calls, spend or deployment."]
+declaredFiles = ["backend/app/integrations/polza_media.py","backend/app/services/polza_image_runtime.py","backend/app/services/polza_nano25_worker_policy.py","backend/test_polza_image_quote.py","backend/test_polza_image_runtime.py","backend/test_polza_nano_admission_pipeline.py","backend/test_polza_nano25_live_worker.py","ops/docker/dev/polza_nano25_media_policy.py","tasks/IZO-NANO25-OWNER-WORKER-001.toml","docs/generated/architecture-inventory.json"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/main.py", "ops/docker/dev/polza_image_relay.py", "docs/admin-mutation-audit.md", "frontend/**", ".github/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 4
+maxChangedLines = 950
+acceptance = ["Generic Nano admission is closed; Seedream retains original request body, UDS and defaults.",
+  "One Nano admin job is pinned to its active session, stable internal ID, ledger fingerprint, prompt, operator amount, current catalogue and expiry.",
+  "Durable no-retry after unknown; known ID only; exactly one native output and validated RUB before file handling."]
+requiredEvidence = ["Existing image worker entrypoint with real SQLite, typed fixture transport, verified local image and no supplier traffic."]
+targetedTests = ["backend/test_polza_nano25_live_worker.py", "backend/test_polza_image_runtime.py", "backend/test_polza_image_quote.py",
+  "backend/test_polza_nano_admission_pipeline.py", "backend/test_polza_image_dispatch.py", "backend/test_polza_private_transport.py",
+  "backend/test_polza_image_relay.py", "backend/test_polza_admin.py"]
+fileGrowthExpectations = []
+forbiddenOperations = ["No real traffic, keys, protected registration, deployed files, production settings or payment."]
+rollbackBoundary = "Dedicated Nano worker path and default-off sidecar policy; no migrations."

@@ -96,7 +96,7 @@ def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch)
     assert a.fingerprint != quote_image(conn, plan="plus").fingerprint
 
 
-def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
+def test_nano_banana_generic_quote_refuses_even_legacy_configured_owner(monkeypatch):
     from types import SimpleNamespace
     from app.services import polza_image_runtime as runtime
 
@@ -117,7 +117,7 @@ def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
                           width=1024, height=1024, inputImage1=None, inputImage2=None, inputImages=[],
                           maskImage=None, outpaintMask=None, canvas=None, outpaint=None,
                           loras=[], negativePrompt="")
-    quote = runtime.admission_preflight(conn, req=req, user_id="fixture-qa", expected_quote=None, api_key="fixture_only")
-    assert quote.model_id == NANO_BANANA_ID and quote.account_scope == "fixture-qa"
+    with pytest.raises(PermissionError, match="POLZA_IMAGE_DISABLED"):
+        runtime.admission_preflight(conn, req=req, user_id="fixture-qa", expected_quote=None, api_key="fixture_only")
     with pytest.raises(PermissionError, match="POLZA_IMAGE_DISABLED"):
         runtime.admission_preflight(conn, req=req, user_id="fixture-other", expected_quote=None, api_key="fixture_only")
