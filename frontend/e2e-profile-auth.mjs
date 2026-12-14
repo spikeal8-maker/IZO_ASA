@@ -1,4 +1,5 @@
 import { mockProfileTextRates, verifyProfileTextRates } from './e2e-profile-text-rates.mjs'
+import { mockProfilePolzaImageOffer, verifyProfilePolzaImageRates, verifyProfilePolzaRateAccountSwitch } from './e2e-profile-polza-image-rates.mjs'
 import { chromium } from 'playwright'
 
 const base = process.env.E2E_BASE_URL || 'http://127.0.0.1:5173'
@@ -184,6 +185,7 @@ async function mockApi(page, { authenticated = true } = {}) {
       await route.fulfill({ json: { ok: true, profiles: [] } })
       return
     }
+    if (url.pathname === '/api/generate') return mockProfilePolzaImageOffer(route, authState)
     if (url.pathname === '/api/phone/chat/models') return mockProfileTextRates(route, authState)
     if (url.pathname === '/api/video/config') {
       await route.fulfill({
@@ -335,6 +337,8 @@ async function run() {
         await page.locator('.profile-video-catalog').waitFor()
 
         await verifyProfileTextRates(page, authState, assert)
+        await verifyProfilePolzaImageRates(page, authState, assert)
+        await verifyProfilePolzaRateAccountSwitch(page, authState, assert)
 
         const catalogInitial = await page.evaluate(() => ({
           groupCount: document.querySelectorAll('.profile-video-catalog > details').length,
