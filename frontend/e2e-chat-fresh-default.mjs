@@ -26,6 +26,7 @@ const NEW_THREAD_TITLE = 'Свежий чат'
 const OLD_MESSAGE_TEXT = 'Проверочное сообщение открытого чата'
 const REPLY_TEXT = 'Ответ проверочного чата.'
 const OLD_THREAD = { id: 'thread-old', title: 'Открытый чат', chatModelId: OLD_DEFAULT, imageModelId: null, videoModelId: null, contextChars: 60000, createdAt: '2026-12-10T00:00:00Z', updatedAt: '2026-12-10T00:00:00Z' }
+const LATE_THREAD = { ...OLD_THREAD, id: 'thread-late', title: 'Другой диалог' }
 const OLD_MESSAGE = { id: 'msg-old', role: 'user', content: OLD_MESSAGE_TEXT, provider: 'local', model: OLD_DEFAULT, tools: [], chargedTokens: 0, tokenKind: 'free', createdAt: '2026-12-10T00:00:00Z', status: 'done' }
 const platform = {
   ok: true,
@@ -93,7 +94,9 @@ function installMocks(page, state) {
       return route.fulfill(json({ ok:true,defaultModel:state.defaultModel,models,modelsPending:state.cold && !state.releaseHealth }))
     }
     if (url.pathname === '/api/phone/chat/threads' && method === 'GET') {
-      const rows = state.createdThread ? [state.createdThread, OLD_THREAD] : [OLD_THREAD]
+      const rows = state.hydration?.kind === 'send'
+        ? [{ ...OLD_THREAD, chatModelId: FRESH_QWEN }, LATE_THREAD]
+        : state.createdThread ? [state.createdThread, OLD_THREAD] : [OLD_THREAD]
       if (state.hydration?.kind === 'list') {
         state.hydration.seen = true
         await state.hydration.wait
@@ -116,6 +119,11 @@ function installMocks(page, state) {
     }
     const messages = /^\/api\/phone\/chat\/threads\/([^/]+)\/messages$/.exec(url.pathname)
     if (messages) {
+      if (messages[1] === LATE_THREAD.id && state.hydration?.kind === 'send') {
+        state.hydration.seen = true
+        await state.hydration.wait
+        return route.fulfill(json({ thread: LATE_THREAD, messages: [{ ...OLD_MESSAGE, content: 'Late dialogue fixture' }] }))
+      }
       const isOld = messages[1] === OLD_THREAD.id
       if (isOld && state.hydration?.kind === 'messages') {
         state.hydration.seen = true
@@ -266,8 +274,28 @@ async function runDesktopHydrationRace(browser, kind) {
     await installMocks(page, state)
     await page.goto(`${webOrigin}/chat`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => !!document.querySelector('.dc-model-button')?.textContent?.includes('Qwen 35B XL'))
+    const active = page.locator('.thread-item.active')
+    if (kind === 'send') {
+      await active.filter({ hasText: OLD_THREAD.title }).waitFor()
+      await page.locator('.thread-item', { hasText: LATE_THREAD.title }).locator('.thread-open').click()
+    }
     for (let attempt = 0; !hydration.seen && attempt < 100; attempt += 1) await delay(25)
-    assert(hydration.seen, `startup ${kind} request did not reach the deferred fixture`)
+    assert(hydration.seen, `history ${kind} did not reach the deferred fixture`)
+    if (kind === 'send') {
+      await page.getByPlaceholder('Сообщение…').fill('Отправка в видимый диалог')
+      await page.getByRole('button', { name: 'Отправить' }).click()
+      await page.getByText(REPLY_TEXT).first().waitFor()
+      assert(state.sends.length === 1 && state.sends[0].threadId === OLD_THREAD.id
+        && state.sends[0].modelId === FRESH_QWEN && !state.creates.length, 'accepted send changed target')
+      const pending = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === '/api/phone/chat/threads/thread-late/messages')
+      hydration.release()
+      await (await pending).finished()
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      assert((await active.innerText()).includes(OLD_THREAD.title), 'pending navigation took over after send')
+      assert(await page.getByText(REPLY_TEXT).first().isVisible(), 'late history replaced the reply')
+      return
+    }
     await page.locator('.dc-new-chat').click()
     for (let attempt = 0; !state.creates.length && attempt < 100; attempt += 1) await delay(25)
     assert(state.creates.length === 1, 'expected exactly one in-flight new thread create')
@@ -278,7 +306,6 @@ async function runDesktopHydrationRace(browser, kind) {
     await composer.press('Enter')
     assert(!state.sends.length && state.creates.length === 1, 'send escaped while explicit create was pending')
     hydration.create.release()
-    const active = page.locator('.thread-item.active')
     await active.filter({ hasText: NEW_THREAD_TITLE }).waitFor()
     const pending = page.waitForResponse((response) =>
       new URL(response.url()).pathname === (kind === 'list' ? '/api/phone/chat/threads' : '/api/phone/chat/threads/thread-old/messages'))
@@ -328,6 +355,7 @@ try {
   await runColdScenario(browser,true,false,true)
   await runDesktopHydrationRace(browser, 'list')
   await runDesktopHydrationRace(browser, 'messages')
+  await runDesktopHydrationRace(browser, 'send')
   console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)

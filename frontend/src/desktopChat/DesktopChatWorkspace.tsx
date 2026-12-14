@@ -542,10 +542,10 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
     if (!authed) return onRequireAuth()
     const rawContent = text.trim() || (images.length ? 'Опиши прикреплённое изображение.' : '')
     if (!rawContent || busy || creatingThread.current || !selectedModel || selectedModel.available === false) return
+    const selection = ++threadLoadSequence.current
     let thread = current
     try {
       if (!thread) {
-        const selection = ++threadLoadSequence.current
         thread = await createChatThread(modelId)
         setThreads((items) => [thread!, ...items.filter((item) => item.id !== thread!.id)])
         if (selection !== threadLoadSequence.current) return
@@ -639,6 +639,7 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
       }
       setThreads(await listChatThreads())
     } catch (caught) {
+      if (selection !== threadLoadSequence.current) return
       const message = caught instanceof Error ? caught.message : 'Чат временно недоступен.'
       setMessages((items) => items.map((item) => (item.status === 'pending' ? { ...item, content: message, status: 'error' } : item)))
       setError(message)
