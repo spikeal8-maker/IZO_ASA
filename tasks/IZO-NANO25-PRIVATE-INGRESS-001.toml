@@ -1,0 +1,24 @@
+manifestVersion = 1
+id = "IZO-NANO25-PRIVATE-INGRESS-001"
+baseSha = "b841646c0504dc3fe2b25373af3aed1eb1b4813c"
+goal = "Atomically admit one exact operator-prepared Nano job."
+userOutcome = "An owner-only route can use the existing worker without opening public Nano generation."
+beforeScenario = "The private worker consumes a grant but has no authenticated job admission to issue it."
+afterScenario = "A trusted reused app transaction records one exact job, paid reservation, grant and audit before one worker wake."
+nonGoals = ["No public registration, production deployment, relay changes, supplier or payment action."]
+declaredFiles = ["backend/app/api/routers/polza_nano25_owner_ingress.py","backend/app/services/polza_nano25_worker_policy.py","backend/test_polza_nano25_owner_ingress.py","tasks/IZO-NANO25-PRIVATE-INGRESS-001.toml"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/main.py", "docs/admin-mutation-audit.md", "ops/**", "frontend/**", ".github/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 540
+acceptance = ["Reject mismatched owner or session, expired approval, unknown price, wrong payload or public access.",
+  "One existing reservation and durable grant/audit, one post-commit wake, no mutation on failure or replay."]
+requiredEvidence = ["Actual FastAPI auth/accounting/SQLite with temporary state and no live supplier traffic."]
+targetedTests = ["backend/test_polza_nano25_owner_ingress.py","backend/test_polza_nano25_live_worker.py","backend/test_polza_nano_admission_pipeline.py","backend/test_generation_protection.py"]
+fileGrowthExpectations = []
+forbiddenOperations = ["No production, vendor action, protected route registration, secret access or funds movement."]
+rollbackBoundary = "Remove the unregistered handler and optional grant expiry argument; no migration."

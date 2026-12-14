@@ -78,12 +78,14 @@ def _quote_matches(conn, meta, now):
     return cap
 
 
-def bind_owner_admission(conn, *, trusted_admin, job_id, user_id, prompt, now=None):
+def bind_owner_admission(conn, *, trusted_admin, job_id, user_id, prompt, now=None, expires_at=None):
     """Call only after require_trusted_admin and inside the new job's admission transaction."""
     if not conn.in_transaction:
         raise PermissionError(_DENIED)
     now = now or datetime.now(timezone.utc)
-    if now.utcoffset() != timedelta(0):
+    expires = expires_at if expires_at is not None else now + _LIFE
+    if (now.utcoffset() != timedelta(0) or type(expires) is not datetime or expires.utcoffset() != timedelta(0)
+            or not now < expires <= now + _LIFE):
         raise PermissionError(_DENIED)
     owner = _principal(conn, user_id, job_id)
     session_id = trusted_admin.get("session_id")
@@ -100,7 +102,7 @@ def bind_owner_admission(conn, *, trusted_admin, job_id, user_id, prompt, now=No
         raise PermissionError(_DENIED)
     grant = {"owner": owner, "session": session_digest, "job": job_id,
              "fingerprint": fingerprint, "prompt": _digest(prompt.strip()),
-             "expires": (now + _LIFE).isoformat()}
+             "expires": expires.isoformat()}
     encoded = json.dumps(meta | {GRANT: grant}, ensure_ascii=False, allow_nan=False)
     if len(encoded) > fence._LIMIT:
         raise PermissionError(_DENIED)
