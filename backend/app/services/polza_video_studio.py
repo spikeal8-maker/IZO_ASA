@@ -13,6 +13,7 @@ import sqlite3
 from typing import ClassVar
 from uuid import uuid4
 
+from .polza_video_qa import bind_once
 from .generation_admission import IdempotencyConflict, admit_generation, lookup_generation_admission
 from .polza_video_offer import ExactVideoQuote, UPSTREAM, wire_body
 
@@ -144,6 +145,8 @@ class Studio:
                 raise VideoStudioError(403,"POLZA_VIDEO_UNAVAILABLE")
             self.reserve_storage(conn,user,user_id)
             job_id = "video_" + uuid4().hex
+            if not bind_once(conn,user_id,sale,req,job_id):
+                raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
             billing = {"provider":"polza","model_id":MODEL,"currency":"RUB","unit":"video",
                        "quote_rub":_rub(sale.supplier.clip_rub),"retail_rub":public["priceRub"],
                        "supplier_quote":sale.supplier.fingerprint}

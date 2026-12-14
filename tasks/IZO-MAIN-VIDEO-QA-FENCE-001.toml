@@ -1,0 +1,39 @@
+manifestVersion = 1
+id = "IZO-MAIN-VIDEO-QA-FENCE-001"
+baseSha = "73561013f05b763ea386d4b2a3a79a8b9d3c36bc"
+goal = "Constrain one intentional main-site video QA admission and first-send to its authenticated owner."
+userOutcome = "An operator can test video on the main site without enabling new purchases for customers or releasing older queued jobs."
+beforeScenario = "Ordinary video sales flags are global; enabling them for a test can expose paid offers by tariff and pick previously queued work."
+afterScenario = "A short-lived explicit run binds a single owner, exact marked job, quote fingerprint and fixed QA prompt; only prior acknowledged job may continue after expiry."
+nonGoals = ["No default activation, account creation, provider key changes, actual provider requests, paid orders, or exposure to other accounts in this change."]
+declaredFiles = [
+  "backend/app/services/polza_video_admission.py",
+  "backend/app/services/polza_video_qa.py",
+  "backend/app/services/polza_video_runtime.py",
+  "backend/app/services/polza_video_studio.py",
+  "backend/test_polza_video_qa_fence.py",
+  "docs/generated/architecture-inventory.json",
+  "tasks/IZO-MAIN-VIDEO-QA-FENCE-001.toml",
+]
+allowedPatterns = []
+forbiddenPatterns = [".github/**","backend/main.py","frontend/**","ops/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 4
+maxChangedLines = 380
+acceptance = [
+  "Wrong owner, prompt, incomplete configuration, changed quote and expired first-send are denied independent of customer sales setting.",
+  "One SQLite admission consumes the designated grant and debits only that request; concurrent distinct attempts collapse to one binding, exact replay retains job.",
+  "Scheduler and transactional provider claim reject unrelated jobs; existing matching known vendor ID can continue safely after expiry.",
+]
+requiredEvidence = ["Targeted real SQLite and live-gate regression tests without network, actual paid runtime not enabled by this patch."]
+targetedTests = [
+  "backend/test_polza_video_qa_fence.py",
+  "backend/test_polza_video_live_gate.py",
+  "backend/test_polza_video_receipt_reporting.py",
+]
+fileGrowthExpectations = ["One compact scope module and scoped service insertions without new endpoint or schema."]
+forbiddenOperations = ["No provenance bypass, customer bill, production activation, private key access, or outbound calls in tests."]
+rollbackBoundary = "Remove the explicit scope only when worker and public sales are off; leave paid receipts and customer ledger intact."
