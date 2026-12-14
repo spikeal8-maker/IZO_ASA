@@ -28,6 +28,8 @@ async function scenario(browser, mode) {
   const observed = { previews: 0, submissions: [], polls: 0 }
   let accepted = false
   let priceRevision = 'a'
+  let releaseRequote
+  const heldRequote = new Promise(resolve => { releaseRequote = resolve })
   const invalidPrompt = mode === 'long' ? 'x'.repeat(1201) : 'Green\nsquare'
   const rejectedPrompt = mode === 'multiline' || mode === 'long'
   const uncertain = mode === 'lost' || mode === 'unknown422' || mode === 'nano-lost'
@@ -46,10 +48,11 @@ async function scenario(browser, mode) {
       assert.ok([model, nano].includes(body.modelProfile))
       if (headers['x-izo-image-quote-only']) {
         observed.previews++
-        if (mode === 'offline' || (body.modelProfile === nano && (!['nano-lost','nano-locked'].includes(mode) || (mode === 'nano-lost' && observed.submissions.length > 0)))) return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
+        if (mode === 'offline' || (body.modelProfile === nano && (!['nano-lost','nano-locked','price'].includes(mode) || (mode === 'nano-lost' && observed.submissions.length > 0)))) return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
         if (body.modelProfile === nano && mode === 'nano-locked') return route.fulfill({ json: { model: nano, unit: 'image',
           availability: 'plan_locked', requiredPlans: ['pro'], requiredPlanLabels: {pro: 'Профи+'} } })
         if (body.modelProfile === nano) return route.fulfill({ json: { model: nano, unit: 'image', quote: 'c'.repeat(64), priceRub: '4.84', tokens: 10 } })
+        if (mode === 'price' && priceRevision === 'b') await heldRequote
         return route.fulfill({ json: { model, unit: 'image', quote: priceRevision.repeat(64), priceRub: priceRevision === 'a' ? '4.01' : '5.01', tokens: priceRevision === 'a' ? 9 : 11 } })
       }
       assert.equal(body.modelProfile, mode === 'nano-lost' ? nano : model)
@@ -104,6 +107,8 @@ async function scenario(browser, mode) {
   if (mode === 'nano-lost') {
     await page.getByLabel('Модель изображения').selectOption(nano)
     assert.equal(await page.getByLabel('Модель изображения').inputValue(), nano)
+  } else if (mode === 'price') {
+    await page.getByLabel('Модель изображения').selectOption(model)
   } else {
     await page.getByText('Модель: Seedream 4', { exact: true }).waitFor()
     assert.equal(await page.getByText(/4,01|4,84/).count(), 0)
@@ -136,8 +141,14 @@ async function scenario(browser, mode) {
     await retry.click()
   } else {
     await page.getByText(/Цена изменилась/).waitFor()
-    await page.getByText('Модель: Seedream 4', { exact: true }).waitFor()
-    assert.equal(observed.submissions.length, 1)
+    const waiting = page.getByLabel('Модель изображения')
+    await waiting.waitFor()
+    const purchase = page.getByRole('button', { name: 'Создать через Пользу ИИ' })
+    try {
+      assert.equal(await waiting.inputValue(), '', 'the second eligible model is not silently selected')
+      assert.equal(await purchase.isDisabled(), true)
+      assert.equal(observed.submissions.length, 1)
+    } finally { releaseRequote() }
     await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
   }
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.preview-panel img')).some((img) => img.complete && img.naturalWidth && img.src.startsWith('data:image/png')))

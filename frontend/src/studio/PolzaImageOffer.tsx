@@ -24,8 +24,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
     const offer = offers[id]
     return offer && 'requiredPlanLabels' in offer ? [{ id, offer }] : []
   })
-  const active = chosen && offered.includes(chosen) ? chosen : offered[0]
-  const model = pendingModel ?? active ?? DEFAULT_POLZA_IMAGE
+  const model = pendingModel ?? chosen ?? offered[0] ?? DEFAULT_POLZA_IMAGE
   const offer = offers[model]
   const quote = offer && 'quote' in offer ? offer : null
   const pending = pendingModel !== null
@@ -92,7 +91,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         if (result.state === 'price') {
           setOffers(previous => ({ ...previous, [model]: undefined }))
           setRun((value) => value + 1)
-          setNotice('Цена изменилась. Проверьте новую цену перед запуском.')
+          setNotice('Цена изменилась. Для запуска подтвердите выбранную модель заново.')
         } else if (result.state === 'invalid') {
           setNotice('Исправьте описание: одна строка, до 1200 символов. За этот запрос ничего не списано.')
         } else setNotice('Недостаточно токенов на основном балансе.')
@@ -119,13 +118,14 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         Изображения · Польза ИИ
       </button>
       {open && <>
-        {!pending && offered.length > 1 && <label>Модель изображения
-          <select aria-label="Модель изображения" value={model} disabled={disabled || busy}
+        {!pending && (offered.length > 1 || (!quote && offered.length > 0)) && <label>Модель изображения
+          <select aria-label="Модель изображения" value={quote ? model : ""} disabled={disabled || busy}
             onChange={(event) => { if (isPolzaImageModel(event.target.value) && offered.includes(event.target.value)) setChosen(event.target.value) }}>
+            {!quote && <option value="" disabled>Выберите доступную модель</option>}
             {offered.map(id => <option key={id} value={id}>{POLZA_IMAGE_MODELS[id]}</option>)}
           </select>
         </label>}
-        {(pending || offered.length === 1) && <p>Модель: {POLZA_IMAGE_MODELS[model]}</p>}
+        {(pending || (quote && offered.length === 1)) && <p>Модель: {POLZA_IMAGE_MODELS[model]}</p>}
         {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
         <button className="pro-button" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
           {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать через Пользу ИИ'}
