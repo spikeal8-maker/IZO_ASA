@@ -228,6 +228,7 @@
         "frontend/src/AdminApp.tsx",
         "frontend/src/AdminLocalVideoStatus.tsx",
         "frontend/src/AdminPolzaImagePolicy.tsx",
+        "frontend/src/AdminPolzaQaEstimate.tsx",
         "frontend/src/adminAnalytics.tsx",
         "frontend/src/adminApi.ts",
         "frontend/src/adminBots.tsx",
