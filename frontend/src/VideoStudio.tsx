@@ -362,7 +362,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     setAspectRatio((value) => model.supportedAspectRatios.includes(value) ? value : (model.supportedAspectRatios[0] || '16:9'))
     if (model.generateAudio === false) setGenerateAudio(false)
   }, [])
-
+  const {preferNative}=clip
   const loadHistory = useCallback(async (signal?:AbortSignal) => {
     const response = await apiFetch('/video/history?limit=40', {signal})
     const data = response.ok ? await response.json() as { items?: VideoJob[] } : null
@@ -370,10 +370,11 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     const items = data.items.filter((item) => !item.galleryDeleted)
     setHistory(items)
     const running = items.find((item) => !item.reviewRequired && !['completed', 'failed', 'cancelled', 'expired'].includes(item.status)) || null
+    if(signal&&running)preferNative()
     setActiveJob(running)
     setSelectedJob((current) => current ? items.find((item) => item.id === current.id) || items.find((item) => item.status === 'completed') || running || items.find((item) => item.reviewRequired) || null : items.find((item) => item.status === 'completed') || running || items.find((item) => item.reviewRequired) || null)
     return true
-  }, [])
+  }, [preferNative])
   const recovery=useNativeHistory(accountId,loadHistory)
   useEffect(() => {
     const controller = new AbortController()
@@ -675,12 +676,12 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     if (replayOnly || selectedIsPolza) {
       if (!accountId || !polzaPurchases || !prompt.trim() || submitting
           || (replayOnly ? !polzaRecovering : !canSubmit)) return
-      setSubmitting(true); setError('')
+      clip.clear();setSubmitting(true); setError('')
       try {
         const result = await polzaPurchases.submit(accountId,prompt,polzaQuote || undefined,replayOnly)
         const attempt = polzaPurchases.read(accountId)
         setPolzaAttempt(attempt ? { owner: accountId, state: attempt.state } : null)
-        if (result.state === 'accepted') { clip.clear(); await loadHistory(); return }
+        if (result.state === 'accepted') { await loadHistory(); return }
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
         else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
@@ -1041,7 +1042,6 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
           {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
           {loading ? <div className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
           {sourceInputs('desktop')}
-
           <section className="video-prompt">
             <div className="video-prompt-heading">
               <b>Что происходит в кадре?</b>

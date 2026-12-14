@@ -47,6 +47,8 @@ allowedPatterns = [
   "backend/test_polza_retail_admin.py",
   "frontend/e2e-image-model-availability.mjs",
   "frontend/e2e-phone-image-initial-identity-scenario.mjs",
+  "frontend/src/videoStudio.css",
+  "frontend/e2e-video-studio-layout.mjs",
 ]
 forbiddenPatterns = [
   ".env",
@@ -114,3 +116,13 @@ recordedAtUtc = "2026-12-14T21:20:34.418456Z"
 path = "frontend/e2e-phone-image-initial-identity-scenario.mjs"
 reason = "Exercise live phone app identity gate and draft preservation for the same verified owner, including a late job after user switch"
 recordedAtUtc = "2026-12-14T21:26:27.521809Z"
+
+[[scopeExpansions]]
+path = "frontend/src/videoStudio.css"
+reason = "Fix reproduced active video tabs darkening during global hover transition"
+recordedAtUtc = "2026-12-14T21:38:48.671855Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-video-studio-layout.mjs"
+reason = "Measure the final computed color after hover transitions so the existing visible regression cannot pass intermittently"
+recordedAtUtc = "2026-12-14T21:38:51.329457Z"

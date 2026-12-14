@@ -133,15 +133,16 @@ function AccountVideo({offline,accountId}:VideoProps){
     } catch (caught) { if(!signal?.aborted)setError(caught instanceof Error ? caught.message : 'Видео не создано.') }
     finally { if(!signal?.aborted)setBusy(false) }
   },[])
+  const {preferNative}=clip
   const recover=useCallback(async (signal:AbortSignal)=>{
     const items=await loadPhoneVideoHistory(signal)
     if(signal.aborted)return false
     setHistory(items)
     setSelected(items.find(item=>item.status==='completed') || items.find(item=>item.reviewRequired) || null)
     const active=items.find(item=>!item.reviewRequired&&!terminal.has(item.status))
-    if(active){setBusy(true);setProgress(active.progress);setStartedAt(Date.parse(active.createdAt)||Date.now());void startWaiting(active.id,signal)}
+    if(active){preferNative();setBusy(true);setProgress(active.progress);setStartedAt(Date.parse(active.createdAt)||Date.now());void startWaiting(active.id,signal)}
     return true
-  },[startWaiting])
+  },[startWaiting,preferNative])
   const recovery=useNativeHistory(accountId,recover)
 
   useEffect(() => {

@@ -167,7 +167,10 @@ try{
     await evidence(user,'frame')
     await studio.locator('.pzs-submit').click()
     await studio.locator('video').nth(1).waitFor()
+    await user.waitForLoadState('networkidle')
+    const historyRead=user.waitForResponse(r=>r.url().endsWith('/studio/history')).then(r=>r.json())
     await user.reload()
+    const {items:history}=await historyRead
     await studio.locator('video').nth(1).waitFor()
     assert.equal(await studio.getByText(/Списано 2/).count(),2)
     const player=user.locator(mobile?'.phone-video-preview video':'.video-stage video')
@@ -178,6 +181,21 @@ try{
     await user.waitForFunction(()=>document.querySelector('.pzs-workspace video')?.currentTime>0)
     await studio.locator('video').first().scrollIntoViewIfNeeded()
     await evidence(user,'user')
+    // Restore a running job with an older clip. Simulate only its timing and
+    // reuse the owner-checked files from the two completed requests above.
+    const [latest,older]=history
+    await user.route('**/api/polza/studio/history',route=>route.fulfill({json:{
+      items:[{...latest,files:[],status:'processing',settled:false},older]}}))
+    await user.route('**/api/polza/studio/poll/*',route=>route.fulfill({json:latest}))
+    for(const chooseOlder of [false,true]){
+      await user.reload()
+      await studio.locator('video').first().waitFor()
+      assert.ok((await player.getAttribute('src')).endsWith(older.files[0]))
+      if(chooseOlder)await studio.getByText('Открыть в плеере').click()
+      await studio.locator('video').nth(1).waitFor()
+      const expected=chooseOlder?older:latest
+      await user.waitForFunction(file=>document.querySelector('.video-stage video,.phone-video-preview video')?.src.endsWith(file),expected.files[0])
+    }
     await user.close()
     const excluded=await open(browser,'mini')
     const returned=excluded.waitForResponse(r=>r.url().endsWith('/studio/offers'))

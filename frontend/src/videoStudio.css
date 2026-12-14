@@ -182,7 +182,7 @@
 }
 
 .video-mode-tabs button.active,
-.video-mode-tabs button.active:hover,
+.iv3 .video-studio .video-mode-tabs button.active:hover,
 .video-mode-tabs button.active:focus-visible {
   color: var(--accent-text);
   background: var(--accent);
@@ -835,9 +835,9 @@
 }
 
 .video-format-tabs button.active,
-.video-format-tabs button.active:hover,
+.iv3 .video-studio .video-format-tabs button.active:hover,
 .video-resolution-tabs button.active,
-.video-resolution-tabs button.active:hover {
+.iv3 .video-studio .video-resolution-tabs button.active:hover {
   border-color: rgba(199, 245, 0, .72);
   color: var(--accent);
   background: rgba(199, 245, 0, .065);
@@ -973,7 +973,7 @@
 }
 
 .video-quality-tabs button.active,
-.video-quality-tabs button.active:hover {
+.iv3 .video-studio .video-quality-tabs button.active:hover {
   border-color: rgba(199, 245, 0, .72);
   color: var(--accent);
   background:

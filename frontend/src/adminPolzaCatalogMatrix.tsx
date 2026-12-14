@@ -209,7 +209,11 @@ export function PolzaCatalogMatrix({
       {studio.failed && <button type="button" onClick={()=>studio.reload('')}>Публикация моделей недоступна. Повторить</button>}
       {access.failed && <button type="button" onClick={access.reload}>Настройки каталога недоступны. Повторить</button>}
       {!!access.data?.archive.length && <button type="button" aria-pressed={showArchive} disabled={busy||Object.values(mediaDirty).some(Boolean)||!!editingToggle}
-        onClick={()=>{setShowArchive(!showArchive);chooseGroup('all');setSearch('')}}>
+        onClick={()=>{
+          setShowArchive(!showArchive)
+          chooseGroup('all')
+          setSearch('');setFilter('');setOnlyConfigured(false);setOrder('');pick(new Set())
+        }}>
         {showArchive?'К текущим моделям':'Архив ('+access.data.archive.length+')'}</button>}
       {access.data&&<div style={{flexBasis:'100%'}}>
         <small>{access.data.autoRefresh?'Автообновление каждые 4 часа':'Автообновление на сервере выключено'} · {access.data.catalogChat?'Чаты из каталога':'Чаты по списку сервера'}</small>
