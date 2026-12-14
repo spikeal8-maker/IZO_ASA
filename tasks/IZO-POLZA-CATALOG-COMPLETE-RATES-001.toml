@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-COMPLETE-RATES-001"
+baseSha = "90a37b5c7493d1213ebcf45c91e4e866eca4e838"
+goal = "Bring exact supplier purchase rates for tier-based video/image/3D and one-sided or specialty models into the admin catalog."
+userOutcome = "The owner sees prices which Polza actually publishes, their unit and conditions, and automatic refresh provenance without changing actual sale prices."
+beforeScenario = "77 of 376 rows have no normalized purchase prices despite supplier pricing fields, largely multipart tier schedules or input-only."
+afterScenario = "A bounded read-only supplemental rate layer is refreshed with the existing anonymous supplier API, shown under Purchase with exact unit/conditions across standard and routed media rows."
+nonGoals = [
+  "No paid generation, wallet, provider/account changes, sale/admission/quote rounding changes, public checkout, or change to saved tariffs.",
+]
+declaredFiles = [
+  "backend/app/services/polza_catalog.py",
+  "backend/app/services/polza_catalog_supplier_rates.py",
+  "backend/test_polza_catalog_supplier_rates.py",
+  "frontend/src/polzaCatalogBusiness.ts",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "tasks/IZO-POLZA-CATALOG-COMPLETE-RATES-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 5
+maxChangedLines = 420
+acceptance = [
+  "Trusted matching id and explicit RUB, input-only/token/output-image units and media tier conditions shown read-only with no cross-unit conversion.",
+  "Not an effective quote: supplementary fields never flow to sale calculators/publish guards or active pricing.",
+  "Display explicit catalog source and purchase conditions without expanding rows by default. Automatic refresh safe and provider change reflected with fresh snapshot.",
+]
+requiredEvidence = [
+  "Focused live-shape fixtures + compare strict billing fields unchanged; desktop/390px admin browser with synthetic exact RUB tiers/units and no paid calls; count coverage on read-only Polza response.",
+]
+targetedTests = [
+  "backend/test_polza_catalog_supplier_rates.py",
+  "backend/test_polza_catalog_autorefresh.py",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+]
+fileGrowthExpectations = [
+  "Small bounded parser separated; reuse existing UI modules and no public generator changes.",
+]
+forbiddenOperations = [
+  "No credentials, real generation, money, new external provider paths, or live policy changes.",
+]
+rollbackBoundary = "New observational field only; old snapshots and sale guards unchanged."

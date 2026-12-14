@@ -76,7 +76,7 @@ function buySellHeaders(controlled: boolean) {
 
 function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
   if (row.pricingConditional) return { text: 'цена зависит от параметров', ok: false }
-  if (row.quotedUnits?.some(({ unit }) => mediaEstimate(row, unit, null))) return { text: 'ставка каталога', ok: true }
+  if (row.catalogSupplierRates?.length || row.quotedUnits?.some(({ unit }) => mediaEstimate(row, unit, null))) return { text: 'ставки каталога', ok: true }
   if (!row.pricingVerified) return { text: 'цена не подтверждена', ok: false }
   return { text: 'подтверждена', ok: true }
 }
@@ -246,7 +246,8 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
         <span title={estimate ? providerRubLabel(quoted.amount) + ' ₽' : undefined}>
           {costTwoDecimalLabel(estimate?.costScaled ?? null) ?? '—'}
         </span> <small>{unitLabel(quoted.unit)}</small>
-      </div>) : '—'}
+      </div>) : !row.catalogSupplierRates?.length ? '—' : null}
+      <CatalogSupplierRates row={row} />
     </td>
     <td className="polza-cell-sell">
       <small className="polza-phone-price-title">Продаём</small>
@@ -267,6 +268,41 @@ function directionLabel(direction: Direction) {
   return direction === 'in'
     ? <span title="Всё, что модель читает: запрос и контекст">Вход</span>
     : <span title="Всё, что модель пишет: её ответ">Выход</span>
+}
+
+const SUPPLIER_RATE_UNITS: Record<string, string> = {
+  ...UNIT_LABELS_FALLBACK,
+  prompt_per_million: 'за 1 млн входных токенов',
+  completion_per_million: 'за 1 млн выходных токенов',
+  image_output_per_million: 'за 1 млн единиц изображения на выходе',
+  request_per_thousand: 'за 1000 запросов',
+  web_search_per_thousand: 'за 1000 поисковых запросов',
+  input_cache_read_per_million: 'за 1 млн токенов чтения кэша',
+  input_cache_write_per_million: 'за 1 млн токенов записи в кэш',
+  input_audio_cache_per_million: 'за 1 млн единиц аудиокэша',
+  tier_parameter: 'по параметрам',
+  tier_duration: 'с учётом длительности',
+  tier_input_output_duration: 'с учётом входной и выходной длительности',
+}
+
+export function CatalogSupplierRates({ row }: { row: CatalogBusinessRow }) {
+  const rates = (Array.isArray(row.catalogSupplierRates) ? row.catalogSupplierRates : []).flatMap(entry => {
+    const value = typeof entry?.amount === 'string' ? parseRubScaled(providerRubLabel(entry.amount)) : null
+    const unit = entry && Object.hasOwn(SUPPLIER_RATE_UNITS, entry.unit) ? SUPPLIER_RATE_UNITS[entry.unit].replace(/^₽ /, '') : null
+    return value !== null && unit && Array.isArray(entry.conditions) ? [{ ...entry, value, unit }] : []
+  })
+  if (!rates.length) return null
+  const describe = (entry: typeof rates[number]) =>
+    <span title={providerRubLabel(entry.amount) + ' ₽'}>{formatRubTwoDecimals(entry.value)} <small>{entry.unit}{entry.conditions.length ? ' · ' + entry.conditions.join(', ') : ''}</small></span>
+  if (rates.length === 1) return <div className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}>{describe(rates[0])}</div>
+  const group = rates.filter(r => r.unit === rates[0].unit)
+  const low = group.reduce((v,r) => r.value < v ? r.value : v, group[0].value)
+  const high = group.reduce((v,r) => r.value > v ? r.value : v, group[0].value)
+  return <details className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}><summary>{group.length === rates.length
+    ? (low === high ? formatRubTwoDecimals(low) : formatRubTwoDecimals(low) + ' – ' + formatRubTwoDecimals(high))
+    : 'Ставки каталога'} · {rates.length}</summary>
+    {rates.map((entry, index) => <div key={index}>{describe(entry)}</div>)}
+  </details>
 }
 
 function buySellCell(row: CatalogBusinessRow, direction: Direction) {

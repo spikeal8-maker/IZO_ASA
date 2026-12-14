@@ -38,6 +38,10 @@ const catalogRows = [
   { id: 'polza:deepseek/v4-chat', upstreamId: 'deepseek/v4-chat', name: 'DeepSeek V4', supplier: 'deepseek', modelType: 'chat', group: 'text', pricingConditional: false, currency: 'RUB', inputPerMillionRub: '7.50', outputPerMillionRub: '22.50', pricingVerified: true, quotedUnits: null },
   { id: 'polza:acme/unrouted', upstreamId: 'acme/unrouted', name: 'Unrouted', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '3', outputPerMillionRub: '5', pricingVerified: true, pricingConditional: false },
   { id: 'polza:openai/gpt-6-luna', upstreamId: 'openai/gpt-6-luna', name: 'GPT-6 Luna', modelType: 'chat', group: 'text', currency: 'RUB', inputPerMillionRub: '6.26', outputPerMillionRub: '31.32', pricingVerified: true, pricingConditional: true },
+  { id: 'polza:acme/tiers', upstreamId: 'acme/tiers', name: 'Fixture Tier Image', modelType: 'image', group: 'image', currency: 'RUB', pricingConditional: true, catalogSupplierRates: [
+    { unit: 'tier_parameter', amount: '3.00', conditions: ['image_resolution=1K'] },
+    { unit: 'tier_parameter', amount: '13.50', conditions: ['image_resolution=8K'] },
+  ] },
   { id: 'polza:acme/bare', upstreamId: 'acme/bare', name: 'Bare', supplier: 'acme', modelType: null, group: 'other', pricingVerified: false },
 ]
 
@@ -215,6 +219,15 @@ try {
       assert.doesNotMatch(await luna.locator('.polza-cell-sell').innerText(), /₽/)
       assert.equal(await plain.getByRole('checkbox').count(), 0)
       assert.equal(await luna.getByRole('checkbox').count(), 0)
+      await page.getByRole('button', { name: /^Изображения/ }).click()
+      const tiers = page.locator('tr', { hasText: 'acme/tiers' })
+      const schedule = tiers.locator('.polza-cell-buy details')
+      await schedule.getByText(/3\.00 ₽.*13\.50 ₽/).click()
+      await schedule.getByText(/image_resolution=1K/).waitFor()
+      assert.match(await schedule.innerText(), /image_resolution=8K/)
+      assert.doesNotMatch(await tiers.locator('.polza-cell-sell').innerText(), /₽/)
+      assert.equal(await tiers.getByRole('checkbox').count(), 0)
+      await page.getByRole('button', { name: /^Текст/ }).click()
       routeGone = true
       await page.reload({ waitUntil: 'domcontentloaded' })
       const stale = page.locator('tr', { hasText: 'deepseek/v4-chat' })

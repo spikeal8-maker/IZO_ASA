@@ -1,0 +1,88 @@
+import asyncio
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import json
+import sqlite3
+
+import httpx
+import pytest
+
+from app.integrations.polza import parse_polza_models
+from app.services.polza_catalog import catalog_state, fetch_private_catalog, save_refreshed
+from app.services.polza_catalog_autorefresh import refresh_if_due
+from app.services.polza_catalog_supplier_rates import with_catalog_supplier_rates
+
+
+def model(id, type, **pricing):
+    return {"id": id, "type": type, "top_provider": {"pricing": {"currency": "RUB", **pricing}}}
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    (model("x/video", "video", unitParam="duration", billingUnit="input_output_duration", tiers=[
+        {"cost_rub":"13.87500000","conditions":["resolution=480p","has_video=false"]},
+        {"cost_rub":"8.62500000","conditions":["resolution=480p","has_video=true"]},
+    ]), [("tier_input_output_duration", "13.87500000"), ("tier_input_output_duration", "8.62500000")]),
+    (model("x/photo", "image", tiers=[{"cost_rub":"3.00","conditions":["image_resolution=1K"]}]),
+     [("tier_parameter", "3.00")]),
+    (model("x/3d", "3d", tiers=[{"cost_rub":"60.58270000","conditions":["texture=HD","quad=true"]}]),
+     [("tier_parameter", "60.58270000")]),
+    (model("x/emb", "embedding", prompt_per_million="14.74600000"), [("prompt_per_million","14.74600000")]),
+    (model("x/decision", "classification", prompt_per_million="12.11654000"), [("prompt_per_million","12.11654000")]),
+    (model("x/tokens", "image", image_output_per_million="3634962.00000000"),
+     [("image_output_per_million","3634962.00000000")]),
+])
+def test_observed_formats_preserve_exact_rub_and_do_not_change_sale_data(raw, expected):
+    payload = {"data": [raw]}
+    rows = parse_polza_models(payload)
+    before = deepcopy(rows)
+    with_catalog_supplier_rates(payload, rows)
+    rates = rows[0].pop("catalogSupplierRates")
+    assert [(item["unit"], item["amount"]) for item in rates] == expected
+    assert rows == before
+
+
+def test_wrong_currency_malformed_conditions_negative_and_float_precision_do_not_create_rates():
+    bad = model("x/one", "image", tiers=[
+        {"cost_rub":"3.2","conditions":["not a rule"]},
+        {"cost_rub":"3.123456789","conditions":[]},
+        {"cost_rub":"-1","conditions":[]},
+        {"cost_rub":"5.00","conditions":None},
+    ])
+    usd = model("x/two", "image", currency="USD", image_output_per_million="7")
+    bad_currency = model("x/three", "image", currency={"invalid":True}, image_output_per_million="7")
+    payload = {"data": [bad, usd, bad_currency]}
+    assert all("catalogSupplierRates" not in row for row in
+               with_catalog_supplier_rates(payload, parse_polza_models(payload)))
+
+
+def test_auto_refresh_replaces_visible_rates_without_writing_prices_or_ledger(tmp_path):
+    path = tmp_path / "catalog.sqlite"
+    now = datetime(2026,12,14,tzinfo=timezone.utc)
+    def connect():
+        return sqlite3.connect(path)
+    def payload(rate):
+        return {"data":[model("x/photo", "image", tiers=[
+            {"cost_rub":rate,"conditions":["image_resolution=1K"]}])]}
+    with connect() as conn:
+        conn.execute("CREATE TABLE admin_settings(key TEXT PRIMARY KEY,value_json TEXT,updated_at TEXT)")
+        conn.execute("CREATE TABLE token_ledger(id TEXT)")
+        conn.execute("INSERT INTO admin_settings VALUES ('polza_text_retail_v1','{}','fixture')")
+        first = payload("3.00")
+        save_refreshed(conn, with_catalog_supplier_rates(first, parse_polza_models(first)),
+                       now=(now-timedelta(hours=5)).isoformat())
+    def reply(request):
+        assert request.method == "GET" and request.url.path == "/api/v1/models"
+        assert "Authorization" not in request.headers
+        return httpx.Response(200, json=payload("4.50"))
+    async def fetch():
+        return await fetch_private_catalog(transport=httpx.MockTransport(reply))
+    assert asyncio.run(refresh_if_due(connect, fetch, clock=lambda:now)) == "refreshed"
+    with connect() as conn:
+        result = catalog_state(conn)
+        assert result["revision"] == 2
+        assert result["rows"][0]["catalogSupplierRates"] == [
+            {"unit":"tier_parameter","amount":"4.50","conditions":["image_resolution=1K"]}]
+        assert result["rows"][0]["quotedUnits"] is None
+        assert conn.execute("SELECT count(*) FROM token_ledger").fetchone() == (0,)
+        assert json.loads(conn.execute("SELECT value_json FROM admin_settings WHERE key=?",
+                                      ("polza_text_retail_v1",)).fetchone()[0]) == {}
