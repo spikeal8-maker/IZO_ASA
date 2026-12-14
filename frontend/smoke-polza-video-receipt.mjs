@@ -15,4 +15,16 @@ assert.match(source, /Object\.hasOwn\(item, 'polza_video_supplier_cost_rub'\)/)
 assert.match(source, /economics\.polza_video_supplier_receipt_count/)
 assert.equal((source.match(/<PolzaVideoSpend economics=/g) || []).length, 2)
 assert.equal((source.match(/<PolzaImageSpend economics=/g) || []).length, 2)
+const card = source.match(/function PolzaVideoSpend\([\s\S]*?(?=\nconst durationLabel)/)?.[0]
+assert.ok(card, 'extract actual CRM component')
+const jsx = ts.transpileModule(formatter + '\n' + card + '\nreturn PolzaVideoSpend;', {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+}).outputText
+const React = { Fragment: 'fragment', createElement: (tag, attrs, ...children) => ({ tag, attrs, children }) }
+const render = new Function('React', 'S', jsx)(React, String)
+const base = { polza_video_supplier_cost_rub: null }
+assert.doesNotMatch(JSON.stringify(render({ economics: base })), /50,00/)
+const open = { ...base, polza_video_native_unsettled_cost_rub: '50' }
+assert.match(JSON.stringify(render({ economics: open })), /50,00/)
+assert.match(source, /item\.polza_video_native_state === 'observed_native_not_delivered'/)
 console.log('POLZA_VIDEO_RECEIPT_UI_FORMAT_PASS')

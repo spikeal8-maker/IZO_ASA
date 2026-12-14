@@ -92,8 +92,9 @@ function PolzaImageSpend({ economics }: { economics: AnyRec }) {
 function PolzaVideoSpend({ economics }: { economics: AnyRec }) {
   if (!Object.hasOwn(economics, 'polza_video_supplier_cost_rub')) return null
   const exact = economics.polza_video_supplier_cost_rub
-  return <span className="cost"><small>Расход «Польза ИИ» · видео</small><b title={typeof exact === 'string' ? exact + ' ₽' : undefined}>{polzaReceiptRub(exact)}</b>
-    <em>{exact == null ? 'Нет сверенных квитанций' : 'Квитанций: ' + S(economics.polza_video_supplier_receipt_count)}</em></span>
+  const open = economics.polza_video_native_unsettled_cost_rub
+  return <><span className="cost"><small>Расход «Польза ИИ» · видео</small><b title={typeof exact === 'string' ? exact + ' ₽' : undefined}>{polzaReceiptRub(exact)}</b>
+    <em>{exact == null ? 'Нет сверенных квитанций' : 'Квитанций: ' + S(economics.polza_video_supplier_receipt_count)}</em></span>{open == null ? null : <span className="cost"><small>Видео не выдано · расход провайдера</small><b>{polzaReceiptRub(open)}</b><em>Не включено в итог по выданным видео</em></span>}</>
 }
 const durationLabel = (v: unknown): string => {
   const seconds = n0(v)
@@ -222,7 +223,9 @@ function FinanceEvent({ item }: { item: AnyRec }): ReactElement {
 function GenerationEvent({ item }: { item: AnyRec }): ReactElement {
   const tokens = (item.tokens || {}) as AnyRec
   const cost = Object.hasOwn(item, 'polza_video_supplier_cost_rub')
-    ? (item.polza_video_supplier_cost_rub == null ? 'Польза ИИ · квитанция за видео не сверена' : 'Расход «Польза ИИ» на видео: ' + polzaReceiptRub(item.polza_video_supplier_cost_rub))
+    ? (item.polza_video_supplier_cost_rub == null && item.polza_video_native_state === 'observed_native_not_delivered' && item.polza_video_native_unsettled_cost_rub != null
+      ? 'Видео не выдано · расход провайдера: ' + polzaReceiptRub(item.polza_video_native_unsettled_cost_rub)
+      : item.polza_video_supplier_cost_rub == null ? 'Польза ИИ · квитанция за видео не сверена' : 'Расход «Польза ИИ» на видео: ' + polzaReceiptRub(item.polza_video_supplier_cost_rub))
     : Object.hasOwn(item, 'polza_image_supplier_cost_rub')
     ? (item.polza_image_supplier_cost_rub == null ? 'Польза ИИ · квитанция не сверена' : 'Расход «Польза ИИ»: ' + polzaReceiptRub(item.polza_image_supplier_cost_rub))
     : item.cost_kind === 'actual'
