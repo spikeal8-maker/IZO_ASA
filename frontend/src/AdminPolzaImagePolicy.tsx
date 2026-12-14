@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react'
 import { CatalogSupplierRates } from './adminPolzaCatalogMatrix'
 import { useEffect, useRef, useState } from 'react'
 import { adminFetch } from './adminApi'
@@ -60,7 +61,8 @@ function VideoDurationPreview({ row, margin }: { row: CatalogBusinessRow; margin
   </details>
 }
 
-export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,catalogRevision,onDirtyChange}: {
+export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,catalogRevision,onDirtyChange,picker,report}: {
+  picker:ReactNode; report:(id:string,n:State|null)=>void
   media:'image'|'video'; row:CatalogBusinessRow; supplierDate:string
   busy:boolean; marginInput:string; catalogRevision:number; onDirtyChange:(model:string,dirty:boolean)=>void
 }) {
@@ -83,7 +85,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     const epoch=++readEpoch.current
     const isCurrent=()=>!controller.signal.aborted && epoch===readEpoch.current && !running.current
     const timeout=setTimeout(()=>{
-      if(isCurrent())setPolicyLoad('failed')
+      if(isCurrent()){setPolicyLoad('failed');report(row.upstreamId,null)}
       controller.abort()
     }, POLICY_LOAD_TIMEOUT_MS)
     void adminFetch(route,{signal:controller.signal}).then(async res=>{
@@ -99,11 +101,12 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         }
         return {state:next,draft:next.policy,catalogue:catalogRevision}
       })
+      report(row.upstreamId,next)
       setPolicyLoad('ready')
-    }).catch(()=>{if(isCurrent())setPolicyLoad('failed')})
+    }).catch(()=>{if(isCurrent()){setPolicyLoad('failed');report(row.upstreamId,null)}})
       .finally(()=>clearTimeout(timeout))
     return ()=>{clearTimeout(timeout);controller.abort()}
-  },[route,model,policyAttempt,catalogRevision])
+  },[route,model,policyAttempt,catalogRevision,report,row.upstreamId])
 
   const supplier=video ? state?.maximumKnownRub : state?.supplierRub
   const cost=typeof supplier==='string' ? parseRubScaled(providerRubLabel(supplier)) : null
@@ -137,7 +140,10 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         setNotice(errors[reply?.detail]||'Настройки не сохранены.')
         return
       }
-      setEditor({state:{...reply,runtimeState:reply.runtimeState??state.runtimeState},draft:reply.policy,catalogue:catalogRevision});setNotice('Настройки сохранены.')
+      const savedState={...reply,runtimeState:reply.runtimeState??state.runtimeState}
+      setEditor({state:savedState,draft:reply.policy,catalogue:catalogRevision})
+      report(row.upstreamId,savedState)
+      setNotice('Настройки сохранены.')
     }catch{setNotice('Не удалось подтвердить сохранение.')}
     finally{running.current=false;setSaving(false);setPolicyAttempt(attempt=>attempt+1)}
   }
@@ -159,7 +165,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const hint=(conflicted ? notice : policyLoad==='failed' ? 'Не загрузились настройки этой модели.' :
     policyLoad==='loading' || refreshing ? 'Загрузка настроек модели…' : notice) || (state?.routeReady===false ? 'Генерация пока не включена' : draft?.enabled && !draft.plans.length ? 'Выберите тариф' : dirty && current ? 'Цена не изменится' : '')
   return <tr className="polza-media-policy-row" data-media={media} aria-busy={saving}>
-    <td className="polza-cell-model"><strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
+    <td className="polza-cell-model">{picker}<strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
     <td className="api-enabled">{draft && <label className="polza-publish-toggle">
       <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||conflicted||policyLoad==='loading'||(state?.routeReady===false&&!draft.enabled)}
         onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></label>}</td>
@@ -174,7 +180,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         : policyLoad==='failed'
         ? <button type="button" aria-label={`Повторить загрузку настроек: ${row.name}`}
             onClick={()=>{setPolicyLoad('loading');setPolicyAttempt(attempt=>attempt+1)}}>Повторить</button>
-        : <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>}
+        : <button type="button" className={!dirty&&!reprice&&state?.policy.enabled?'pz-saved':undefined} disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>{saving?'Сохраняем…':!dirty&&!reprice&&state?.policy.enabled?'Сохранено':'Применить'}</button>}
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
     <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying ? <>{buying} <small>{unit}</small></> : !row.catalogSupplierRates?.length ? '—' : null}<CatalogSupplierRates row={row} /></td>
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>

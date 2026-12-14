@@ -284,9 +284,14 @@ def create_polza_admin_router(
         with closing(deps.db()) as conn:
             data = polza_studio.admin_rows(conn, deps.openrouter_economy_settings)
         status = "disabled"
+        modes = None
         if studio_enabled():
-            status = "ready" if await Relay(await current_key()).ready() else "relay_offline"
-        return result({"models": data, "runtime": status})
+            client = Relay(await current_key())
+            status = "ready" if await client.ready() else "relay_offline"
+            if status == "ready" and polza_studio.independent_video():
+                modes = await client.video_modes()
+                modes["frame"] = modes["frame"] and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1"
+        return result({"models": data, "runtime": status, "videoModes": modes})
 
     @router.put("/studio-policy")
     async def save_studio(request: Request):
@@ -528,6 +533,13 @@ def create_polza_admin_router(
         with closing(deps.db()) as conn, conn:
             try:
                 conn.execute("BEGIN IMMEDIATE")
+                # Retail revision covers saved rules only. Check both inputs to
+                # quick prices in the same transaction as the write.
+                reviewed = request.headers.get("X-IZO-Polza-Pricing")
+                if reviewed is not None:
+                    catalog = polza_catalog.catalog_state(conn)
+                    if catalog.get("lastError") or reviewed != f"{catalog['revision']}:{_target_margin(conn)}":
+                        raise HTTPException(409, "POLZA_RETAIL_STALE")
                 new_rev, rows = polza_retail_admin.write_retail(
                     conn,
                     revision=revision,

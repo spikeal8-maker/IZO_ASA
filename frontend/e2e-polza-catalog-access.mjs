@@ -88,6 +88,8 @@ try{
       await save.scrollIntoViewIfNeeded()
       await page.evaluate(()=>window.scrollBy(0,120))
       if(process.env.POLZA_TEST_EVIDENCE)await page.screenshot({path:process.env.POLZA_TEST_EVIDENCE+'/selection-'+viewport.width+'.png'})
+      await page.locator('.polza-tabs').getByRole('button',{name:/^Все \(/}).click()
+      await page.locator('.pz-batch').getByLabel('Состояние').selectOption('priced')
       await page.getByRole('button',{name:'Архив (1)'}).click()
       await page.getByText('Fixture 901',{exact:true}).waitFor()
       assert.equal(writes,1)

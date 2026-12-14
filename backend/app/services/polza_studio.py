@@ -146,11 +146,23 @@ def prices(conn, economy):
     return result
 
 
+def independent_video():
+    return os.getenv("IZO_POLZA_STUDIO_VIDEO_ENABLED") == "1"
+
+
 def blocked(quote):
     if quote and quote["kind"]=="video":
-        from .polza_video_runtime import admin_runtime_state
-        if admin_runtime_state()!="ready":
-            return "Проверьте обработчик, соединение и продажи видео"
+        from .polza_video_runtime import SALES, admin_runtime_state
+        if os.getenv(SALES) != "1":
+            return "Продажи видео выключены"
+        # Studio jobs use their own transport, history and settlement. Keep the
+        # original shared gate unless explicitly provisioned for independent use.
+        if independent_video():
+            from ..integrations.polza_studio import enabled
+            if not enabled():
+                return "Обработка видео в Polza Studio выключена"
+        elif admin_runtime_state() != "ready":
+            return "Видеогенерация не подключена"
         if quote["profile"]["uploads"] and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED")!="1":
             return "Видео по кадру выключено"
     if quote and quote["kind"]=="chat":

@@ -219,25 +219,21 @@ async function inspect(browser, viewport) {
   const secondExample = await page.locator('.video-prompt textarea').inputValue()
   await page.locator('.video-prompt textarea').fill('Плавное приближение камеры к городской сцене, естественное движение людей и транспорта, мягкий дневной свет.')
   const activeMode = page.locator('.video-mode-tabs button.active')
-  const activeModeNormal = viewport.width >= 821 ? await activeMode.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { backgroundColor: style.backgroundColor, color: style.color }
-  }) : null
-  if (viewport.width >= 821) await activeMode.hover()
-  const activeModeHover = viewport.width >= 821 ? await activeMode.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { backgroundColor: style.backgroundColor, color: style.color }
-  }) : null
+  // Read the settled color, not the first frame of the hover transition.
+  const colors = async (target, hover = false) => {
+    if (hover) await target.hover()
+    return target.evaluate(async element => {
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await Promise.allSettled(element.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished))
+      const {backgroundColor, color} = getComputedStyle(element)
+      return {backgroundColor, color}
+    })
+  }
+  const activeModeNormal = viewport.width >= 821 ? await colors(activeMode) : null
+  const activeModeHover = viewport.width >= 821 ? await colors(activeMode, true) : null
   const generateButton = page.locator('.video-generate')
-  const generateNormal = await generateButton.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { backgroundColor: style.backgroundColor, color: style.color }
-  })
-  await generateButton.hover()
-  const generateHover = await generateButton.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { backgroundColor: style.backgroundColor, color: style.color }
-  })
+  const generateNormal = await colors(generateButton)
+  const generateHover = await colors(generateButton, true)
   const initialPrice = (await page.locator('.video-live-price strong').textContent()) || ''
   await page.locator('.video-resolution-tabs button', { hasText: '1080p' }).click()
   await page.locator('.video-live-price strong').filter({ hasText: '8 ток.' }).waitFor()

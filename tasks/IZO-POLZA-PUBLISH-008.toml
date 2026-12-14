@@ -1,0 +1,128 @@
+manifestVersion = 1
+id = "IZO-POLZA-PUBLISH-008"
+baseSha = "416c7454f32d456be5a761fed7d6906faf224d53"
+goal = "Make Polza pricing, tariff publication and mode-specific offers consistent."
+userOutcome = "Compare prices, apply plans to filtered models and see accurate user offers."
+beforeScenario = "Filtering returns unconfigured rows, published video can be hidden behind unrelated provider status."
+afterScenario = "Only selected models are changed using verified prices, readiness and plan checks."
+nonGoals = [
+  "Live sales",
+  "Network changes",
+  "Paid calls",
+]
+declaredFiles = [
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/adminPolza.tsx",
+  "frontend/src/PolzaBatch.tsx",
+  "frontend/src/PolzaBatch.css",
+  "frontend/src/polzaBatchActions.ts",
+  "frontend/src/PolzaStudioAdmin.tsx",
+  "frontend/src/useStudioPolicy.ts",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/studio/videoCatalogLoad.ts",
+  "frontend/e2e-polza-batch.mjs",
+  "frontend/e2e-polza-profiles.mjs",
+  "frontend/e2e-polza-catalog-access.mjs",
+  "backend/app/services/polza_studio.py",
+  "backend/app/api/routers/polza_studio.py",
+  "backend/test_polza_studio.py",
+  "backend/test_polza_profiles.py",
+  "backend/app/services/polza_video_runtime.py",
+  "ops/docker/dev/polza_studio_relay.py",
+  "ops/docker/dev/compose.polza-studio.yml",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "backend/SYMBOL_MAP.md",
+  "docs/polza-publication.md",
+]
+allowedPatterns = [
+  "backend/app/integrations/polza_studio.py",
+  "backend/app/api/routers/polza_admin.py",
+  "docs/admin-mutation-audit.md",
+  "backend/test_polza_retail_admin.py",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-phone-image-initial-identity-scenario.mjs",
+  "frontend/src/videoStudio.css",
+  "frontend/e2e-video-studio-layout.mjs",
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/VideoStudio.tsx",
+]
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 24
+maxChangedLines = 2600
+acceptance = [
+  "Price sort and visible selection on desktop and phone",
+  "Preserve tariff and pricing gates",
+  "Mode-safe video with fake provider",
+]
+requiredEvidence = [
+  "Browser checks",
+  "Backend tests",
+  "CI and independent review",
+]
+targetedTests = [
+  "frontend/e2e-polza-batch.mjs",
+  "backend/test_polza_studio.py",
+  "backend/test_polza_profiles.py",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert package and keep existing settings."
+
+[[scopeExpansions]]
+path = "backend/app/integrations/polza_studio.py"
+reason = "Confirm video modes supported by the actual Studio relay before reservation"
+recordedAtUtc = "2026-12-14T20:35:01.920710Z"
+
+[[scopeExpansions]]
+path = "backend/app/api/routers/polza_admin.py"
+reason = "Report video readiness from the same Studio relay probe used by generation"
+recordedAtUtc = "2026-12-14T20:35:04.589426Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Sync map evidence fingerprint after new Studio capability checks in admin routes"
+recordedAtUtc = "2026-12-14T20:51:44.124486Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_retail_admin.py"
+reason = "Prove atomic catalogue and margin preconditions before bulk retail writes"
+recordedAtUtc = "2026-12-14T21:20:32.099008Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-image-model-availability.mjs"
+reason = "Align legacy phone price assertion with IZO-POLZA-IMAGE-USER-CHOOSER-002, verify selected quote before billing"
+recordedAtUtc = "2026-12-14T21:20:34.418456Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-phone-image-initial-identity-scenario.mjs"
+reason = "Exercise live phone app identity gate and draft preservation for the same verified owner, including a late job after user switch"
+recordedAtUtc = "2026-12-14T21:26:27.521809Z"
+
+[[scopeExpansions]]
+path = "frontend/src/videoStudio.css"
+reason = "Fix reproduced active video tabs darkening during global hover transition"
+recordedAtUtc = "2026-12-14T21:38:48.671855Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-video-studio-layout.mjs"
+reason = "Measure the final computed color after hover transitions so the existing visible regression cannot pass intermittently"
+recordedAtUtc = "2026-12-14T21:38:51.329457Z"

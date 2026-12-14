@@ -55,6 +55,12 @@ def test_profile_route(studio,kind,monkeypatch):
     monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","1")
     monkeypatch.setenv("IZO_POLZA_CHAT_CATALOG_ENABLED","1")
     monkeypatch.delenv("POLZA_CHAT_RELAY_MODELS",raising=False)
+    if kind=="video":
+        # A Studio-only installation has no native Grok consumer or socket.
+        monkeypatch.setenv(video.ENABLE,"0")
+        monkeypatch.setenv("IZO_POLZA_STUDIO_ENABLED","1")
+        monkeypatch.setenv("IZO_POLZA_STUDIO_UNIX_SOCKET",wire.SOCKET)
+        monkeypatch.setenv("IZO_POLZA_STUDIO_VIDEO_ENABLED","1")
     record=source(kind)
     image=io.BytesIO()
     Image.new("RGB",(4,4)).save(image,format="PNG")
@@ -115,7 +121,22 @@ def test_profile_route(studio,kind,monkeypatch):
             command["uploads"]={"image_url":frame}
         if kind=="video":
             command["frame"]=frame
+            async def no_frames():
+                return {"text": True, "frame": False}
+            with monkeypatch.context() as patch:
+                patch.setattr(fake, "video_modes", no_frames)
+                assert not c.get(BASE+"/offers").json()["items"][0]["frameAllowed"]
+                assert c.post(BASE+"/generate",json=command).status_code==503
+                assert counts()==(0,0,100)
+            monkeypatch.setenv("IZO_POLZA_STUDIO_VIDEO_ENABLED","0")
+            assert not c.get(BASE+"/offers").json()["items"]
+            monkeypatch.setenv("IZO_POLZA_STUDIO_VIDEO_ENABLED","1")
+            monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","0")
+            assert not c.get(BASE+"/offers").json()["items"][0]["frameAllowed"]
+            assert c.post(BASE+"/generate",json=command).status_code==422
+            monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","1")
             monkeypatch.setenv(video.SALES,"0")
+            assert not c.get(BASE+"/offers").json()["items"]
             assert c.post(BASE+"/generate",json=command).status_code==403
             monkeypatch.setenv(video.SALES,"1")
         if kind=="stt":
@@ -302,3 +323,79 @@ def test_fixed_price_relay_ceiling(studio):
     with closing(main.db()) as db,db:
         catalog.save_refreshed(db,catalog_rows("100001"),now=NOW)
         assert not policy.prices(db,lambda:{"tokenRub":1000})
+
+
+@pytest.mark.parametrize("width",[1440,390])
+def test_browser_tariffs_to_video(studio,monkeypatch,width):
+    """Run explicitly against a local build and a harmless generated MP4 fixture."""
+    import os
+    import socket
+    import subprocess
+    import threading
+    import time
+    clip=os.environ.get("IZO_VIDEO_SMOKE_MP4")
+    if not clip:
+        pytest.skip("Set IZO_VIDEO_SMOKE_MP4 to run browser acceptance")
+    import uvicorn
+    from app.api.routers import polza_admin
+    client,who,fake=studio
+    monkeypatch.setenv("IZO_POLZA_STUDIO_ENABLED","1")
+    monkeypatch.setenv("IZO_POLZA_STUDIO_UNIX_SOCKET",wire.SOCKET)
+    monkeypatch.setenv("IZO_POLZA_STUDIO_VIDEO_ENABLED","1")
+    monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","1")
+    monkeypatch.setenv(video.SALES,"1")
+    monkeypatch.setenv(video.ENABLE,"0")
+    monkeypatch.setattr(polza_admin,"Relay",lambda _:fake)
+    records,rows=[],[]
+    for name,cost,duration in [("Amber","6",2),("Azure","9",6),("Coral","4",1)]:
+        item=source("video")
+        item["id"]="fixture/"+name.lower()
+        item["top_provider"]["pricing"]["per_request"]=cost
+        item["top_provider"]["parameters"]["duration"]={"default":duration}
+        rows.append(dict(upstreamId=item["id"],id="polza:"+item["id"],name=name,modelType="video",group="video",currency="RUB"))
+        records.append(item)
+    with closing(main.db()) as conn, conn:
+        catalog.save_refreshed(conn,policy.enrich({"data":records},rows),now=NOW)
+    sends=[]
+
+    async def submit(job):
+        sends.append((job["model"],bool(job["frame"])))
+        return dict(id="gen_12345678"+str(len(sends)),model=job["model"],object="media.generation",
+                    data=[{"url":"fixture"}],status="completed",usage={"cost_rub":"1.21"})
+
+    async def download(*_):
+        return Path(clip).read_bytes()
+
+    fake.submit=submit
+    fake.download=download
+    app=client().app
+
+    @app.middleware("http")
+    async def fake_session(request,call_next):
+        actor=request.headers.get("x-test-actor")
+        if actor not in ("admin","plus","mini") or ("/admin/" in request.url.path and actor!="admin"):
+            from fastapi.responses import Response
+            return Response(status_code=403)
+        uid="B" if actor=="mini" else "A"
+        who.update(internal_user_id=uid,legacy_user_id=uid)
+        return await call_next(request)
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0))
+        port=sock.getsockname()[1]
+        server=uvicorn.Server(uvicorn.Config(app,log_level="error",access_log=False))
+        thread=threading.Thread(target=server.run,kwargs={"sockets":[sock]},daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(.05)
+            assert server.started
+            subprocess.run(["node","e2e-polza-batch.mjs",str(port),str(width)],
+                           cwd=Path(__file__).resolve().parents[1]/"frontend",timeout=125,check=True)
+        finally:
+            server.should_exit=True
+            thread.join(5)
+    assert sends==[("fixture/azure",False),("fixture/amber",True)]
+    assert counts()==(2,2,96)

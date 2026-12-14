@@ -12,12 +12,19 @@ export async function verifyInitialPhoneImageIdentity(browser, { webOrigin, inst
   try {
     await page.goto(webOrigin + '/phone/image', { waitUntil: 'domcontentloaded' })
     const prompt = page.locator('.phone-image-prompt:not(.phone-image-paid) textarea')
-    await prompt.fill('Эскиз вводили до ответа сервера')
+    await page.getByText('Открываем ИЗО АСА',{exact:true}).waitFor()
+    assert(await prompt.count()===0 && state.quotes===0, 'unverified owner must not see a draft or trigger a quote')
     const offer = page.getByRole('region', { name: 'Генерация изображений через Пользу ИИ' })
     assert(await offer.count() === 0, 'paid offer must wait for trusted identity')
     finishIdentity()
     await offer.waitFor()
-    assert(await prompt.inputValue() === 'Эскиз вводили до ответа сервера', 'initial identity must not discard the local draft')
+    await prompt.fill('Сохранить эскиз при проверке аккаунта')
+    await Promise.all([
+      page.waitForResponse(resp=>resp.url().endsWith('/api/me-v2')),
+      page.evaluate(()=>window.dispatchEvent(new Event('online'))),
+    ])
+    await page.waitForLoadState('networkidle')
+    assert(await prompt.inputValue() === 'Сохранить эскиз при проверке аккаунта', 'same owner refresh must preserve the draft')
     assert(state.quotes > 0 && state.dispatches === 0, 'initial identity triggered a write')
     console.log('PHONE_INITIAL_IDENTITY_PRESERVES_LOCAL_DRAFT')
   } finally {
