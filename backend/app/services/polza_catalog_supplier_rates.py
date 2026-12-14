@@ -63,6 +63,38 @@ def _tiers(pricing):
             yield {"unit": scale, "amount": amount, "conditions": conditions}
 
 
+_NANO_3 = "google/gemini-nano-banana-3"
+_IMAGE_SIZES = ("1K", "2K", "4K", "8K")
+
+
+def _image_resolution_example(model, pricing, supplemental):
+    """Preview for one catalogued text-to-image output, never a dispatch quote."""
+    top = model.get("top_provider")
+    parameters = model.get("parameters")
+    endpoints = model.get("endpoints")
+    if (model.get("id") != _NANO_3 or model.get("type") != "image"
+            or not isinstance(top, dict) or top.get("name") != "mie"
+            or len(pricing) != 1 or pricing[0] is not top.get("pricing")
+            or set(pricing[0]) != {"currency", "tiers"} or pricing[0]["currency"] != "RUB"
+            or not isinstance(endpoints, list) or sorted(str(item) for item in endpoints) != [
+                "/api/v1/images/generations", "/api/v1/media"]
+            or not isinstance(parameters, dict)):
+        return None
+    size = parameters.get("image_resolution")
+    values = size.get("values") if isinstance(size, dict) else None
+    if not isinstance(values, list) or sorted(str(item) for item in values) != sorted(_IMAGE_SIZES):
+        return None
+    tiers = pricing[0]["tiers"]
+    if not isinstance(tiers, list) or len(tiers) != len(_IMAGE_SIZES) + 1 or len(supplemental) != len(tiers):
+        return None
+    conditions = {tuple(entry["conditions"]): entry["amount"] for entry in supplemental}
+    expected = [("image_resolution=" + item,) for item in _IMAGE_SIZES]
+    if set(conditions) != {(), *expected} or any(Decimal(conditions[key]) <= 0 for key in expected):
+        return None
+    return {"route": "mie", "mode": "text_to_image", "refs": 0,
+            "rates": [{"resolution": key[0].split("=")[1], "amount": conditions[key]} for key in expected]}
+
+
 def with_catalog_supplier_rates(payload, normalized):
     """Keep supplemental observations distinct from quotedUnits and all sale logic."""
     raw_by_id = {}
@@ -70,7 +102,8 @@ def with_catalog_supplier_rates(payload, normalized):
         if isinstance(model, dict) and isinstance(model.get("id"), str):
             raw_by_id.setdefault(model["id"].removeprefix("polza:"), model)
     for row in normalized:
-        blocks = _rub_blocks(raw_by_id.get(row["upstreamId"], {}))
+        raw = raw_by_id.get(row["upstreamId"], {})
+        blocks = _rub_blocks(raw)
         normalized_units = {entry["unit"] for entry in row.get("quotedUnits") or []}
         known_pair = row.get("pricingVerified") is True
         supplemental = []
@@ -84,4 +117,7 @@ def with_catalog_supplier_rates(payload, normalized):
         supplemental.extend(_agreed_tiers(blocks))
         if supplemental:
             row["catalogSupplierRates"] = supplemental
+            example = _image_resolution_example(raw, blocks, supplemental)
+            if example is not None:
+                row["catalogResolutionExample"] = example
     return normalized
