@@ -61,8 +61,9 @@ function unitLabel(unit: string): string {
 }
 
 /** Verified supplier cost, read-only; exact precision is preserved in the hover title. */
-function supplierCost(row: CatalogBusinessRow, direction: Direction): bigint | null {
-  if (!row.pricingVerified || row.pricingConditional || row.quotedUnits?.length) return null
+function supplierCost(row: CatalogBusinessRow, direction: Direction, displayBase = false): bigint | null {
+  if (!row.pricingVerified || row.quotedUnits?.length) return null
+  if (row.pricingConditional && !(displayBase && 'currency' in row && row.currency === 'RUB' && row.group === 'text' && row.modelType === 'chat')) return null
   const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
   return typeof price === 'string' ? parseRubScaled(providerRubLabel(price)) : null
 }
@@ -269,10 +270,10 @@ function directionLabel(direction: Direction) {
 }
 
 function buySellCell(row: CatalogBusinessRow, direction: Direction) {
-  const cost = supplierCost(row, direction)
+  const cost = supplierCost(row, direction, true)
   const exact = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
-  return <span title={cost !== null && typeof exact === 'string' ? providerRubLabel(exact) + ' ₽' : undefined}>
-    {costTwoDecimalLabel(cost) ?? '—'}
+  return <span title={cost !== null && typeof exact === 'string' ? providerRubLabel(exact) + (row.pricingConditional ? ' ₽ · базовая ставка каталога' : ' ₽') : undefined}>
+    {costTwoDecimalLabel(cost) ?? '—'}{cost !== null && row.pricingConditional && <small> · базовая</small>}
   </span>
 }
 

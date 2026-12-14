@@ -86,7 +86,7 @@ try {
             textPolicy = { ...savedText, enabled: false }
             textWrites++
           }
-          return route.fulfill(json({ ok: true, routedModels: routeGone ? ['polza:openai/gpt-6-luna'] : [deepseek, 'polza:openai/gpt-6-luna'],
+          return route.fulfill(json({ ok: true, routedModels: routeGone ? [] : [deepseek, 'polza:openai/gpt-6-luna'],
             retail: { revision: 'rev-' + textWrites, rows: { [deepseek]: textPolicy } } }))
         }
         if (pathname.includes('-policy')) {
@@ -207,12 +207,18 @@ try {
       const plain = page.locator('tr', { hasText: 'acme/unrouted' })
       const luna = page.locator('tr', { hasText: 'openai/gpt-6-luna' })
       await plain.getByText('Модель не подключена к ИЗО', { exact: true }).waitFor()
-      await luna.getByText('Нужна фиксированная цена', { exact: true }).waitFor()
+      await luna.getByText('Ставки есть, расчёт продажи не настроен', { exact: true }).waitFor()
+      const buying = luna.locator('.polza-cell-buy')
+      await buying.getByTitle('6.26 ₽ · базовая ставка каталога').waitFor()
+      assert.match(await buying.innerText(), /31\.32 ₽/)
+      assert.match(await buying.innerText(), /базовая/)
+      assert.doesNotMatch(await luna.locator('.polza-cell-sell').innerText(), /₽/)
       assert.equal(await plain.getByRole('checkbox').count(), 0)
       assert.equal(await luna.getByRole('checkbox').count(), 0)
       routeGone = true
       await page.reload({ waitUntil: 'domcontentloaded' })
       const stale = page.locator('tr', { hasText: 'deepseek/v4-chat' })
+      await luna.getByText('Модель не подключена к ИЗО', { exact: true }).waitFor()
       const check = stale.getByRole('checkbox', { name: 'На сайте: DeepSeek V4' })
       await check.waitFor()
       assert.equal(await check.isChecked(), true)

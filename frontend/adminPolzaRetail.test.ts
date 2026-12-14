@@ -65,7 +65,8 @@ test('a previously enabled row keeps a disable-only control when route or price 
 
 test('the unavailable reason stays short, Russian and specific', () => {
   assert.equal(retailUnavailableReason(TEXT_ROW, { ...ROUTED, routed: new Set() }), 'Модель не подключена к ИЗО')
-  assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingConditional: true }, ROUTED), 'Нужна фиксированная цена')
+  assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingConditional: true }, ROUTED), 'Ставки есть, расчёт продажи не настроен')
+  assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingConditional: true }, { ...ROUTED, routed: new Set() }), 'Модель не подключена к ИЗО')
   assert.equal(retailUnavailableReason({ ...TEXT_ROW, pricingVerified: false }, ROUTED), 'Цена не подтверждена каталогом')
   assert.equal(retailUnavailableReason(TEXT_ROW, ROUTED).length < 60, true)
 })
