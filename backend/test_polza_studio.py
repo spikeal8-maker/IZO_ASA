@@ -40,6 +40,9 @@ class Fake:
     async def ready(self):
         return True
 
+    async def video_modes(self):
+        return {"text": True, "frame": True}
+
     async def submit(self, job):
         self.sends += 1
         if self.lose:

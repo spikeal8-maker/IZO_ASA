@@ -93,6 +93,10 @@ class Studio(Handler):
             return self.reply(200, b"{}")
         if not self.enabled:
             return self.reply(503, error("STUDIO_DISABLED"))
+        if self.command=="GET" and self.path=="/studio/video-modes":
+            sales = os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED") == "1"
+            frame = sales and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1"
+            return self.reply(200, json.dumps({"text": sales, "frame": frame}).encode())
         if self.command=="GET" and self.path=="/studio/ready-v3":
             import polza_tool_transport
             return self.reply(204,b"")

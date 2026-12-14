@@ -5,7 +5,7 @@ import PolzaInputs from './PolzaInputs'
 type Kind = 'image' | 'music' | '3d' | 'video' | 'tools'
 type Offer = {kind:string; metered?:boolean; frameAllowed?:boolean; uploads?:string[]; promptRequired?:boolean; defaults?:Record<string,unknown>; model:string; name:string; limit:number; quote:string; retail:string; tokens:number}
 type Job = {id:string; kind:string; answer?:string; settled?:boolean; model:string; status:string; prompt:string; files:string[]; tokens:number}
-type Props = {kind:Kind; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
+type Props = {kind:Kind; preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
 const root='/api/polza/studio/'
 const titles = {tools:'Разовый запрос, классификация и эмбеддинги', video:'Оживить кадр', image:'Ещё модели изображений', music:'Музыка, синтез и распознавание речи', '3d':'Создать 3D-модель'}
 const hints = {tools:'Введите текст', video:'Опишите движение в кадре', image:'Опишите изображение', music:'Например, дождь по крыше и тихие шаги', '3d':'Например, настольная лампа с керамическим основанием и льняным абажуром'}
@@ -33,14 +33,19 @@ async function localFrame(value:string){
 const matches=(kind:Kind,value:string)=>kind===value||(kind==='tools'&&['embedding','classification','chat'].includes(value))
     ||(kind==='music'&&['tts','stt'].includes(value))
 
-function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
+function Workspace({kind,preview,onVideo,account,signIn,refresh,frame,textVideo}:Props){
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
   const [offers,setOffers]=useState<Offer[]>([])
   const [jobs,setJobs]=useState<Job[]>([])
+  const newest=kind==='video'?jobs.find(j=>j.kind==='video'&&j.status==='completed'&&j.files.length)?.files[0]:undefined
+  useEffect(()=>{
+    if(newest)preview?.(root+'file/'+newest,true)
+  },[newest,preview])
   const [choice,setChoice]=useState('')
   const [prompt,setPrompt]=useState('')
   const [version,setVersion]=useState(0)
+  const [recovered,setRecovered]=useState(-1)
   const [loaded,setLoaded]=useState(false)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
@@ -48,6 +53,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
   const mutation=useRef(0)
   const refreshLatest=useRef(refresh)
   useEffect(()=>{refreshLatest.current=refresh},[refresh])
+  useEffect(()=>{onVideo?.(offers.length>0)},[onVideo,offers.length])
   const selected=offers.find(item=>item.model===choice) ?? offers[0]
   const needsFrame=kind==='video'&&!textVideo
   const fields=(selected?.uploads||[]).filter(key=>key!=='images')
@@ -58,6 +64,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
   const cacheKey='izo.studio.pending.'+account+'.'+kind
   const [pending,setPending]=useState<string>(()=>{try{return sessionStorage.getItem(cacheKey)||''}catch{return ''}})
 
+  const recovering=recovered!==version&&!pending
   useEffect(()=>{
     if(!account)return
     const controller=new AbortController()
@@ -71,17 +78,22 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
         if(sessionStorage.getItem(cacheKey)===pending)sessionStorage.removeItem(cacheKey)
         setPending('')
       }
-      return Array.isArray(value.items)?value.items:[]
+      if(!Array.isArray(value.items))throw Error()
+      return value.items
     }
-    void Promise.allSettled([read('offers'),read('history')]).then(([prices,history])=>{
-      if(controller.signal.aborted)return
-      setOffers(prices.status==='fulfilled'?prices.value.filter((q:Offer)=>matches(kind,q.kind)&&(kind!=='video'||(textVideo
-        ? q.metered&&!q.uploads?.length : !q.metered||q.frameAllowed||q.uploads?.includes('images')))):[])
-      if(history.status==='fulfilled'&&epoch===mutation.current)setJobs(history.value)
-      if(prices.status==='rejected'||history.status==='rejected')setError('Сервис временно недоступен. Обновите список.')
-      setLoaded(true)
-    })
-    return ()=>controller.abort()
+    const timeout=window.setTimeout(()=>controller.abort(),15000)
+    let mounted=true
+    const failed=()=>{if(mounted)setError('Сервис временно недоступен. Обновите список.')}
+    const prices=read('offers').then(items=>{
+      if(!mounted)return
+      setOffers(items.filter((q:Offer)=>matches(kind,q.kind)&&(kind!=='video'||(textVideo
+        ? q.metered&&!q.uploads?.length : !q.metered||q.frameAllowed||q.uploads?.includes('images')))))
+    }).catch(()=>{if(mounted)setOffers([]);failed()}).finally(()=>{if(mounted)setLoaded(true)})
+    const history=read('history').then(items=>{
+      if(mounted&&epoch===mutation.current){setJobs(items);setRecovered(version)}
+    }).catch(failed)
+    void Promise.allSettled([prices,history]).then(()=>clearTimeout(timeout))
+    return ()=>{mounted=false;clearTimeout(timeout);controller.abort()}
   },[account,kind,version,textVideo,pending,cacheKey])
 
   useEffect(()=>{
@@ -98,6 +110,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
           setError('')
           setJobs(items=>items.map(item=>item.id===job.id?job:item))
           if(job.settled)refreshLatest.current?.()
+          if(job.kind==='video'&&job.status==='completed'&&job.files?.[0])preview?.(root+'file/'+job.files[0])
         }
       }catch{
         if(!controller.signal.aborted){
@@ -108,10 +121,10 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
     }
     timer=window.setTimeout(poll,4000)
     return ()=>{window.clearTimeout(timer);controller.abort()}
-  },[account,active])
+  },[account,active,preview])
 
   async function submit(){
-    if(!selected||invalid||running.current||active)return
+    if(!selected||invalid||running.current||active||recovering)return
     running.current=true
     setBusy(true)
     setError('')
@@ -136,6 +149,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
       if(response.ok && data.id){
         mutation.current++
         setJobs(items=>[data,...items.filter(j=>j.id!==data.id)])
+        if(data.kind==='video'&&data.status==='completed'&&data.files?.[0])preview?.(root+'file/'+data.files[0])
         refresh?.()
       }else if(data.detail==='POLZA_STUDIO_FRAME')setError('Выберите изображение PNG, WebP или JPEG до 3 МБ.')
       else if(data.detail?.code==='social_verification_required')setError('Сначала подтвердите аккаунт в профиле.')
@@ -163,14 +177,14 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
       {offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
         {offers.map(o=><option key={o.model} value={o.model}>{o.name} · {o.model}</option>)}
       </select></label> : <strong>{selected.name}</strong>}
-      {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k+' '+String(v)).join(' · ')}</small>}
+      {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
       <PolzaInputs key={selected.model} fields={fields} disabled={busy} onChange={(key,value,message)=>{
         setUploads(prev=>({...prev,[key]:value}));setError(message||'')
       }}/>
       {selected.kind==='classification'&&<label>Вопрос для оценки вероятности<input value={question} maxLength={240} disabled={busy} onChange={e=>setQuestion(e.target.value)}/></label>}
-      {selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
-      <button className="pzs-submit" type="button" disabled={busy||!!active||invalid||prompt.length>selected.limit} onClick={()=>void submit()}>
-        {busy?'Отправляем…':pending?'Проверить этот запрос':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
+      {selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
+      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||prompt.length>selected.limit} onClick={()=>void submit()}>
+        {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
       </button>
     </>}
     {error && <p role="alert">{error}</p>}
@@ -181,6 +195,7 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
       <strong>{job.prompt}</strong><small>{job.model} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>
       {job.answer&&<textarea readOnly aria-label="Результат" rows={5} value={job.answer}/>}
       {job.files.map(file=><div key={file}>
+        {kind==='video'&&preview&&<button type="button" onClick={()=>preview(root+'file/'+file)}>Открыть в плеере</button>}
         {kind==='video'&&<video controls playsInline src={root+'file/'+file}/>}
         {kind==='music'&&<audio controls src={root+'file/'+file}/>}
         {kind==='image'&&<img src={root+'file/'+file} alt={job.prompt}/>}
@@ -189,5 +204,5 @@ function Workspace({kind,account,signIn,refresh,frame,textVideo}:Props){
     </article>)}
   </>
   return kind==='3d'? <section className="pzs-workspace"><h2>{titles[kind]}</h2>{content}</section>
-    : <details className="pzs-workspace pzs-inline"><summary>{error&&!offers.length?'Нет связи с сервисом':textVideo?'Видео по описанию':titles[kind]} · Polza AI</summary>{content}</details>
+    : <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{error&&!offers.length?'Нет связи с сервисом':textVideo?'Видео по описанию':titles[kind]} · Polza AI</summary>{content}</details>
 }

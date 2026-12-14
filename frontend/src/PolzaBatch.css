@@ -1,0 +1,34 @@
+.polza-matrix .pz-batch{margin:12px 0 16px;padding:14px 16px;border:1px solid #41454d;background:#1a1d22;border-radius:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;color:#f2f4f7;font-size:14px;line-height:1.45}
+.polza-matrix .pz-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.polza-matrix .pz-tools label,.polza-matrix .pz-pick{display:inline-flex;align-items:center;gap:7px;min-width:0;cursor:pointer;font-size:14px;text-transform:none;letter-spacing:normal;color:#e3e7ed}
+.polza-matrix .pz-tools select{background:#292c32;color:#fff;border:1px solid #545b66;border-radius:8px;min-height:38px;max-width:100%;padding:6px 10px;font-size:14px;width:auto}
+.polza-matrix .pz-batch button{padding:9px 13px;border-radius:9px;background:#30343b;color:white;cursor:pointer;border:0}
+.polza-matrix .pz-batch .pz-primary{background:#eaff54;color:#182003;font-weight:700}
+.polza-matrix .pz-batch button:disabled{opacity:.55;cursor:default}
+.polza-matrix .pz-pick{margin:0 0 6px;padding:4px 8px;border:1px solid #5b6270;border-radius:8px;font-size:12px}
+.polza-matrix .pz-tools input[type=checkbox],.polza-matrix .pz-pick input[type=checkbox]{width:17px;height:17px;min-width:17px;accent-color:#eaff54;margin:0;appearance:auto}
+.polza-matrix tr:has(.pz-pick input:checked) td{background:#283322}
+.polza-matrix .pz-batch small,.polza-matrix .pz-profile{font-size:13px;color:#c3ccd9;display:block}
+.polza-matrix .pz-review ul,.polza-matrix .pz-batch [role=alert]{max-height:30vh;overflow:auto;overflow-wrap:anywhere;padding-left:18px}
+.polza-matrix .pz-batch p,.polza-matrix .pz-blocked{color:#ffd089;white-space:normal;overflow-wrap:anywhere;margin:4px 0}
+.polza-matrix .pz-review button+button{margin-left:8px}
+.polza-matrix .pz-batch [role=status]{color:#eaff76}
+.polza-matrix .pz-label{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:720px){
+.polza-matrix .pz-tools label:has(select){display:grid;flex:1 1 100%;gap:3px}
+.polza-matrix .pz-tools select{width:100%;min-width:0;font-size:16px}
+.polza-matrix .pz-tools{gap:9px}
+.polza-matrix .pz-batch{padding:10px}
+.polza-matrix .pz-pick{min-height:34px}
+}
+
+.polza-admin .polza-matrix .pz-saved:disabled{opacity:1;color:#c1df93;background:#1e2b1c;border-color:#43613a}
+.polza-admin .polza-matrix .pz-tier-name{display:none}
+.polza-admin .polza-matrix .polza-text-table .pz-label{display:block;white-space:normal;line-height:1.45}
+.polza-admin .polza-matrix .polza-text-table .pz-blocked{color:#ffd089}
+@media(max-width:600px){
+.polza-admin .polza-matrix .pz-tier-name{display:block}
+.polza-admin .polza-matrix tr:has(.pz-tier-name) .api-enabled:before{content:"Показ ";font-size:13px}
+.polza-admin .polza-matrix tr:has(.pz-tier-name)>td[role=status]{grid-column:1/-1}
+.polza-admin .polza-matrix .tier-checks:has(.pz-tier-name){grid-template-columns:repeat(4,1fr)}
+}

@@ -28,6 +28,7 @@ try{
     for(const mobile of [false,true]){
       const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:960},isMobile:mobile})
       page.setDefaultTimeout(5000)
+      page.setDefaultNavigationTimeout(15000)
       page.on('pageerror',err=>console.log(err.message))
       let jobs=[],writes=0,enabled=false
       const model='fixture/new',name='Mesh photo',quote='a'.repeat(64)
@@ -112,13 +113,11 @@ try{
               ]).then(([dialog])=>dialog.element())
               await picker.setInputFiles({name:'frame.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')})
             }
-            await studio.locator('summary').click()
             await studio.locator('textarea').fill(image?'move':'sun')
             await submit.click()
             await studio.locator('video').nth(image?1:0).waitFor()
           }
           await page.reload()
-          await studio.locator('summary').click()
           await studio.locator('video').nth(1).waitFor()
           await studio.locator('video').first().evaluate(async video=>{video.muted=true;await video.play()})
           await page.waitForFunction(()=>document.querySelector('.pzs-workspace video')?.currentTime>0)

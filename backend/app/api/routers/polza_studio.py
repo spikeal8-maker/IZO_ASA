@@ -72,8 +72,23 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             available = policy.available(conn, owner, economy)
         if not available:
             return {"items": []}
-        _, permits = await gateway(request)
-        return {"items": [policy.public(q, owner) for q in available.values() if permits(q)]}
+        client, permits = await gateway(request)
+        modes = None
+        if policy.independent_video() and any(q["kind"] == "video" for q in available.values()):
+            modes = await client.video_modes()
+        items = []
+        for quote in available.values():
+            if not permits(quote):
+                continue
+            item = policy.public(quote, owner)
+            if modes is not None and quote["kind"] == "video":
+                needs_frame = bool(item.get("uploads")) or not item.get("metered")
+                if not modes["frame" if needs_frame else "text"]:
+                    continue
+                if not modes["frame"]:
+                    item["frameAllowed"] = False
+            items.append(item)
+        return {"items": items}
 
     @router.get("/history")
     def history(request: Request):
@@ -147,6 +162,10 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             raise HTTPException(422, "POLZA_STUDIO_FRAME" if body.frame or body.model==policy.VIDEO else "POLZA_STUDIO_INVALID") from None
         verify(trusted)
         client, permits = await gateway(request)
+        if quote["kind"] == "video" and policy.independent_video():
+            modes = await client.video_modes()
+            if not modes["frame" if body.frame or body.uploads else "text"]:
+                raise HTTPException(503, "POLZA_STUDIO_OFFLINE")
         job, fresh = await asyncio.to_thread(jobs.admit, connect, owner, ident, command, economy, debit, permits, reconcile)
         if fresh:
             try:

@@ -140,7 +140,9 @@ function readRetail() {
 export default function AdminPolza() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [key, setKey] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [singleBusy, setBusy] = useState(false)
+  const [batchBusy,setBatchBusy]=useState(false)
+  const busy=singleBusy||batchBusy
   const [message, setMessage] = useState('')
   const [balance, setBalance] = useState<Balance | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -446,9 +448,10 @@ export default function AdminPolza() {
           return true
         }}
         onDirty={onMediaDirty} mediaDirty={mediaDirty}
-        renderMediaRow={(row, media) => {
+        onBatch={setBatchBusy} onRetailSaved={setRetail}
+        renderMediaRow={(row, media, picker, report, epoch) => {
           return (
-            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={media} row={row}
+            <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId+':'+epoch} picker={picker} report={report} media={media} row={row}
               supplierDate={catalogDateLabel(row)} busy={busy || accessSaving}
               marginInput={margin} catalogRevision={catalog?.revision ?? 0} onDirtyChange={onMediaDirty} />
           )

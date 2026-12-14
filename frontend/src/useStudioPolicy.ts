@@ -8,9 +8,17 @@ export type Entry = {
   enabled: boolean
   current: boolean
   blockedBy?: string
-  quote: { profile?:{operation?:string}; cost: string; retail: string; tokens: number; margin: number } | null
+  quote: { kind?:string;profile?:{operation?:string;uploads?:string[];frame?:boolean;defaults?:{duration?:number|string;resolution?:string}}; cost: string; retail: string; tokens: number; margin: number } | null
 }
-type Data = { models: Record<string, Entry>; runtime: string }
+type Data = { models: Record<string, Entry>; runtime: string; videoModes?:{text:boolean;frame:boolean} }
+
+function withReadiness(entry:Entry,modes:Data['videoModes']){
+  const profile=entry.quote?.profile
+  if(!modes||(entry.quote?.kind!=='video'&&profile?.operation!=='video')||entry.blockedBy)return entry
+  if(!modes.text)return {...entry,blockedBy:'Обработчик не подтвердил продажи видео'}
+  if((!profile?.operation||profile.uploads?.length)&&!modes.frame)return {...entry,blockedBy:'Обработка кадров выключена'}
+  return entry
+}
 
 const endpoint = '/admin/polza/studio-policy'
 
@@ -21,17 +29,20 @@ export function useStudioPolicy(revision: number, margin?: number) {
   const key = [revision,margin,attempt].join('/')
   useEffect(() => {
     const controller = new AbortController()
+    const timer=window.setTimeout(()=>{controller.abort();setFailure(key)},15000)
     void adminFetch(endpoint, {signal: controller.signal, cache:'no-store'}).then(async response => {
       if (!response.ok) throw Error()
       const data = await response.json() as Data
       if (!data?.models) throw Error()
+      for(const [id,entry] of Object.entries(data.models))data.models[id]=withReadiness(entry,data.videoModes)
       if (!controller.signal.aborted){setFailure('');setSnapshot({key,data})}
     }).catch(() => {if(!controller.signal.aborted)setFailure(key)})
-    return () => controller.abort()
+      .finally(()=>clearTimeout(timer))
+    return () => {clearTimeout(timer);controller.abort()}
   }, [key])
   return {failed:failure===key,data: snapshot?.key === key ? snapshot.data : null, reload: (model:string,entry?:Entry) => {
     if (!entry) {setAttempt(n => n+1);return}
-    setSnapshot(old=>old?.key===key ? {...old,data:{...old.data,models:{...old.data.models,[model]:entry}}} : old)
+    setSnapshot(old=>old?.key===key ? {...old,data:{...old.data,models:{...old.data.models,[model]:withReadiness(entry,old.data.videoModes)}}} : old)
   }}
 }
 
@@ -44,6 +55,7 @@ export function useCatalogAccess(revision:number){
   const [retry,setRetry]=useState(0)
   useEffect(()=>{
     const controller=new AbortController()
+    const timer=window.setTimeout(()=>{controller.abort();setFailed(true)},15000)
     void adminFetch('/admin/polza/catalog-access',{signal:controller.signal,cache:'no-store'}).then(async response=>{
       if(!response.ok)throw Error()
       const data=await response.json()
@@ -53,7 +65,8 @@ export function useCatalogAccess(revision:number){
         setFailed(false)
       }else if(data.selections)throw Error()
     }).catch(()=>{if(!controller.signal.aborted)setFailed(true)})
-    return ()=>controller.abort()
+      .finally(()=>clearTimeout(timer))
+    return ()=>{clearTimeout(timer);controller.abort()}
   },[revision,retry])
   const data=snapshot?.catalogRevision===revision?snapshot:null
   return {data,failed,reload:()=>setRetry(n=>n+1),update:(id:string,entry:Selection)=>{

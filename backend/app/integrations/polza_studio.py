@@ -57,7 +57,7 @@ class Relay:
         if not enabled() or not re.fullmatch(r"pza_[A-Za-z0-9_-]{8,508}", self.key or ""):
             raise ValueError("unavailable")
         transport = httpx.AsyncHTTPTransport(uds=SOCKET, retries=0, trust_env=False)
-        headers = {} if path == "/studio/ready-v3" else {"Authorization": "Bearer " + self.key}
+        headers = {} if path in ("/studio/ready-v3", "/studio/video-modes") else {"Authorization": "Bearer " + self.key}
         async with asyncio.timeout(100 if path=="/studio/run" else 35 if binary else 16):
             async with httpx.AsyncClient(transport=transport, trust_env=False, timeout=95 if path=="/studio/run" else 30) as client:
                 async with client.stream("POST" if payload else "GET", ORIGIN + path, headers=headers, json=payload) as res:
@@ -76,6 +76,15 @@ class Relay:
             return await self.request("/studio/ready-v3")
         except (ValueError, OSError, TimeoutError, httpx.HTTPError):
             return False
+
+    async def video_modes(self):
+        try:
+            data = await asyncio.wait_for(self.request("/studio/video-modes"), 3)
+            if isinstance(data, dict) and data.get("text") is True:
+                return {"text": True, "frame": data.get("frame") is True}
+        except (ValueError, OSError, TimeoutError, httpx.HTTPError):
+            pass
+        return {"text": False, "frame": False}
 
     async def submit(self, job):
         if job["price"]["profile"].get("operation"):
