@@ -44,6 +44,9 @@ allowedPatterns = [
   "backend/app/integrations/polza_studio.py",
   "backend/app/api/routers/polza_admin.py",
   "docs/admin-mutation-audit.md",
+  "backend/test_polza_retail_admin.py",
+  "frontend/e2e-image-model-availability.mjs",
+  "frontend/e2e-phone-image-initial-identity-scenario.mjs",
 ]
 forbiddenPatterns = [
   ".env",
@@ -96,3 +99,18 @@ recordedAtUtc = "2026-12-14T20:35:04.589426Z"
 path = "docs/admin-mutation-audit.md"
 reason = "Sync map evidence fingerprint after new Studio capability checks in admin routes"
 recordedAtUtc = "2026-12-14T20:51:44.124486Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_retail_admin.py"
+reason = "Prove atomic catalogue and margin preconditions before bulk retail writes"
+recordedAtUtc = "2026-12-14T21:20:32.099008Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-image-model-availability.mjs"
+reason = "Align legacy phone price assertion with IZO-POLZA-IMAGE-USER-CHOOSER-002, verify selected quote before billing"
+recordedAtUtc = "2026-12-14T21:20:34.418456Z"
+
+[[scopeExpansions]]
+path = "frontend/e2e-phone-image-initial-identity-scenario.mjs"
+reason = "Exercise live phone app identity gate and draft preservation for the same verified owner, including a late job after user switch"
+recordedAtUtc = "2026-12-14T21:26:27.521809Z"

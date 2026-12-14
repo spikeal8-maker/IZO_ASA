@@ -9,7 +9,7 @@ export type Native = {
   policy:{enabled:boolean;plans:string[];retailRub:string;supplierCapRub?:string}
   supplierRub?:string|null; maximumKnownRub?:string|null
 }
-type Source={retail:RetailState|null; studio?:Entry; native?:Native; selection?:Selection; runtime?:string; margin:bigint|null}
+type Source={catalogRevision:number;retail:RetailState|null; studio?:Entry; native?:Native; selection?:Selection; runtime?:string; margin:bigint|null}
 export type Change='add'|'remove'|'disable'
 const rub=(v?:string|null)=> v && parseRubScaled(v)!==null ? Number(v):null
 const retailPrice=(v:string|undefined|null,margin:bigint|null)=>{
@@ -45,7 +45,7 @@ export function describe(row:Row,s:Source){
   return {id:row.upstreamId,key,name:row.name,kind,enabled,plans:state?.plans??[],reason,writable,canEnable,
     cost:rub(cost),sale,per:seconds>0&&sale!==null?sale/seconds:null,seconds:seconds>0?seconds:null,
     out:rub(row.outputPerMillionRub),outSale:rub(priceOut),priceIn,priceOut,sell,costRaw:cost,
-    native,studio,selection,rule,group:row.group}
+    native,studio,selection,rule,group:row.group,pricing:s.catalogRevision+':'+String(margin)}
 }
 export type Item=ReturnType<typeof describe>
 export function intent(item:Item,action:Change,plans:string[]){
@@ -60,6 +60,10 @@ export type Updates={
   selection:(id:string,e:Selection)=>void
   retail:(next:RetailState)=>void
 }
+export class PricingConflict extends Error {}
+function samePrice(a?:string|null,b?:string|null){
+  return parseRubScaled(a)===parseRubScaled(b)&&parseRubScaled(a)!==null
+}
 export async function applyOne(item:Item,action:Change,plans:string[],retail:RetailState|null,update:Updates,signal:AbortSignal){
   const {id,key,native,studio,selection}=item
   const {enabled,plans:next}=intent(item,action,plans)
@@ -70,10 +74,17 @@ export async function applyOne(item:Item,action:Change,plans:string[],retail:Ret
     if(!retail.routed.has(key)||JSON.stringify(retail.rows[key])!==JSON.stringify(item.rule))
       throw Error('Условия изменились. Обновите каталог и проверьте тарифы')
     if(item.priceIn===null||item.priceOut===null)throw Error('Цена не подтверждена')
-    const result=await saveRetailEntry((p,o)=>adminFetch(p,{...o,signal}),retail.revision,key,{
+    const result=await saveRetailEntry((p,o)=>{
+      const headers=new Headers(o?.headers)
+      headers.set('X-IZO-Polza-Pricing',item.pricing)
+      return adminFetch(p,{...o,headers,signal})
+    },retail.revision,key,{
       enabled,plans:next as RetailPlan[],retailInRub:item.priceIn,retailOutRub:item.priceOut})
+    if(result.status==='conflict')throw new PricingConflict('Условия изменились. Обновите каталог и проверьте цены')
     if(result.status!=='saved')throw Error(result.message)
     const confirmed=result.retail.rows[key]
+    if(!samePrice(confirmed.retailInRub,item.priceIn)||!samePrice(confirmed.retailOutRub,item.priceOut))
+      throw new PricingConflict('Цена не подтверждена. Проверьте сохранённые настройки')
     if(confirmed.enabled!==enabled||confirmed.plans.length!==next.length||!next.every(t=>confirmed.plans.includes(t as RetailPlan)))
       throw Error('Тарифы не подтверждены. Обновите страницу')
     update.retail(result.retail)
@@ -93,6 +104,11 @@ export async function applyOne(item:Item,action:Change,plans:string[],retail:Ret
   if(!result.revision||(native&&result.model!==key)||confirmed?.enabled!==enabled||
       !Array.isArray(confirmed.plans)||confirmed.plans.length!==next.length||!next.every(t=>confirmed.plans.includes(t)))
     throw Error('Изменения не подтверждены')
+  if(native&&enabled&&(!samePrice(confirmed.retailRub,item.sell)||
+    !samePrice(confirmed.supplierCapRub,native.policy.supplierCapRub||item.costRaw)))
+    throw Error('Цена или предел закупки не подтверждены. Проверьте настройки')
+  if(studio&&enabled&&(!samePrice(result.quote?.retail,studio.quote?.retail)||!samePrice(result.quote?.cost,studio.quote?.cost)))
+    throw Error('Стоимость изменилась. Проверьте настройки')
   if(native)update.native(id,result)
   else if(studio)update.studio(id,result)
   else update.selection(id,result)

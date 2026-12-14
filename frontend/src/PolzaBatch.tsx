@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {applyOne,intent,type Item,type Change,type Updates} from './polzaBatchActions'
+import {applyOne,intent,PricingConflict,type Item,type Change,type Updates} from './polzaBatchActions'
 import type {RetailState} from './polzaRetailPolicy'
 import './PolzaBatch.css'
 
@@ -26,7 +26,7 @@ export function PolzaBatch(p:Props){
   const targets=changes.filter(r=>!intent(r,action,plans).enabled||r.canEnable)
   const skipped=changes.filter(r=>!targets.includes(r))
   const waiting=targets.filter(r=>intent(r,action,plans).enabled&&r.reason)
-  const fingerprint=JSON.stringify([action,plans,targets.map(r=>[r.id,r.enabled,r.plans,r.sell,r.priceOut,r.costRaw,r.native?.policy.supplierCapRub,r.reason,r.studio?.revision,r.native?.revision,r.selection?.revision]),p.retail?.revision])
+  const fingerprint=JSON.stringify([action,plans,targets.map(r=>[r.id,r.pricing,r.enabled,r.plans,r.sell,r.priceOut,r.costRaw,r.native?.policy.supplierCapRub,r.reason,r.studio?.revision,r.native?.revision,r.selection?.revision]),p.retail?.revision])
   const checking=review===fingerprint
   const allowed=targets.length>0&&(action==='disable'||plans.length>0)&&!p.locked&&!p.busy
   const selectAll=!!rows.length&&picked.length===rows.length
@@ -53,6 +53,7 @@ export function PolzaBatch(p:Props){
           left.delete(row.id)
         }catch(e){
           failures.push(row.name+' — '+(abort.signal.aborted?'Ответ не получен. Проверьте настройки':e instanceof Error?e.message:'Сбой сохранения'))
+          if(e instanceof PricingConflict)break
         }finally{clearTimeout(timer)}
       }
     }finally{

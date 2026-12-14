@@ -119,6 +119,7 @@ try{
     await admin.route('**/api/admin/polza/retail',route=>{
       if(route.request().method()==='PUT'){
         const {modelId,entry}=route.request().postDataJSON()
+        assert.equal(route.request().headers()['x-izo-polza-pricing'],'2:4000')
         writes.push(modelId)
         const extra={creditRub:'2',maxInputTokens:1000,maxOutputTokens:512,maxReserveMilli:5000}
         retail.rows[modelId]={...extra,...entry}

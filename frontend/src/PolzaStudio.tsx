@@ -5,7 +5,7 @@ import PolzaInputs from './PolzaInputs'
 type Kind = 'image' | 'music' | '3d' | 'video' | 'tools'
 type Offer = {kind:string; metered?:boolean; frameAllowed?:boolean; uploads?:string[]; promptRequired?:boolean; defaults?:Record<string,unknown>; model:string; name:string; limit:number; quote:string; retail:string; tokens:number}
 type Job = {id:string; kind:string; answer?:string; settled?:boolean; model:string; status:string; prompt:string; files:string[]; tokens:number}
-type Props = {kind:Kind; preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
+type Props = {kind:Kind; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
 const root='/api/polza/studio/'
 const titles = {tools:'Разовый запрос, классификация и эмбеддинги', video:'Оживить кадр', image:'Ещё модели изображений', music:'Музыка, синтез и распознавание речи', '3d':'Создать 3D-модель'}
 const hints = {tools:'Введите текст', video:'Опишите движение в кадре', image:'Опишите изображение', music:'Например, дождь по крыше и тихие шаги', '3d':'Например, настольная лампа с керамическим основанием и льняным абажуром'}
@@ -33,11 +33,12 @@ async function localFrame(value:string){
 const matches=(kind:Kind,value:string)=>kind===value||(kind==='tools'&&['embedding','classification','chat'].includes(value))
     ||(kind==='music'&&['tts','stt'].includes(value))
 
-function Workspace({kind,preview,onVideo,account,signIn,refresh,frame,textVideo}:Props){
+function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo}:Props){
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
   const [offers,setOffers]=useState<Offer[]>([])
   const [jobs,setJobs]=useState<Job[]>([])
+  const requested=useRef<{id:string;open:(url:string)=>void}|null>(null)
   const newest=kind==='video'?jobs.find(j=>j.kind==='video'&&j.status==='completed'&&j.files.length)?.files[0]:undefined
   useEffect(()=>{
     if(newest)preview?.(root+'file/'+newest,true)
@@ -110,7 +111,8 @@ function Workspace({kind,preview,onVideo,account,signIn,refresh,frame,textVideo}
           setError('')
           setJobs(items=>items.map(item=>item.id===job.id?job:item))
           if(job.settled)refreshLatest.current?.()
-          if(job.kind==='video'&&job.status==='completed'&&job.files?.[0])preview?.(root+'file/'+job.files[0])
+          const request=requested.current
+          if(request&&request.id===job.id&&job.status==='completed'&&job.files?.[0])request.open(root+'file/'+job.files[0])
         }
       }catch{
         if(!controller.signal.aborted){
@@ -121,11 +123,12 @@ function Workspace({kind,preview,onVideo,account,signIn,refresh,frame,textVideo}
     }
     timer=window.setTimeout(poll,4000)
     return ()=>{window.clearTimeout(timer);controller.abort()}
-  },[account,active,preview])
+  },[account,active])
 
   async function submit(){
     if(!selected||invalid||running.current||active||recovering)return
     running.current=true
+    const open=beginPreview?.()
     setBusy(true)
     setError('')
     try{
@@ -149,7 +152,10 @@ function Workspace({kind,preview,onVideo,account,signIn,refresh,frame,textVideo}
       if(response.ok && data.id){
         mutation.current++
         setJobs(items=>[data,...items.filter(j=>j.id!==data.id)])
-        if(data.kind==='video'&&data.status==='completed'&&data.files?.[0])preview?.(root+'file/'+data.files[0])
+        if(open&&data.kind==='video'){
+          requested.current={id:data.id,open}
+          if(data.status==='completed'&&data.files?.[0])open(root+'file/'+data.files[0])
+        }
         refresh?.()
       }else if(data.detail==='POLZA_STUDIO_FRAME')setError('Выберите изображение PNG, WebP или JPEG до 3 МБ.')
       else if(data.detail?.code==='social_verification_required')setError('Сначала подтвердите аккаунт в профиле.')

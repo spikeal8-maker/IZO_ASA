@@ -1,15 +1,21 @@
-import {useCallback,useState,useEffect} from 'react'
+import {useCallback,useState,useEffect,useRef} from 'react'
 
 // Private Studio clips are served by a different owner-checked file route.
 // Keep them out of the public feed and the legacy share/publish actions.
 export function useStudioPreview(owner?:string|null){
   const [current,setCurrent]=useState<{owner:string;url:string}|null>(null)
+  const choice=useRef(0)
   const show=useCallback((url:string,initial=false)=>{
+    if(!initial)choice.current++
     if(owner)setCurrent(previous=>initial&&previous?.owner===owner?previous:{owner,url})
   },[owner])
+  const begin=useCallback(()=>{
+    const generation=++choice.current
+    return (url:string)=>{if(choice.current===generation)show(url)}
+  },[show])
   // An explicit choice, including clearing the player, wins over late history.
   const clear=useCallback(()=>show(''),[show])
-  return {url:current&&current.owner===owner?current.url:'',show,clear}
+  return {url:current&&current.owner===owner?current.url:'',show,clear,begin}
 }
 
 // Load native jobs independently from the models and gallery. Show prices

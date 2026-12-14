@@ -150,7 +150,7 @@ export function PolzaCatalogMatrix({
   const items = new Map(rows.map(row=>{
     const id=row.upstreamId
     const media=native[id]?.revision===catalogRevision?native[id].state:undefined
-    const info=describe(row,{native:media,studio:studio.data?.models?.[id],selection:access.data?.selections[id],retail,runtime:studio.data?.runtime,margin:marginBps})
+    const info=describe(row,{catalogRevision,native:media,studio:studio.data?.models?.[id],selection:access.data?.selections[id],retail,runtime:studio.data?.runtime,margin:marginBps})
     if(publishableMedia(row)&&!media)info.writable=false
     if(info.kind==='selection'&&(!studio.data||(row.group==='text'&&!retail)))info.writable=false
     return [id,info] as const

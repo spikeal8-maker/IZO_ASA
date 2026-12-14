@@ -1035,9 +1035,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
             {MODE_META.map((item) => <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? 'active' : ''} onClick={() => selectMode(item.id)}><strong>{item.label}</strong><small>{item.note}</small></button>)}
           </div>
 
-          {(mode==='image_to_video'||mode==='text_to_video') && accountId && <PolzaStudio preview={clip.show} onVideo={ready=>setStudioMode(ready?accountId+'-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
+          {(mode==='image_to_video'||mode==='text_to_video') && accountId && <PolzaStudio preview={clip.show} beginPreview={clip.begin} onVideo={ready=>setStudioMode(ready?accountId+'-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
           {mode==='image_to_video' && !loading && !models.length && sourceInputs('desktop')}
           {!!models.length&&recovery&&<p role="status">{recovery}</p>}
+          {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
           {loading ? <div className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
           {sourceInputs('desktop')}
 
@@ -1110,7 +1111,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
             <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small>{shortModelName(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
             {proOpen && <div className="video-model-list">{models.map((model) => <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button>)}{lockedVideoLinks}</div>}
           </section>
-        </> : studioAvailable ? null : <div className="video-empty-models">{(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? config.availability[mode].reason : '') || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
+        </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? config.availability[mode].reason : '') || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
         {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}

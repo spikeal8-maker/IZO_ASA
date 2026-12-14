@@ -12,7 +12,7 @@ import {
   RETRY_CATALOG_LABEL, RETRY_PAGE_LABEL, RETRY_RETAIL_LABEL, boundedPolzaRead, loadFailureText,
 } from './adminPolzaLoadRecovery.ts'
 import {
-  GROUP_ORDER, catalogDateLabel, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
+  GROUP_ORDER, PUBLISHABLE_MEDIA_MODELS, catalogDateLabel, parseRubScaled, providerRubLabel, type CatalogBusinessRow, type CatalogGroup, type Direction,
 } from './polzaCatalogBusiness.ts'
 import './adminPolza.css'
 
@@ -288,17 +288,23 @@ export default function AdminPolza() {
     })
   }
 
+  // Native editors re-read the supplier quote while preserving their drafts.
+  // Studio and selection rows, in contrast, are keyed by quote revision.
+  const nativeIds=Object.values(PUBLISHABLE_MEDIA_MODELS).flat()
+  const refreshBlocked=Object.entries(mediaDirty).some(([id,dirty])=>dirty&&!nativeIds.includes(id))
   function refreshCatalog() {
     void run(async () => {
       setCatalogPhase('loading')
       try {
         const state = await request<{ catalog: Catalog }>('/catalog/refresh', 'POST')
         setCatalog(state.catalog)
+        const missing=nativeIds.filter(id=>mediaDirty[id]&&!state.catalog.rows.some(row=>publicPolzaId(row.upstreamId)===id))
+        for(const id of missing)onMediaDirty(id,false)
         const rules=await readRetail()
         if(rules.status==='loaded'){setRetail(rules.retail);setRetailError('')}
         setCatalogPhase('ready')
         setLoadFailure((current) => current === 'catalog' ? null : current)
-        setMessage(state.catalog.rows.length
+        setMessage(missing.length?'В новом каталоге нет моделей с черновиками. Изменения не применены. '+missing.join(', '):state.catalog.rows.length
           ? 'Каталог обновлён без платного запроса. Цены провайдера — только для чтения.'
           : 'Каталог обновлён: в нём нет моделей.')
       } catch (error) {
@@ -424,7 +430,7 @@ export default function AdminPolza() {
       <h2>Каталог моделей и цен Polza AI</h2>
       <div className="polza-catalog-sync">
         <small>{catalogLoading ? 'Каталог загружается…' : catalogFailed ? 'Каталог не загружен.' : catalogStatusText(catalog)}</small>
-        <button type="button" disabled={busy || accessDirty || Object.values(mediaDirty).some(Boolean) || (!settings && !catalogFailed)} onClick={catalogFailed ? retryLoad : refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
+        <button type="button" disabled={busy || accessSaving || accessDirty || refreshBlocked || (!settings && !catalogFailed)} onClick={catalogFailed ? retryLoad : refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
         <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
       </div>
       {catalogLoading && <p role="status">Загружаем каталог моделей Polza AI…</p>}

@@ -65,6 +65,18 @@ def put(client, model=MODEL, entry=None, rev=None):
                                   "modelId": model, "entry": BASE if entry is None else entry})
 
 
+def test_reviewed_catalog_and_margin_required_for_batch(admin):
+    c, db, _ = admin
+    payload = {"revision": revision(c), "modelId": MODEL, "entry": BASE}
+    for stale in ("0:4000", "1:3999", ""):
+        reply = c.put(PATH, json=payload, headers={"X-IZO-Polza-Pricing": stale})
+        assert reply.status_code == 409 and reply.json()["detail"] == "POLZA_RETAIL_STALE"
+    assert c.get(PATH).json()["retail"]["rows"] == {}
+    with db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit").fetchone()[0] == 0
+    assert c.put(PATH, json=payload, headers={"X-IZO-Polza-Pricing": "1:4000"}).status_code == 200
+
+
 def test_auth_and_no_store(admin):
     c, _, _ = admin
     assert c.get(PATH, headers={"Authorization":"wrong"}).status_code == 403
