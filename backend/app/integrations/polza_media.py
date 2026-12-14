@@ -156,7 +156,7 @@ class PolzaImageMockTransport:
                 ) as client:
                     async with client.stream(method, self._origin + "/media" + suffix, json=body) as response:
                         if response.status_code not in ({200, 201} if unknown else {200}):
-                            stage = await _failure_stage(response, private=self._origin == RELAY_ORIGIN)
+                            stage = await _failure_stage(response, private=self._origin != POLZA_BASE_URL)
                             raise _MediaWireError(err, status_code=response.status_code, stage=stage)
                         if response.headers.get("content-encoding", "identity").lower() != "identity":
                             raise PolzaTransportError(err)
@@ -196,14 +196,20 @@ def validate_image_prompt(prompt: str) -> None:
 class PolzaImagePrivateTransport(PolzaImageMockTransport):
     """The only live transport: the operator-mounted same-host private Unix socket."""
 
+    _socket = SOCKET_PATH
+    _socket_env = SOCKET_ENV
+    _relay_origin = RELAY_ORIGIN
+
     def __init__(self, *, api_key: str, model: str = IMAGE_MODEL):
         self._model = _checked_model(model)
-        if os.getenv(SOCKET_ENV) != SOCKET_PATH or not hasattr(socket, "AF_UNIX"):
+        if self._model == NANO_BANANA_MODEL and self._relay_origin == RELAY_ORIGIN:
+            raise PolzaTransportError("POLZA_NANO25_DEDICATED_RELAY_REQUIRED")
+        if os.getenv(self._socket_env) != self._socket or not hasattr(socket, "AF_UNIX"):
             raise PolzaTransportError("POLZA_IMAGE_RELAY_OFFLINE")
         if type(api_key) is not str or not _KEY.fullmatch(api_key):
             raise PolzaTransportError("POLZA_IMAGE_KEY_REQUIRED")
-        self._transport = httpx.AsyncHTTPTransport(uds=SOCKET_PATH, retries=0, trust_env=False)
-        self._origin = RELAY_ORIGIN
+        self._transport = httpx.AsyncHTTPTransport(uds=self._socket, retries=0, trust_env=False)
+        self._origin = self._relay_origin
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     async def ready(self) -> bool:
@@ -211,17 +217,17 @@ class PolzaImagePrivateTransport(PolzaImageMockTransport):
         try:
             async with asyncio.timeout(1.5):
                 async with httpx.AsyncClient(
-                    transport=httpx.AsyncHTTPTransport(uds=SOCKET_PATH, retries=0, trust_env=False),
+                    transport=httpx.AsyncHTTPTransport(uds=self._socket, retries=0, trust_env=False),
                     trust_env=False, follow_redirects=False,
                 ) as client:
-                    async with client.stream("GET", RELAY_ORIGIN.removesuffix("/api/v1") + "/readyz") as response:
+                    async with client.stream("GET", self._relay_origin.removesuffix("/api/v1") + "/readyz") as response:
                         return response.status_code == 204
         except (httpx.HTTPError, TimeoutError, OSError):
             return False
 
     async def download(self, supplier_id: str) -> bytes:
         """Fetch only a status-validated artifact via the dedicated sidecar."""
-        url = RELAY_ORIGIN.removesuffix("/api/v1") + "/artifact/" + _checked_id(supplier_id)
+        url = self._relay_origin.removesuffix("/api/v1") + "/artifact/" + _checked_id(supplier_id)
         try:
             async with asyncio.timeout(38):
                 async with httpx.AsyncClient(
@@ -243,3 +249,52 @@ class PolzaImagePrivateTransport(PolzaImageMockTransport):
                         return bytes(data)
         except (httpx.HTTPError, TimeoutError, OSError):
             raise PolzaTransportError("POLZA_IMAGE_ARTIFACT_UNAVAILABLE") from None
+
+
+class PolzaNano25PrivateTransport(PolzaImagePrivateTransport):
+    """Separate Nano-only UDS transport. Never falls back to Seedream or TCP."""
+
+    _socket = "/run/izo-polza-nano25/polza-nano25.sock"
+    _socket_env = "IZO_POLZA_NANO25_UNIX_SOCKET"
+    _relay_origin = "http://polza-nano25-relay.invalid/api/v1"
+
+    def __init__(self, *, api_key: str, quote_rub: Decimal):
+        if (type(quote_rub) is not Decimal or not quote_rub.is_finite() or not 0 < quote_rub <= 10
+                or quote_rub.as_tuple().exponent < -2):
+            raise ValueError("POLZA_NANO25_CAP_INVALID")
+        super().__init__(api_key=api_key, model=NANO_BANANA_MODEL)
+        self._quote_rub = quote_rub
+
+    async def submit(self, prompt: str) -> PolzaImageStatus:
+        validate_image_prompt(prompt)
+        cap = float(self._quote_rub)
+        payload = await self._request("POST", "", {
+            "model": NANO_BANANA_MODEL, "input": {"prompt": prompt.strip(), "aspect_ratio": "1:1"},
+            "async": True, "provider": {
+                "only": ["mie"], "allow_fallbacks": False, "require_parameters": True,
+                "max_price": {"image": cap, "request": cap},
+            },
+        })
+        # Binding the known ID must not depend on early terminal receipt/artifact fields.
+        state = payload.get("status")
+        if (payload.get("object") != "media.generation" or payload.get("model") != NANO_BANANA_MODEL
+                or not isinstance(state, str) or state not in _STATES):
+            raise _MediaWireError("POLZA_MEDIA_SUBMIT_OUTCOME_UNKNOWN", stage="ack_shape_invalid")
+        return PolzaImageStatus(_checked_id(payload.get("id")), "processing", None, None)
+
+    async def status(self, media_id: str) -> PolzaImageStatus:
+        payload = await self._request("GET", "/" + _checked_id(media_id))
+        status = parse_image_status(payload, expected_id=media_id, expected_model=NANO_BANANA_MODEL)
+        if status.status == "completed":
+            usage = payload.get("usage")
+            if (not isinstance(usage, dict) or type(usage.get("output_units")) is not int
+                    or usage["output_units"] != 1 or usage.get("cost_rub") is None
+                    or status.cost_rub is None):
+                raise PolzaTransportError("POLZA_NANO25_RECEIPT_REQUIRED")
+        return status
+
+    async def download(self, supplier_id: str) -> bytes:
+        receipt = await self.status(supplier_id)
+        if (receipt.status != "completed" or receipt.cost_rub is None or receipt.cost_rub > self._quote_rub):
+            raise PolzaTransportError("POLZA_NANO25_RECEIPT_REQUIRED")
+        return await super().download(supplier_id)
