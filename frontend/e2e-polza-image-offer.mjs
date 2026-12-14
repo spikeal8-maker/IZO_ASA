@@ -46,7 +46,7 @@ async function scenario(browser, mode) {
       assert.ok([model, nano].includes(body.modelProfile))
       if (headers['x-izo-image-quote-only']) {
         observed.previews++
-        if (mode === 'offline' || (body.modelProfile === nano && !['nano-lost','nano-locked'].includes(mode))) return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
+        if (mode === 'offline' || (body.modelProfile === nano && (!['nano-lost','nano-locked'].includes(mode) || (mode === 'nano-lost' && observed.submissions.length > 0)))) return route.fulfill({ status: 503, json: { detail: 'POLZA_IMAGE_DISABLED' } })
         if (body.modelProfile === nano && mode === 'nano-locked') return route.fulfill({ json: { model: nano, unit: 'image',
           availability: 'plan_locked', requiredPlans: ['pro'], requiredPlanLabels: {pro: 'Профи+'} } })
         if (body.modelProfile === nano) return route.fulfill({ json: { model: nano, unit: 'image', quote: 'c'.repeat(64), priceRub: '4.84', tokens: 10 } })
@@ -90,19 +90,23 @@ async function scenario(browser, mode) {
   }
   await offer.click()
   if (mode === 'nano-locked') {
-    await page.getByLabel('Модель изображения').selectOption(nano)
     const upgrade = page.getByRole('link',{name:/Nano Banana.*Профи\+/})
     assert.equal(await upgrade.getAttribute('href'), '/profile/tariffs')
-    assert.equal(await page.getByRole('button',{name:'Создать через Пользу ИИ'}).isDisabled(), true)
+    await page.getByText('Модель: Seedream 4', { exact: true }).waitFor()
+    assert.equal(await page.getByLabel('Модель изображения').count(), 0)
+    assert.equal(await page.getByRole('button',{name:'Создать через Пользу ИИ'}).isEnabled(), true)
+    await upgrade.click()
+    await page.waitForURL(origin + '/profile/tariffs')
     assert.equal(observed.submissions.length,0)
     await page.close()
     return
   }
   if (mode === 'nano-lost') {
     await page.getByLabel('Модель изображения').selectOption(nano)
-    await page.getByText(/Nano Banana.*4,84/).waitFor()
+    assert.equal(await page.getByLabel('Модель изображения').inputValue(), nano)
   } else {
-    await page.getByText(/4,01/).waitFor()
+    await page.getByText('Модель: Seedream 4', { exact: true }).waitFor()
+    assert.equal(await page.getByText(/4,01|4,84/).count(), 0)
   }
   assert.equal(observed.submissions.length, 0)
   await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
@@ -120,8 +124,8 @@ async function scenario(browser, mode) {
     await page.reload({ waitUntil: 'networkidle' })
     await offer.click()
     if (mode === 'nano-lost') {
-      assert.equal(await page.getByLabel('Модель изображения').inputValue(), nano)
-      assert.equal(await page.getByLabel('Модель изображения').isDisabled(), true)
+      await page.getByText('Модель: Nano Banana', { exact: true }).waitFor()
+      assert.equal(await page.getByLabel('Модель изображения').count(), 0)
     }
     await prompt.fill('Changed description')
     const retry = page.getByRole('button', { name: 'Проверить тот же запрос' })
@@ -132,7 +136,7 @@ async function scenario(browser, mode) {
     await retry.click()
   } else {
     await page.getByText(/Цена изменилась/).waitFor()
-    await page.getByText(/5,01/).waitFor()
+    await page.getByText('Модель: Seedream 4', { exact: true }).waitFor()
     assert.equal(observed.submissions.length, 1)
     await page.getByRole('button', { name: 'Создать через Пользу ИИ' }).click()
   }
@@ -196,15 +200,14 @@ async function independentQuote(browser, slowModel) {
     await page.goto(origin + '/phone/image', { waitUntil: 'domcontentloaded' })
     const button = page.getByRole('button', { name: 'Изображения · Польза ИИ' })
     await button.click({ timeout: 5000 })
-    const price = page.getByText(fast === nano ? /Nano Banana.*4,84/ : /Seedream 4.*4,01/)
-    await price.waitFor({ timeout: 2000 })
+    await page.getByText('Модель: ' + (fast === nano ? 'Nano Banana' : 'Seedream 4'), { exact: true }).waitFor({ timeout: 2000 })
     assert.deepEqual(requests, new Set([model, nano]))
     assert.equal(await page.getByLabel('Модель изображения').count(), 0)
     release()
     const picker = page.getByLabel('Модель изображения')
     await picker.waitFor({ timeout: 2000 })
     assert.equal(await picker.inputValue(), fast, 'later quote must not replace the visible chosen model')
-    assert.equal(await price.count(), 1)
+    assert.equal(await page.getByText(/4,01|4,84/).count(), 0)
     assert.equal(sends, 0)
     console.log('INDEPENDENT_PHONE_QUOTE_OK', slowModel)
   } finally { release(); await page.close() }
