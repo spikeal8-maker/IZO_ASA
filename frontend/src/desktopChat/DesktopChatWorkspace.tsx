@@ -637,7 +637,8 @@ export default function DesktopChatWorkspace({ authed, onRequireAuth, onNavigate
           })
         }
       }
-      setThreads(await listChatThreads())
+      const refreshed = await listChatThreads()
+      if (selection === threadLoadSequence.current) setThreads(refreshed)
     } catch (caught) {
       if (selection !== threadLoadSequence.current) return
       const message = caught instanceof Error ? caught.message : 'Чат временно недоступен.'

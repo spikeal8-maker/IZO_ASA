@@ -94,10 +94,10 @@ function installMocks(page, state) {
       return route.fulfill(json({ ok:true,defaultModel:state.defaultModel,models,modelsPending:state.cold && !state.releaseHealth }))
     }
     if (url.pathname === '/api/phone/chat/threads' && method === 'GET') {
-      const rows = state.hydration?.kind === 'send'
+      const rows = ['send', 'refresh'].includes(state.hydration?.kind) && !state.createdThread
         ? [{ ...OLD_THREAD, chatModelId: FRESH_QWEN }, LATE_THREAD]
         : state.createdThread ? [state.createdThread, OLD_THREAD] : [OLD_THREAD]
-      if (state.hydration?.kind === 'list') {
+      if (state.hydration?.kind === 'list' || (state.hydration?.kind === 'refresh' && state.sends.length === 1)) {
         state.hydration.seen = true
         await state.hydration.wait
       }
@@ -275,6 +275,13 @@ async function runDesktopHydrationRace(browser, kind) {
     await page.goto(`${webOrigin}/chat`, { waitUntil: 'domcontentloaded' })
     await page.waitForFunction(() => !!document.querySelector('.dc-model-button')?.textContent?.includes('Qwen 35B XL'))
     const active = page.locator('.thread-item.active')
+    const previousSends = Number(kind === 'refresh')
+    if (previousSends) {
+      await active.filter({ hasText: OLD_THREAD.title }).waitFor()
+      await page.getByPlaceholder('Сообщение…').fill('Отправка перед новым чатом')
+      await page.getByRole('button', { name: 'Отправить' }).click()
+      await page.getByText(REPLY_TEXT).first().waitFor()
+    }
     if (kind === 'send') {
       await active.filter({ hasText: OLD_THREAD.title }).waitFor()
       await page.locator('.thread-item', { hasText: LATE_THREAD.title }).locator('.thread-open').click()
@@ -304,11 +311,11 @@ async function runDesktopHydrationRace(browser, kind) {
     await composer.fill(prompt)
     assert(await page.getByRole('button', { name: 'Отправить' }).isDisabled(), 'send remained enabled during explicit create')
     await composer.press('Enter')
-    assert(!state.sends.length && state.creates.length === 1, 'send escaped while explicit create was pending')
+    assert(state.sends.length === previousSends && state.creates.length === 1, 'send escaped during create')
     hydration.create.release()
     await active.filter({ hasText: NEW_THREAD_TITLE }).waitFor()
     const pending = page.waitForResponse((response) =>
-      new URL(response.url()).pathname === (kind === 'list' ? '/api/phone/chat/threads' : '/api/phone/chat/threads/thread-old/messages'))
+      new URL(response.url()).pathname === (kind !== 'messages' ? '/api/phone/chat/threads' : '/api/phone/chat/threads/thread-old/messages'))
     hydration.release()
     await (await pending).finished()
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
@@ -321,8 +328,9 @@ async function runDesktopHydrationRace(browser, kind) {
     await page.getByRole('menuitem', { name: /Найти в интернете/ }).click()
     await page.getByRole('button', { name: 'Отправить' }).click()
     await page.getByText(REPLY_TEXT).first().waitFor()
-    assert(state.sends.length === 1 && state.sends[0].threadId === state.createdThread.id
-      && state.sends[0].modelId === FRESH_QWEN && state.sends[0].toolChoice === 'web_search',
+    const sent = state.sends[previousSends]
+    assert(state.creates.length === 1 && state.sends.length === previousSends + 1
+      && sent.threadId === state.createdThread.id && sent.modelId === FRESH_QWEN && sent.toolChoice === 'web_search',
     `late ${kind} redirected the search to another chat or model`)
   } finally {
     hydration.create.release()
@@ -356,6 +364,7 @@ try {
   await runDesktopHydrationRace(browser, 'list')
   await runDesktopHydrationRace(browser, 'messages')
   await runDesktopHydrationRace(browser, 'send')
+  await runDesktopHydrationRace(browser, 'refresh')
   console.log('FRESH_DEFAULT_E2E_OK freshQwenCreate=true oneCatalogReadPerNewChat=true duplicateClickBlocked=true noPatchNoSendOnNewChat=true historyKeepsExplicitModel=true absentDefaultStopsCreate=true sendWithoutCatalogGet=true scope=isolated-browser-mocks (no backend, no providers)')
 } finally {
   if (browser) await browser.close().catch(() => undefined)
