@@ -26,6 +26,7 @@ export const UNIT_LABELS: Record<string, string> = {
 }
 
 export interface QuotedUnit { unit: string; amount: string }
+export interface CatalogSupplierRate extends QuotedUnit { conditions: string[] }
 
 export interface CatalogBusinessRow {
   upstreamId: string
@@ -40,6 +41,7 @@ export interface CatalogBusinessRow {
   pricingVerified?: boolean
   pricingConditional?: boolean
   quotedUnits?: QuotedUnit[] | null
+  catalogSupplierRates?: CatalogSupplierRate[]
 }
 
 const SCALE = 100_000_000n

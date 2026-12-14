@@ -133,7 +133,8 @@ async def fetch_private_catalog(
         raise PolzaCatalogError("POLZA_CATALOG_TOO_LARGE")
     # Keep one strict normalized video profile from the same anonymous refresh.
     from .polza_video_sale import enrich_catalog
-    return enrich_catalog(parsed, rows)
+    from .polza_catalog_supplier_rates import with_catalog_supplier_rates
+    return with_catalog_supplier_rates(parsed, enrich_catalog(parsed, rows))
 
 
 def _empty_state() -> dict[str, Any]:

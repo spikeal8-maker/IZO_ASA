@@ -1,6 +1,7 @@
+import { CatalogSupplierRates } from './adminPolzaCatalogMatrix'
 import { useEffect, useRef, useState } from 'react'
 import { adminFetch } from './adminApi'
-import { parseRubScaled, providerRubLabel } from './polzaCatalogBusiness.ts'
+import { parseRubScaled, providerRubLabel, type CatalogBusinessRow } from './polzaCatalogBusiness.ts'
 import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks } from './polzaAdminQuote.ts'
 
 const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
@@ -23,7 +24,7 @@ const errors: Record<string,string> = {
   VIDEO_POLICY_UNCONFIRMED:'Не подтверждена цена или доступность видео.',
 }
 export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInput,catalogRevision,onDirtyChange}: {
-  media:'image'|'video'; row:{upstreamId:string;name:string;supplier?:string}; supplierDate:string
+  media:'image'|'video'; row:CatalogBusinessRow; supplierDate:string
   busy:boolean; marginInput:string; catalogRevision:number; onDirtyChange:(model:string,dirty:boolean)=>void
 }) {
   const video=media==='video', model='polza:'+row.upstreamId
@@ -136,9 +137,9 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
             onClick={()=>{setPolicyLoad('loading');setPolicyAttempt(attempt=>attempt+1)}}>Повторить</button>
         : <button type="button" disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>Применить</button>}
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
-    <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying??'—'} <small>{unit}</small></td>
+    <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying ? <>{buying} <small>{unit}</small></> : !row.catalogSupplierRates?.length ? '—' : null}<CatalogSupplierRates row={row} /></td>
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>
       {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}</td>
-    <td>{cost===null?'Цена не подтверждена':state?.policy.enabled?'Показ включён':'Показ выключен'}</td>
+    <td>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?'Показ включён':'Показ выключен'}</td>
   </tr>
 }
