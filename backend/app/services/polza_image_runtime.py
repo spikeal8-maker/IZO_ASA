@@ -18,7 +18,9 @@ from ..security.secret_store import SecretStoreError
 from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageStatus, SOCKET_ENV, SOCKET_PATH, submit_evidence, validate_image_prompt
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
+from ..integrations.polza_media import PolzaNano25PrivateTransport
 from .polza_catalog import PolzaCatalogError
+from .polza_nano25_worker_policy import GuardedNano25Transport, authorized_cap
 from .polza_image_quote import MODEL_ID, NANO_BANANA_ID, ImageQuote, published_image_policy, quote_image
 
 LOG = logging.getLogger(__name__)
@@ -40,13 +42,9 @@ def _require_image_request(req, user_id: str, api_key: str) -> None:
             or any((req.inputImage1, req.inputImage2, req.inputImages, req.maskImage, req.outpaintMask,
                     req.canvas, req.outpaint, req.loras, req.negativePrompt))):
         raise ValueError("POLZA_IMAGE_UNSUPPORTED_REQUEST")
-    if (os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1"
-            or (req.modelProfile == NANO_BANANA_ID and os.getenv("IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED") != "1")):
+    if os.getenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED") != "1" or req.modelProfile == NANO_BANANA_ID:
+        # The generic public path cannot bind trusted Nano owner/session scope.
         raise PermissionError("POLZA_IMAGE_DISABLED")
-    if req.modelProfile == NANO_BANANA_ID:
-        qa_owner = os.getenv("IZO_POLZA_NANO_BANANA_QA_OWNER")
-        if qa_owner and user_id != qa_owner:
-            raise PermissionError("POLZA_IMAGE_DISABLED")
     try:
         relay_ready = os.getenv(SOCKET_ENV) == SOCKET_PATH and stat.S_ISSOCK(os.stat(SOCKET_PATH).st_mode)
     except OSError:
@@ -264,9 +262,17 @@ async def advance_from_app(connect, key, save_original, create_thumbnail, job_id
     try:
         with closing(connect()) as conn:
             _, _, _, model_id = _context(conn, job_id, user_id)
-        transport = PolzaImagePrivateTransport(api_key=key(), model=model_id.removeprefix("polza:"))
+            cap = authorized_cap(conn, job_id=job_id, user_id=user_id, prompt=prompt) if model_id == NANO_BANANA_ID else None
+        if cap is None:
+            transport = PolzaImagePrivateTransport(api_key=key(), model=model_id.removeprefix("polza:"))
+        else:
+            transport = PolzaNano25PrivateTransport(api_key=key(), quote_rub=cap)
         if not await transport.ready():
             return Outcome("awaiting_readiness")
+        if cap is not None:
+            transport = GuardedNano25Transport(transport, connect, job_id, user_id, cap)
+    except PermissionError:
+        return Outcome("hold")
     except PolzaTransportError:
         return Outcome("awaiting_readiness")
     except (ValueError, KeyError, ArithmeticError):

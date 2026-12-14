@@ -1,0 +1,29 @@
+manifestVersion = 1
+id = "IZO-NANO25-CLOSED-READY-001"
+baseSha = "7d20262723137b77653af628cb08092b54d3fcd9"
+goal = "Carry the reviewed closed Nano 2.5 worker/ingress/sidecar and exact hidden-draft quote onto current main as one package."
+userOutcome = "Rehearse one owner-authenticated image from the saved hidden Nano price and fixed cap without opening it to users."
+beforeScenario = "The reviewed closed pieces and hidden policy repair are separate candidates behind the current primary source."
+afterScenario = "One package proves real trusted auth and SQLite, a single private Unix-socket submit, provider receipt and owned gallery file using synthetic upstream and the unchanged hidden draft."
+nonGoals = ["No protected route registration, real provider traffic, production deployment, enabled settings, spending or public visibility."]
+declaredFiles = ["backend/app/api/routers/polza_nano25_owner_ingress.py","backend/app/integrations/polza_media.py","backend/app/services/polza_image_runtime.py","backend/app/services/polza_nano25_worker_policy.py","backend/test_polza_image_quote.py","backend/test_polza_image_runtime.py","backend/test_polza_nano25_closed_release.py","backend/test_polza_nano25_dedicated_relay.py","backend/test_polza_nano25_live_worker.py","backend/test_polza_nano25_owner_ingress.py","backend/test_polza_nano_admission_pipeline.py","docs/polza-nano25-closed-release-plan.md","ops/docker/dev/compose.polza-nano25.yml","ops/docker/dev/polza_nano25_dedicated_relay.py","ops/docker/dev/polza_nano25_media_policy.py","ops/docker/dev/polza_nano25_tls.py","backend/app/services/polza_image_quote.py","docs/generated/architecture-inventory.json","tasks/IZO-NANO25-CLOSED-READY-001.toml"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/main.py", "docs/admin-mutation-audit.md", "ops/docker/dev/polza_image_relay.py", "frontend/**", ".github/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 8
+maxChangedLines = 2400
+acceptance = ["All production and sidecar source bytes match independently reviewed candidates, preserving Seedream defaults.",
+  "Actual IZO authenticated private flow with disabled show flag and unchanged saved row, exact cap, complete receipt, one isolated debit and owned 1024x1024 PNG.",
+  "Document only the pending guarded app registration and separate sidecar runtime wiring, verified operator activation, and rollback."]
+requiredEvidence = ["Provenance 4384b7fe + d61114c2, exact source comparison, focused Windows and real Unix socket Linux evidence, regenerated evidence on current main."]
+targetedTests = ["backend/test_polza_nano25_closed_release.py", "backend/test_polza_nano25_owner_ingress.py",
+  "backend/test_polza_nano25_dedicated_relay.py", "backend/test_polza_nano25_live_worker.py",
+  "backend/test_polza_nano_admission_pipeline.py", "backend/test_polza_image_runtime.py", "backend/test_polza_image_quote.py",
+  "backend/test_polza_image_dispatch.py", "backend/test_polza_image_relay.py", "backend/test_polza_private_transport.py",
+  "backend/test_polza_admin.py", "backend/test_generation_protection.py"]
+fileGrowthExpectations = []
+forbiddenOperations = ["No provider keys or calls, real funds, route activation, production mounts or edits to draft branches."]
+rollbackBoundary = "Drop inactive candidate. Subsequent operator rollout must preserve exact settled and unknown ledgers, including relay state."

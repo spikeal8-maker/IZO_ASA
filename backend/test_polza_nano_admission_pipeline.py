@@ -10,7 +10,7 @@ from app.integrations.polza import PolzaTransportError
 from test_polza_image_runtime import Fake
 
 
-def test_nano_banana_route_flag_policy_and_single_reservation(monkeypatch):
+def test_nano_banana_admin_catalog_quote_but_generic_admission_is_closed(monkeypatch):
     from datetime import datetime, timezone
     import stat
     from types import SimpleNamespace
@@ -19,7 +19,7 @@ def test_nano_banana_route_flag_policy_and_single_reservation(monkeypatch):
     import main
     from app.services import polza_image_runtime as media
     from app.services.polza_image_quote import (NANO_BANANA_ID, image_policy_key,
-                                                supplier_image_quote)
+                                                quote_image, supplier_image_quote)
     from test_polza_image_quote import BASE_MODEL, BASE_POLICY, CATALOG_SETTINGS_KEY
 
     nano = BASE_MODEL | {"id": NANO_BANANA_ID,
@@ -125,74 +125,31 @@ def test_nano_banana_route_flag_policy_and_single_reservation(monkeypatch):
         assert json.loads(conn.execute("SELECT value_json FROM admin_settings WHERE key=?",
                                        (image_policy_key(NANO_BANANA_ID),)).fetchone()[0])["enabled"] is True
 
-    quote = client.post("/api/generate", json=payload, headers=preview)
-    assert quote.status_code == 200, quote.text
-    data = quote.json()
-    assert data["model"] == NANO_BANANA_ID and data["priceRub"] == "4.84" and data["tokens"] == 10
-    assert not fake.calls
-    # The real transport constructor rejects malformed keys before doing IO.
-    from app.integrations.polza_media import PolzaImagePrivateTransport as RealTransport
-    with pytest.raises(PolzaTransportError):
-        RealTransport(api_key="sk-not-a-polza-key", model=NANO_BANANA_ID.removeprefix("polza:"))
-
-    # (3) A plan outside the policy is plan_locked and cannot submit.
-    trusted["legacy_user_id"] = trusted["internal_user_id"] = "stranger"
-    locked = client.post("/api/generate", json=payload, headers=preview)
-    assert locked.status_code == 200 and locked.json()["availability"] == "plan_locked"
-    locked_body = {"Idempotency-Key": "tests-only-locked", "X-IZO-Image-Quote": data["quote"]}
-    assert client.post("/api/generate", json=payload, headers=locked_body).status_code == 503
-    trusted["legacy_user_id"] = trusted["internal_user_id"] = "owner"
+    # Legacy route flags and catalogue enablement cannot replace an owner/session grant.
+    for owner in ("owner", "stranger"):
+        trusted["legacy_user_id"] = trusted["internal_user_id"] = owner
+        assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+        assert client.post("/api/generate", json=payload, headers={
+            "Idempotency-Key": "closed-nano-" + owner, "X-IZO-Image-Quote": "a" * 64,
+        }).status_code == 503
+    # Published catalogue/retail math remains independent of route activation.
     with main.db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 0
-
-    # (2) Mini plan with a policy that allows it: correct model and exactly one reservation.
-    first = client.post("/api/generate", json=payload,
-                        headers={"Idempotency-Key": "tests-only-nano", "X-IZO-Image-Quote": data["quote"]})
-    assert first.status_code == 200, first.text
-    job_id = first.json()["id"]
-    assert client.post("/api/generate", json=payload, headers={
-        "Idempotency-Key": "tests-only-nano", "X-IZO-Image-Quote": data["quote"]}).json()["id"] == job_id
-    with main.db() as conn:
-        rows = conn.execute("SELECT delta, meta_json FROM token_ledger WHERE user_id='owner'").fetchall()
-    assert len(rows) == 1 and rows[0][0] == -10
-    billing = json.loads(rows[0][1])["billing"]
-    assert billing["model_id"] == NANO_BANANA_ID and billing["quote_rub"] == "2.9"
-    assert main.polza_image_queue.qsize() == 1 and not fake.calls
-
-    # (4) Prove QA-owner isolation independently of plan or another account's quote.
-    with main.db() as conn:
-        conn.execute("UPDATE users SET plan='plus' WHERE id='stranger'")
-    trusted["legacy_user_id"] = trusted["internal_user_id"] = "stranger"
-    allowed = client.post("/api/generate", json=payload, headers=preview)
-    assert allowed.status_code == 200 and allowed.json()["model"] == NANO_BANANA_ID
-    other_quote = allowed.json()["quote"]
-    assert other_quote != data["quote"]
-    monkeypatch.setenv("IZO_POLZA_NANO_BANANA_QA_OWNER", "owner")
-    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
-    assert client.post("/api/generate", json=payload, headers={
-        "Idempotency-Key": "tests-only-stranger", "X-IZO-Image-Quote": other_quote}).status_code == 503
-    trusted["legacy_user_id"] = trusted["internal_user_id"] = "owner"
-    with main.db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE user_id='stranger'").fetchone()[0] == 0
-
-    # (5) Unknown supplier price (conditional catalogue row) stays closed without billing.
-    conditional = snap | {"rows": [nano | {"pricingConditional": True}]}
-    with main.db() as conn:
+        eligible = quote_image(conn, plan="mini", model_id=NANO_BANANA_ID)
+        assert (eligible.supplier_rub, eligible.retail_rub, eligible.tokens) == (Decimal("2.90"), Decimal("4.84"), 10)
+        with pytest.raises(ValueError, match="PLAN_UNAVAILABLE"):
+            quote_image(conn, plan="pro", model_id=NANO_BANANA_ID)
+        conditional = snap | {"rows": [nano | {"pricingConditional": True}]}
         conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?",
                      (json.dumps(conditional), CATALOG_SETTINGS_KEY))
-    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
-    assert client.post("/api/generate", json=payload, headers={
-        "Idempotency-Key": "tests-only-stale-price", "X-IZO-Image-Quote": data["quote"]}).status_code == 503
-    health.update(key="fixture-pza-image-2", available="0")
-    with main.db() as conn:
+        with pytest.raises(ValueError, match="UNVERIFIED_PRICE"):
+            quote_image(conn, plan="mini", model_id=NANO_BANANA_ID)
         conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (json.dumps(snap), CATALOG_SETTINGS_KEY))
-    # The same model, quote and eligible account cannot enqueue when the supplier is unfunded.
-    assert client.post("/api/generate", json=payload, headers=preview).status_code == 503
+    health.update(key="fixture-pza-image-closed", available="0")
     assert client.post("/api/generate", json=payload, headers={
-        "Idempotency-Key": "tests-only-nano-unfunded", "X-IZO-Image-Quote": data["quote"]}).status_code == 503
-    assert main.polza_image_queue.qsize() == 1 and not fake.calls
-    health.update(key="fixture-pza-image-3", available="2.90")
+        "Idempotency-Key": "closed-nano-unfunded", "X-IZO-Image-Quote": eligible.fingerprint,
+    }).status_code == 503
+    assert main.polza_image_queue.empty() and not fake.calls
     with main.db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM token_ledger").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM generation_refunds").fetchone()[0] == 0
         assert supplier_image_quote(conn, model_id=NANO_BANANA_ID)[0] == Decimal("2.90")

@@ -65,7 +65,7 @@ class ImageQuote:
         }
 
 
-def published_image_policy(conn: Connection, *, model_id: str = MODEL_ID) -> dict[str, object]:
+def _stored_image_policy(conn: Connection, *, model_id: str, allow_hidden: bool) -> dict[str, object]:
     row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (image_policy_key(model_id),)).fetchone()
     if not row:
         raise ValueError("POLZA_IMAGE_DISABLED")
@@ -74,7 +74,7 @@ def published_image_policy(conn: Connection, *, model_id: str = MODEL_ID) -> dic
     except (ValueError, TypeError, RecursionError):
         raise ValueError("POLZA_IMAGE_CONFIG_INVALID") from None
     if (not isinstance(policy, dict) or set(policy) != {"enabled", "plans", "retailRub", "creditRub", "supplierCapRub"}
-            or policy["enabled"] is not True):
+            or type(policy["enabled"]) is not bool or (not allow_hidden and policy["enabled"] is not True)):
         raise ValueError("POLZA_IMAGE_DISABLED")
     plans = policy["plans"]
     if not isinstance(plans, list) or not plans or len(plans) > len(PLANS) or any(type(p) is not str or p not in PLANS for p in plans):
@@ -82,9 +82,22 @@ def published_image_policy(conn: Connection, *, model_id: str = MODEL_ID) -> dic
     return policy
 
 
+def published_image_policy(conn: Connection, *, model_id: str = MODEL_ID) -> dict[str, object]:
+    return _stored_image_policy(conn, model_id=model_id, allow_hidden=False)
+
+
 def quote_image(conn: Connection, *, plan: str, now: datetime | None = None, model_id: str = MODEL_ID) -> ImageQuote:
     """An allowlisted model, one unit, confirmed RUB; no price from a user request."""
-    policy = published_image_policy(conn, model_id=model_id)
+    return _quote_from_policy(conn, plan, now, model_id, published_image_policy(conn, model_id=model_id))
+
+
+def quote_closed_nano25(conn: Connection, *, plan: str, now: datetime | None = None) -> ImageQuote:
+    """Use the saved Nano draft for a verified private activation; never publish it."""
+    policy = _stored_image_policy(conn, model_id=NANO_BANANA_ID, allow_hidden=True)
+    return _quote_from_policy(conn, plan, now, NANO_BANANA_ID, policy)
+
+
+def _quote_from_policy(conn, plan, now, model_id, policy) -> ImageQuote:
     if plan not in policy["plans"]:
         raise ValueError("POLZA_IMAGE_PLAN_UNAVAILABLE")
     retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))

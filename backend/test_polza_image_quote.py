@@ -96,7 +96,7 @@ def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch)
     assert a.fingerprint != quote_image(conn, plan="plus").fingerprint
 
 
-def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
+def test_nano_banana_generic_quote_refuses_even_legacy_configured_owner(monkeypatch):
     from types import SimpleNamespace
     from app.services import polza_image_runtime as runtime
 
@@ -117,7 +117,36 @@ def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
                           width=1024, height=1024, inputImage1=None, inputImage2=None, inputImages=[],
                           maskImage=None, outpaintMask=None, canvas=None, outpaint=None,
                           loras=[], negativePrompt="")
-    quote = runtime.admission_preflight(conn, req=req, user_id="fixture-qa", expected_quote=None, api_key="fixture_only")
-    assert quote.model_id == NANO_BANANA_ID and quote.account_scope == "fixture-qa"
+    with pytest.raises(PermissionError, match="POLZA_IMAGE_DISABLED"):
+        runtime.admission_preflight(conn, req=req, user_id="fixture-qa", expected_quote=None, api_key="fixture_only")
     with pytest.raises(PermissionError, match="POLZA_IMAGE_DISABLED"):
         runtime.admission_preflight(conn, req=req, user_id="fixture-other", expected_quote=None, api_key="fixture_only")
+
+
+def test_private_nano_quote_skips_only_publication_and_keeps_saved_draft_untouched():
+    from app.services.polza_image_quote import quote_closed_nano25, published_image_policy
+
+    observed = datetime.now(timezone.utc)
+    model = BASE_MODEL | {"id": NANO_BANANA_ID, "upstreamId": NANO_BANANA_ID.removeprefix("polza:"),
+                         "quotedUnits": [{"unit": "per_request", "amount": "2.90"}]}
+    conn = db(model=model, observed=observed)
+    key = image_policy_key(NANO_BANANA_ID)
+    draft = BASE_POLICY | {"enabled":False, "plans":["mini","plus","pro"], "retailRub":"4.84",
+                           "creditRub":"0.50", "supplierCapRub":"2.90"}
+    conn.execute("INSERT INTO admin_settings VALUES (?,?)", (key,json.dumps(draft)))
+    original = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (key,)).fetchone()[0]
+    private = quote_closed_nano25(conn, plan="mini", now=observed)
+    assert (private.supplier_rub,private.retail_rub,private.tokens) == (Decimal("2.90"),Decimal("4.84"),10)
+    assert conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (key,)).fetchone()[0] == original
+    with pytest.raises(ValueError,match="POLZA_IMAGE_DISABLED"):
+        published_image_policy(conn,model_id=NANO_BANANA_ID)
+    with pytest.raises(ValueError,match="POLZA_IMAGE_DISABLED"):
+        quote_image(conn,plan="mini",model_id=NANO_BANANA_ID,now=observed)
+    with pytest.raises(ValueError,match="PLAN_UNAVAILABLE"):
+        quote_closed_nano25(conn,plan="business",now=observed)
+    with pytest.raises(ValueError,match="CATALOG_STALE"):
+        quote_closed_nano25(conn,plan="mini",now=observed + timedelta(hours=7))
+    for fields, reason in (({"enabled":1},"POLZA_IMAGE_DISABLED"), ({"supplierCapRub":"2.89"},"ABOVE_CONFIGURED_PRICE")):
+        conn.execute("UPDATE admin_settings SET value_json=? WHERE key=?", (json.dumps(draft | fields),key))
+        with pytest.raises(ValueError,match=reason):
+            quote_closed_nano25(conn,plan="mini",now=observed)
