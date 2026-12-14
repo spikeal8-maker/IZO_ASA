@@ -129,6 +129,9 @@ def compile_profile(record):
     if motion:
         uploads=["images","videos"]
     if kind=="music" and "uploadUrlList" in params:
+        spec=params["uploadUrlList"]
+        if not (spec.get("min") or 0)<=2<=spec.get("max",2):
+            raise ValueError
         uploads=["audio1","audio2"]
     if kind=="stt":
         uploads=["recording"]
@@ -139,7 +142,8 @@ def compile_profile(record):
         raise ValueError
     if kind in PATHS:
         supported={"chat":{"messages","max_tokens","stream"},"embedding":{"input","encoding_format"},
-                   "tts":{"prompt","text","input","response_format",*defaults},"stt":{"file"},
+                   # Speech API serializes the catalog's prompt alias as input.
+                   "tts":{"prompt","input","response_format",*defaults},"stt":{"file"},
                    "classification":{"state","questions"}}[kind]
         if any(spec.get("required") and key not in supported for key,spec in params.items()):
             raise ValueError

@@ -298,7 +298,7 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `/history` | `history` | 79 | public/optional/review |
 | POST | `/generate` | `generate` | 125 | public/optional/review |
 | POST | `/poll/{ident}` | `poll` | 163 | public/optional/review |
-| GET | `/file/{name}` | `file` | 179 | public/optional/review |
+| GET | `/file/{name}` | `file` | 181 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

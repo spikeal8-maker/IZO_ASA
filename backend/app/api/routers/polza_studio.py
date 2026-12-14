@@ -104,7 +104,7 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             state="failed" if metered and charged==0 and not job.get("polzaCostRub") else "review"
             extra={"polzaCostRub":format(charged,"f")} if charged and not job.get("polzaCostRub") else {}
             return jobs.checkpoint(connect, owner, ident, state, supplier=supplier, **extra)
-        current = jobs.checkpoint(connect, owner, ident, "processing", supplier=supplier)
+        current = jobs.checkpoint(connect, owner, ident, "processing", supplier=supplier,statusFailures=0)
         if result["status"] != "completed" or current["status"] != "processing":
             return current
         try:
@@ -163,7 +163,7 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
     async def poll(request: Request, ident: str):
         owner = session(request)["legacy_user_id"]
         job = lookup(owner, ident)
-        if job["status"]=="submitting":
+        if job["status"] in ("submitting","processing"):
             with closing(connect()) as conn, conn:
                 jobs.recover(conn,owner)
             job=lookup(owner,ident)
@@ -172,7 +172,9 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
             try:
                 job = await accept(client, owner, job, await client.status(job["supplier"]))
             except Exception:
-                raise HTTPException(503, "POLZA_STUDIO_RETRY_STATUS") from None
+                job=jobs.checkpoint(connect,owner,ident,"processing",statusFailure=True)
+                if job["status"]=="processing":
+                    raise HTTPException(503, "POLZA_STUDIO_RETRY_STATUS") from None
         return jobs.visible(job)
 
     @router.get("/file/{name}")

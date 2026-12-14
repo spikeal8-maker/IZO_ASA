@@ -25,7 +25,7 @@ def source(kind):
     if kind=="video":
         params["images"]={"max":1}
     if kind=="tts":
-        params={"voice":{"default":"Zephyr"}}
+        params={"voice":{"default":"Zephyr"},"prompt":{"required":True}}
     return dict(id="fixture/"+kind,type=kind,endpoints=["/api/v1/"+profiles.PATHS.get(kind,"media")],
                 top_provider=dict(name="fixture",parameters=params,pricing=dict(currency="RUB",per_request="6")))
 
@@ -87,7 +87,7 @@ def test_profile_route(studio,kind,monkeypatch):
             assert body["provider"]=={"only":["fixture"],"allow_fallbacks":False,"max_price":{"request":6}}
             if kind=="3d": assert body["input"]["image_url"]==frame
             if kind=="video": assert body["input"]["images"]==[frame]
-            if kind=="tts": assert body["voice"]=="Zephyr"
+            if kind=="tts": assert body["voice"]=="Zephyr" and body["input"]=="hello"
             if kind=="classification": assert body["questions"]["decision"]["instructions"]=="positive?"
         assert counts()==(1,0,95)
         sent.append(path)
@@ -238,6 +238,8 @@ def test_required_and_multiview():
 def test_invalid_required_fields():
     for kind,params in [
         ("tts",{"language":{"required":True}}),
+        ("music",{"uploadUrlList":{"min":3}}),
+        ("music",{"uploadUrlList":{"max":1}}),
         ("3d",{key:{"required":True} for key in profiles.IMAGES}),
         ("video",{"videos":{"required":True},"images":{"min":2}}),
     ]:
@@ -270,3 +272,24 @@ def test_delivery_failure_review(studio):
         assert c.post("/api/admin/polza/studio-review/undelivered",json=dict(
             id=job["id"],reference="RECEIPT-003",supplierCostRub="1")).status_code==200
         assert counts()==(1,0,100)
+
+
+def test_persistent_status_loss(studio):
+    client,_,fake=studio
+    async def submit(job):
+        fake.sends+=1
+        return dict(id="gen_12345678",model=job["model"],status="processing",object="media.generation")
+    async def lost(ident):
+        raise TimeoutError
+    fake.submit=submit
+    fake.status=lost
+    with client() as c:
+        offer,=publish(c,source("image"))
+        command=dict(model=offer["model"],prompt="abc",quote=offer["quote"])
+        job=c.post(BASE+"/generate",json=command).json()
+        for _ in range(5):
+            assert c.post(BASE+"/poll/"+job["id"]).status_code==503
+    with client() as c:
+        assert c.post(BASE+"/poll/"+job["id"]).json()["status"]=="review"
+        assert c.post(BASE+"/generate",json=command).json()["status"]=="review"
+        assert fake.sends==1 and counts()==(1,0,95)

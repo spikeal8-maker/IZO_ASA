@@ -42,7 +42,11 @@ def replay(conn, owner, ident, intent):
 
 def recover(conn, owner):
     # A previous process may have died after committing the hold. Do not retry the POST.
-    cutoff=(datetime.now(timezone.utc)-timedelta(minutes=5)).isoformat()
+    now=datetime.now(timezone.utc)
+    cutoff=(now-timedelta(minutes=5)).isoformat()
+    conn.execute("UPDATE jobs SET status='review' WHERE user_id=? AND provider='polza' "
+                 "AND id GLOB 'pzs_*' AND status='processing' AND created_at<?",
+                 (owner,(now-timedelta(hours=24)).isoformat()))
     conn.execute("UPDATE jobs SET status='review' WHERE user_id=? AND provider='polza' "
                  "AND id GLOB 'pzs_*' AND status='submitting' AND created_at<?",(owner,cutoff))
 
@@ -125,6 +129,10 @@ def checkpoint(connect, owner, ident, state, *, debit=None, **changes):
         old = read(conn, owner, ident)
         if not old:
             raise HTTPException(404, "POLZA_STUDIO_MISSING")
+        if changes.pop("statusFailure",False):
+            changes["statusFailures"]=old.get("statusFailures",0)+1
+            if changes["statusFailures"]>=6:
+                state="review"
         if changes.pop("deliveryFailure",False):
             changes["deliveryAttempts"]=old.get("deliveryAttempts",0)+1
             if changes["deliveryAttempts"]>=3:
