@@ -3,7 +3,7 @@ import { ArrowRight, Copy, KeyRound, Link as LinkIcon, Lock, LogOut, Plus, Save,
 import { changePasswordV2, type AuthStatusV2, type MeV2 } from './authV2'
 import { DEFAULT_TARIFFS, SERVER_MODEL_OPTION, avatarPresets, formatModelCount, modelAccessOption, modelModeOrder, modelPublicInfo, modelReleaseLabel, qualityPresetLabels, qualityPresets, tariffKeys, type ModelModeKey, type ModelOption, type QualityPreset, type TariffConfig, type TariffKey, type TariffModelDefaults, type UserModelAccess } from './profileSupport'
 import { imageTokenVisualKind, profileModelRate, tokenVisualClass, tokenVisualLabel, videoTokenVisualKind } from './tokenVisual'
-import ProfileModelRates from './ProfileModelRates'
+import ProfileChatTextRates from './ProfileChatTextRates'
 import './profileAccount.css'
 
 type ProfileTab = 'profile' | 'tariffs' | 'earn' | 'models'
@@ -944,7 +944,7 @@ export default function ProfilePage({
                   </details>
                 })}
               </div>
-              {me?.internal_user_id && <ProfileModelRates key={me.internal_user_id} accountKey={me.internal_user_id} />}
+              {me?.internal_user_id && <ProfileChatTextRates key={me.internal_user_id} accountKey={me.internal_user_id} />}
               <div className="profile-section-head"><h3>Видеомодели</h3><span>Выберите модели, которые будут видны в видеогенераторе</span></div>
               {videoConfigError && <p className="profile-save-err">{videoConfigError}</p>}
               {!videoConfig && !videoConfigError && <p className="profile-model-loading">Загружаем каталог видеомоделей...</p>}

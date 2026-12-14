@@ -16,6 +16,9 @@ declaredFiles = [
   "tasks/IZO-PROFILE-POLZA-IMAGE-RATES-001.toml",
 ]
 allowedPatterns = [
+  "docs/generated/frontend-map.md",
+  "docs/generated/frontend-map.json",
+  "frontend/src/ProfileChatTextRates.tsx",
 ]
 forbiddenPatterns = [
   ".github/**",
@@ -50,3 +53,18 @@ forbiddenOperations = [
   "No production deploy, settings, live provider requests, real accounts, spending or Git writes by implementation worker.",
 ]
 rollbackBoundary = "Read-only Profile panel only, no data mutation."
+
+[[scopeExpansions]]
+path = "docs/generated/frontend-map.md"
+reason = "Required deterministic frontend map includes the new ProfileModelRates module"
+recordedAtUtc = "2026-12-14T03:26:37.799323Z"
+
+[[scopeExpansions]]
+path = "docs/generated/frontend-map.json"
+reason = "Required deterministic frontend map includes the new ProfileModelRates module"
+recordedAtUtc = "2026-12-14T03:26:38.697941Z"
+
+[[scopeExpansions]]
+path = "frontend/src/ProfileChatTextRates.tsx"
+reason = "Keep account billing rates in the existing profile component and keep the verified generated map stable"
+recordedAtUtc = "2026-12-14T03:27:32.209310Z"
