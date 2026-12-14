@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-POLZA-EDIT-OWNED-SOURCE-002"
+baseSha = "a3769bda4f0a2030ddb82b60acc7242ce42b0975"
+goal = "Connect the closed photo-edit preparation to exactly one authenticated owner's live gallery metadata in isolated fixtures."
+userOutcome = "The future one-photo edit path reads only the chosen picture owned by the signed-in account, not a URL or someone else's file."
+beforeScenario = "Closed edit prep accepts synthetic owned bytes, but has no persisted gallery lookup."
+afterScenario = "An internal service verifies exact active owner image ID, rejects external or unsafe paths, and reads at most 2 MiB from a regular server-owned gallery file."
+nonGoals = [
+  "No router registration, real/gallery personal files in tests, provider fetch, new user exposure, pricing or billing changes.",
+]
+declaredFiles = [
+  "backend/app/services/polza_image_owned_source.py",
+  "backend/test_polza_image_owned_source.py",
+  "tasks/IZO-POLZA-EDIT-OWNED-SOURCE-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "ops/**",
+  "frontend/**",
+  "backend/app/integrations/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 225
+acceptance = [
+  "Only exact persisted owned active gallery image ID, restricted trusted relative URL, 2 MiB max, no symlink, no cross-user, deleted, missing or remote source.",
+  "No raw file paths in errors or output; no public or external wiring.",
+  "Fixture uses real SQLite and synthetic PNG files; explicit Linux verification before any claims.",
+]
+requiredEvidence = [
+  "Synthetic filesystem inputs and SQLite isolation, targeted tests on Linux and Windows guards; no provider/spend.",
+]
+targetedTests = [
+  "backend/test_polza_image_owned_source.py",
+]
+fileGrowthExpectations = [
+  "One small internal service and one focused test module.",
+]
+forbiddenOperations = [
+  "Do not reach actual customer data, provider API, keys, money, settings, deploy or public publish.",
+]
+rollbackBoundary = "Private code only, not registered or deployed."
