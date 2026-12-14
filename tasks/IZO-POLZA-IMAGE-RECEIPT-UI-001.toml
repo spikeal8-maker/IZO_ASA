@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-RECEIPT-UI-001"
+baseSha = "fde3e118a30ad8dd2aff5d93b90acc957f0078dc"
+goal = "Show verified Polza supplier image receipts separately in the CRM dossier."
+userOutcome = "Admins see actual supplier image spend in Finance and Generations; user payments are unchanged."
+beforeScenario = "CRM labels actual expense as OpenRouter and lacks a separate native-RUB image amount."
+afterScenario = "CRM shows known actual amounts, zero and unknown accurately, without blending with cash or margin."
+nonGoals = [
+  "No change to settlement, quoted price, public UI, payment or generation behavior.",
+]
+declaredFiles = [
+  "frontend/src/adminAnalytics.tsx",
+  "frontend/smoke-admin-analytics.mjs",
+  "tasks/IZO-POLZA-IMAGE-RECEIPT-UI-001.toml",
+]
+allowedPatterns = [
+  "frontend/smoke-polza-image-receipt.mjs",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 150
+acceptance = [
+  "Only show the separate Polza native-RUB field; unknown is not a zero; existing OpenRouter and cash totals unchanged.",
+]
+requiredEvidence = [
+  "Existing admin smoke plus exact RUB formatting checks and frontend build.",
+]
+targetedTests = [
+  "frontend/smoke-admin-analytics.mjs",
+]
+fileGrowthExpectations = [
+  "Only small additions in existing dashboard; no layout rewrite.",
+]
+forbiddenOperations = [
+  "No spend or production mutations.",
+]
+rollbackBoundary = "Frontend presentation only; pair release with exact matching analytics backend."
+
+[[scopeExpansions]]
+path = "frontend/smoke-polza-image-receipt.mjs"
+reason = "Validate actual formatter and preserve unrelated existing CRM smoke"
+recordedAtUtc = "2026-12-14T06:10:43.066274Z"
