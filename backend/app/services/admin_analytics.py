@@ -10,9 +10,12 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any, Callable
 
 from fastapi import HTTPException, Request
+
+from .polza_image_receipt_reporting import verified_image_costs
 
 from .admin_analytics_timeline import (
     MOSCOW,
@@ -603,6 +606,8 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
                 local_jobs += 1
                 local_seconds += duration
 
+    image_costs = verified_image_costs(conn, user_id)
+    image_total = sum(image_costs.values(), Decimal(0))
     paid = conn.execute(
         "SELECT COALESCE(SUM(amount),0) amount FROM payments WHERE internal_user_id=? AND status IN ('paid','partially_refunded','refunded')",
         (internal_user_id,),
@@ -626,6 +631,8 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
             "refund_entries": refund_entries,
         },
         "generation_economics": {
+            "polza_image_supplier_cost_rub": format(image_total, "f") if image_costs else None,
+            "polza_image_supplier_receipt_count": len(image_costs),
             "actual_api_cost_usd": round(actual_usd, 6),
             "actual_api_cost_rub": round(actual_rub, 2),
             "actual_api_jobs": actual_jobs,
@@ -820,6 +827,8 @@ def user_history_page(conn: sqlite3.Connection, internal_user_id: str, section: 
         total = _scalar(conn, "SELECT COUNT(*) FROM jobs WHERE user_id=?", (user_id,))
         rows = conn.execute("SELECT id,mode,provider,status,prompt_original,error_message,settings_json,created_at,started_at,completed_at FROM jobs WHERE user_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?", (user_id, limit, offset)).fetchall()
         job_tokens = _token_job_map(conn, user_id)
+        image_ids = [r["id"] for r in rows if r["provider"] == "polza" and r["mode"] == "text_to_image"]
+        image_costs = verified_image_costs(conn, user_id, displayed_job_ids=image_ids) if image_ids else {}
         calibration = _video_cost_calibration(conn)
         image_by_job: dict[str, sqlite3.Row] = {}
         for media_row in conn.execute(
@@ -844,6 +853,9 @@ def user_history_page(conn: sqlite3.Connection, internal_user_id: str, section: 
             preview_id = preview["id"] if preview else None
             elapsed = _elapsed_seconds(r["started_at"] or r["created_at"], r["completed_at"])
             items.append({"id": _short(r["id"]), "job_id": r["id"], "mode": r["mode"], "provider": r["provider"], "provider_kind": "local" if r["provider"] == "comfyui" else "api", "status": r["status"], "model": settings.get("modelProfile") or settings.get("openrouterModel") or settings.get("model") or r["provider"], "prompt": _text(r["prompt_original"], 3000), "error": _text(r["error_message"], 600), "created_at": r["created_at"], "started_at": r["started_at"], "completed_at": r["completed_at"], "elapsed_seconds": elapsed, "tokens": {**tokens, "net": max(0, int(tokens["main"]) + int(tokens["daily"]) - int(tokens["refunded"]))}, "preview_type": preview_type, "preview_url": f"/api/admin/media/{preview_type}/{preview_id}" + ("?variant=thumb" if preview_type == "image" else "") if preview_type and preview_id else None, "preview_width": preview["width"] if preview else None, "preview_height": preview["height"] if preview else None, **_generation_economics(settings, r["status"], provider=r["provider"], mode=r["mode"], elapsed_seconds=elapsed, cost_multiplier=calibration.get(_video_cost_key(settings, r["mode"]), 1.0)), "settings": {key: settings[key] for key in ("aspectRatio", "resolution", "quality", "duration", "steps", "seed") if settings.get(key) is not None}})
+            if r['provider'] == 'polza' and r['mode'] == 'text_to_image':
+                cost = image_costs.get(r['id'])
+                items[-1]['polza_image_supplier_cost_rub'] = format(cost, 'f') if cost is not None else None
     elif section == "finance":
         items = []
         for r in conn.execute("SELECT id,invoice_code,status,currency,total_amount,tokens_total,reason,created_at,issued_at,paid_at,cancelled_at,refunded_at FROM invoices WHERE internal_user_id=?", (internal_user_id,)):

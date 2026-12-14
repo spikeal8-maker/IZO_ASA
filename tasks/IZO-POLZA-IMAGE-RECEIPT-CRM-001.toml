@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-IMAGE-RECEIPT-CRM-001"
+baseSha = "fde3e118a30ad8dd2aff5d93b90acc957f0078dc"
+goal = "Deliver authenticated native-RUB image receipts to the CRM as one API/UI release."
+userOutcome = "Admins see actual supplier image spend separately in Finance, Generations and user history without changing any payment."
+beforeScenario = "Completed Polza receipts do not appear in CRM and OpenRouter numbers miss this supplier."
+afterScenario = "Existing admitted Polza image receipts are attributed once, shown as actual in RUB, with no change to retail or ledger."
+nonGoals = [
+  "No billing, margin, paid QA, supplier calls, new pricing, migration, other modalities or public behavior changes.",
+]
+declaredFiles = [
+  "backend/app/services/admin_analytics.py",
+  "backend/app/services/polza_image_receipt_reporting.py",
+  "backend/test_polza_image_receipt_reporting.py",
+  "frontend/src/adminAnalytics.tsx",
+  "frontend/smoke-polza-image-receipt.mjs",
+  "tasks/IZO-POLZA-IMAGE-RECEIPT-CRM-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 425
+acceptance = [
+  "Use authoritative receipt associated with original job, account, admission and unique supplier id; distinguish exact RUB, zero and unknown.",
+  "Display separate Polza costs without rewriting old credits, sale, cash, refunds, quote or OpenRouter summary.",
+]
+requiredEvidence = [
+  "Focused admin API, desktop and 390px CRM browser, exact Linux union, 50k paged read benchmark and mandatory exact-head CI.",
+]
+targetedTests = [
+  "backend/test_polza_image_receipt_reporting.py",
+  "frontend/smoke-polza-image-receipt.mjs",
+]
+fileGrowthExpectations = [
+  "Combine reviewed source blobs exactly, no incidental rewrites or generated asset edits.",
+]
+forbiddenOperations = [
+  "No paid requests, provider configuration, DB migration or policy mutation.",
+]
+rollbackBoundary = "Presentation and read API only; paired release, code/config rollback preserves DB and files."
