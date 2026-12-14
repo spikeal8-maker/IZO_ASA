@@ -83,7 +83,7 @@ def polza_catalog_row(conn: sqlite3.Connection, public_model_id: str) -> dict[st
 def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str, *, row=None) -> dict[str, Any] | None:
     """Resolve the same verified quote for listing and execution."""
     try:
-        if polza_public_model_id(public_model_id) != public_model_id or not polza_retail_admin.relay_model_allowed(public_model_id):
+        if polza_public_model_id(public_model_id) != public_model_id:
             return None
     except ValueError:
         return None
@@ -91,7 +91,7 @@ def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str,
     if entry is None:
         return None
     catalog_row = row if row is not None else polza_catalog_row(conn, public_model_id)
-    if catalog_row is None:
+    if catalog_row is None or not polza_retail_admin.relay_model_allowed(public_model_id,row=catalog_row):
         return None
     try:
         polza_retail_admin.assert_supplier_floor(catalog_row, {

@@ -13,11 +13,14 @@ import {
   type Direction,
 } from './polzaCatalogBusiness.ts'
 import {
-  costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, parseMarginPercent,
+  costTwoDecimalLabel, formatRubTwoDecimals, mediaEstimate, parseMarginPercent, proposedKopecks,
   suggestedKopeckLabel,
 } from './polzaAdminQuote.ts'
 import { PLANS, publicPolzaId, retailControl, retailUnavailableReason, retailActiveLabel, type RetailPlan, type RetailState } from './polzaRetailPolicy.ts'
 import { withPublishableFirst } from './adminPolzaLoadRecovery.ts'
+import { CatalogSelection } from './PolzaCatalogAccess'
+import { useStudioPolicy, useCatalogAccess } from './useStudioPolicy'
+import { StudioPolicyRow } from './PolzaStudioAdmin'
 import { AdminPolzaQaEstimate } from './AdminPolzaQaEstimate'
 
 export type RetailChange = { enabled?: boolean; plans?: RetailPlan[] }
@@ -34,6 +37,7 @@ interface MatrixProps {
   group: CatalogGroup | 'all'
   onGroupChange: (group: CatalogGroup | 'all') => boolean
   renderMediaRow: (row: CatalogBusinessRow, media: 'image' | 'video') => ReactNode
+  onDirty: (id:string,dirty:boolean)=>void
   mediaDirty: Readonly<Record<string, boolean>>
   renderAccess: (row: CatalogBusinessRow) => ReactNode
   editingToggle: ({ id: string } & RetailChange) | null
@@ -64,7 +68,7 @@ function unitLabel(unit: string): string {
 
 /** Verified supplier cost, read-only; exact precision is preserved in the hover title. */
 function supplierCost(row: CatalogBusinessRow, direction: Direction, displayBase = false): bigint | null {
-  if (!row.pricingVerified || row.quotedUnits?.length) return null
+  if (!row.pricingVerified || (row.quotedUnits?.length && !displayBase)) return null
   if (row.pricingConditional && !(displayBase && 'currency' in row && row.currency === 'RUB' && row.group === 'text' && row.modelType === 'chat')) return null
   const price = direction === 'in' ? row.inputPerMillionRub : row.outputPerMillionRub
   return typeof price === 'string' ? parseRubScaled(providerRubLabel(price)) : null
@@ -99,13 +103,18 @@ function hasIzoControls(row: CatalogBusinessRow, retail: RetailState | null, gro
 }
 
 export function PolzaCatalogMatrix({
-  rows, catalogCurrent, catalogRevision, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
+  rows: currentRows, onDirty, catalogCurrent, catalogRevision, group, onGroupChange, renderMediaRow, mediaDirty, renderAccess, editingToggle, busy, marginInput, onMarginChange, savedMarginBps, marginError, onSaveMargin,
   retail, retailError, onOpenRetail,
 }: MatrixProps) {
   const [search, setSearch] = useState('')
   const [onlyConfigured, setOnlyConfigured] = useState(false)
 
-  const controlled = controlGroups.includes(group as CatalogGroup) || group === 'all'
+  const access = useCatalogAccess(catalogRevision)
+  const [showArchive,setShowArchive] = useState(false)
+  const rows = useMemo(()=>showArchive && access.data ? access.data.archive : currentRows,[access.data,showArchive,currentRows])
+  const studio = useStudioPolicy(catalogRevision, savedMarginBps)
+  const controlled = !!access.data || controlGroups.includes(group as CatalogGroup) || group === 'all' ||
+    rows.some(row=>row.group===group && !!studio.data?.models?.[row.upstreamId]?.revision)
   const marginBps = parseMarginPercent(marginInput)
   const categories = useMemo(() => new Map(groupRows(rows).map((entry) => [entry.group, entry.rows.length])), [rows])
   const otherGroups = [...categories.keys()].filter((item) => !primaryGroups.includes(item))
@@ -113,8 +122,7 @@ export function PolzaCatalogMatrix({
   const grouped = useMemo(() => {
     const matches = filterRows(rows,search)
     const pinned = rows.filter(row => {
-      const media = publishableMedia(row)
-      return row.upstreamId === editingToggle?.id || (media !== null && mediaDirty['polza:' + row.upstreamId])
+      return row.upstreamId === editingToggle?.id || mediaDirty['polza:' + row.upstreamId]
     })
     return groupRows([...matches, ...pinned.filter(row => !matches.includes(row))])
   }, [rows,search,editingToggle?.id,mediaDirty])
@@ -124,8 +132,8 @@ export function PolzaCatalogMatrix({
     const ordered = grouped.map((entry) => ({ group: entry.group, rows: withPublishableFirst(entry.rows, group) }))
     if (!onlyConfigured) return ordered
     return ordered.map((entry) => ({ group: entry.group, rows: entry.rows.filter((row) =>
-      hasIzoControls(row, retail, group) || row.upstreamId === editingToggle?.id) }))
-  }, [grouped, onlyConfigured, retail, group, editingToggle?.id])
+      !!access.data?.selections[row.upstreamId]?.plans.length || !!studio.data?.models?.[row.upstreamId]?.revision || hasIzoControls(row, retail, group) || row.upstreamId === editingToggle?.id) }))
+  }, [grouped, onlyConfigured, retail, group, editingToggle?.id, studio.data, access.data])
   const visibleGroups = useMemo(
     () => (group === 'all' ? shown : shown.filter((entry) => entry.group === group)),
     [shown, group],
@@ -144,6 +152,15 @@ export function PolzaCatalogMatrix({
       </select>}
     </nav>
     <div className="polza-controls polza-matrix-controls">
+      {studio.failed && <button type="button" onClick={()=>studio.reload('')}>Публикация моделей недоступна. Повторить</button>}
+      {access.failed && <button type="button" onClick={access.reload}>Настройки каталога недоступны. Повторить</button>}
+      {!!access.data?.archive.length && <button type="button" aria-pressed={showArchive} disabled={busy||Object.values(mediaDirty).some(Boolean)||!!editingToggle}
+        onClick={()=>{setShowArchive(!showArchive);chooseGroup('all');setSearch('')}}>
+        {showArchive?'К текущим моделям':'Архив ('+access.data.archive.length+')'}</button>}
+      {access.data&&<div style={{flexBasis:'100%'}}>
+        <small>{access.data.autoRefresh?'Автообновление каждые 4 часа':'Автообновление на сервере выключено'} · {access.data.catalogChat?'Чаты из каталога':'Чаты по списку сервера'}</small>
+        <div><small>«Применить» меняет доступ. «Сохранить выбор» запоминает тарифы до подключения модели.</small></div>
+      </div>}
       <label>Поиск модели<input type="search" value={search} maxLength={120} placeholder="название или ID модели"
         aria-label="Поиск по каталогу"
         onChange={(e) => setSearch(e.target.value)} /></label>
@@ -169,7 +186,7 @@ export function PolzaCatalogMatrix({
         <thead><tr>
           <th>Модель · поставщик · дата</th><th className="api-enabled">Показ</th>
           {controlled && <><th aria-label="Тарифы"><div className="tier-checks tier-head">{PLANS.map((plan) => <span key={plan}>{planLabel[plan]}</span>)}</div></th><th>Изменения</th></>}
-          {buySellHeaders(controlled && group !== 'all' && group !== 'image' && group !== 'video')}
+          {buySellHeaders(group === 'text')}
           <th>Состояние цены</th>
         </tr></thead>
         {visibleGroups.map(({ group: entry, rows: entryRows }) => {
@@ -179,12 +196,23 @@ export function PolzaCatalogMatrix({
             <tr className="polza-group-row"><th colSpan={controlled ? 7 : 5} scope="colgroup">{GROUP_LABELS[entry]} ({entryRows.length})</th></tr>
             {shown.map((row) => {
               const media = publishableMedia(row)
-              if (media && (group === media || group === 'all')) {
+              if (!row.archived && media && (group === media || group === 'all')) {
                 const rendered = renderMediaRow(row, media)
                 if (rendered) return rendered
               }
-              const editor = renderAccess(row)
-              return <MatrixRow key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} controlled={controlled}
+              const selection=access.data?.selections[row.upstreamId]
+              const studioEntry = studio.data?.models?.[row.upstreamId]
+              if (!row.archived && studioEntry?.revision && studio.data && (studioEntry.quote || studioEntry.enabled)) return <StudioPolicyRow key={row.upstreamId+studioEntry.revision}
+                entry={studioEntry} name={row.name} model={row.upstreamId} runtime={studio.data.runtime}
+                busy={busy} reload={studio.reload} rates={<CatalogSupplierRates row={row}/>} onDirty={onDirty}
+                selection={!studioEntry.enabled&&!studioEntry.plans.length?selection:undefined} />
+              const pending=selection && (row.archived || (!!studio.data && (retailControl(row,retail)==='none' && (row.group!=='text'||retail)))) ?
+                <CatalogSelection key={selection.revision} row={row} saved={selection} busy={busy} onDirty={onDirty} update={access.update}/> : null
+              const restore=selection?.enabled && !retail?.rows[publicPolzaId(row.upstreamId)] && retailControl(row,retail)==='full'
+              const editor = <>{restore && editingToggle?.id!==row.upstreamId && <button type="button" disabled={busy}
+                onClick={()=>onOpenRetail(row,{enabled:true,plans:selection.plans.filter((t):t is RetailPlan=>PLANS.includes(t as RetailPlan))})}>
+                Взять сохранённый выбор · {selection.plans.join(', ')}</button>}{renderAccess(row)}</>
+              return <MatrixRow pending={pending} key={row.upstreamId} row={row} busy={busy} marginBps={catalogCurrent ? marginBps : null} controlled={controlled}
                 catalogRevision={catalogRevision}
                 retail={retail} retailError={retailError} onOpenRetail={onOpenRetail}
                 change={editingToggle?.id === row.upstreamId ? editingToggle : undefined} editor={editor} />
@@ -196,7 +224,8 @@ export function PolzaCatalogMatrix({
   </section>
 }
 
-function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, controlled, catalogRevision }: {
+function MatrixRow({ pending, row, busy, marginBps, retail, retailError, onOpenRetail, change, editor, controlled, catalogRevision }: {
+  pending: ReactNode
   row: CatalogBusinessRow
   change?: RetailChange
   editor: ReactNode
@@ -217,14 +246,15 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
   const mediaUnits = (row.quotedUnits ?? []).map((quoted) => ({
     quoted, estimate: mediaEstimate(row, quoted.unit, marginBps),
   }))
-  const tokenPrices = !mediaUnits.length && (row.group === 'text' || typeof row.inputPerMillionRub === 'string' || typeof row.outputPerMillionRub === 'string')
+  const tokenPrices = (row.group === 'text' || typeof row.inputPerMillionRub === 'string' || typeof row.outputPerMillionRub === 'string')
   return <tr>
     <td className="polza-cell-model">
       <strong>{row.name && row.name !== row.upstreamId ? row.name : row.upstreamId}</strong>
       {row.name && row.name !== row.upstreamId && <small>{row.upstreamId}</small>}
       <small>{makerLabel(row)} · {catalogDateLabel(row)}</small>
+      {row.archivedAt&&<small>Последнее обновление {row.archivedAt.slice(0,10)}</small>}
     </td>
-    <td className="api-enabled">{control === 'full' && retail ? <div className="polza-cell-active">
+    {pending ?? <><td className="api-enabled">{control === 'full' && retail ? <div className="polza-cell-active">
       <label className="polza-publish-toggle">
         <input type="checkbox" checked={change?.enabled ?? entry?.enabled === true} disabled={busy} aria-label={'На сайте: ' + row.name}
           onChange={(event) => onOpenRetail(row, { enabled: event.target.checked })} />
@@ -242,16 +272,17 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
         aria-label={`Тариф ${plan}: ${row.name}`} onChange={(event) => onOpenRetail(row, { plans: event.target.checked
           ? [...activePlans, plan] : activePlans.filter((current) => current !== plan) })} /><span>{planLabel[plan]}</span></label>
     )}</div> : <span className="polza-margin-unavailable" title={retailError}>—</span>}</td>
-    <td>{editor ?? <small className="polza-margin-unavailable">—</small>}</td></>}
+    <td>{editor ?? <small className="polza-margin-unavailable">—</small>}</td></>}</>}
     <td className="polza-cell-buy">
       <small className="polza-phone-price-title">Покупаем</small>
       {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
         <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {buySellCell(row, direction)}
-      </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
+      </div>) : null}
+      {mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span title={estimate ? providerRubLabel(quoted.amount) + ' ₽' : undefined}>
-          {costTwoDecimalLabel(estimate?.costScaled ?? null) ?? '—'}
+          {costTwoDecimalLabel(estimate?.costScaled ?? parseRubScaled(providerRubLabel(quoted.amount))) ?? '—'}
         </span> <small>{unitLabel(quoted.unit)}</small>
-      </div>) : !row.catalogSupplierRates?.length ? '—' : null}
+      </div>) : !tokenPrices && !row.catalogSupplierRates?.length ? '—' : null}
       <CatalogSupplierRates row={row} />
     </td>
     <td className="polza-cell-sell">
@@ -261,7 +292,8 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
         {estimate?.suggested && <small className="polza-cell-sell-note">ориентир · не подключена</small>}
-      </div>) : <ImageResolutionPreview row={row} marginBps={marginBps} catalogRevision={catalogRevision} busy={busy} />}
+      </div>) : pending && row.catalogSupplierRates?.length && !row.catalogResolutionExample && marginBps!==null ?
+        <CatalogSupplierRates row={row} margin={marginBps}/> : <ImageResolutionPreview row={row} marginBps={marginBps} catalogRevision={catalogRevision} busy={busy} />}
     </td>
     <td><span className={state.ok ? '' : 'polza-margin-unavailable'}
       title={state.ok ? 'Цена подтверждена каталогом' : 'Цена не подтверждена или условная'}>{state.text}</span></td>
@@ -285,6 +317,7 @@ const SUPPLIER_RATE_UNITS: Record<string, string> = {
   input_cache_read_per_million: 'за 1 млн токенов чтения кэша',
   input_cache_write_per_million: 'за 1 млн токенов записи в кэш',
   input_audio_cache_per_million: 'за 1 млн единиц аудиокэша',
+  tier_max_images: 'за единицу max_images',
   tier_parameter: 'по параметрам',
   tier_duration: 'с учётом длительности',
   tier_input_output_duration: 'с учётом входной и выходной длительности',
@@ -311,20 +344,27 @@ function ImageResolutionPreview({ row, marginBps, catalogRevision, busy }: {
   </details>
 }
 
-export function CatalogSupplierRates({ row }: { row: CatalogBusinessRow }) {
+export function CatalogSupplierRates({ row, margin }: { row: CatalogBusinessRow; margin?:bigint }) {
   const rates = (Array.isArray(row.catalogSupplierRates) ? row.catalogSupplierRates : []).flatMap(entry => {
     const value = typeof entry?.amount === 'string' ? parseRubScaled(providerRubLabel(entry.amount)) : null
     const unit = entry && Object.hasOwn(SUPPLIER_RATE_UNITS, entry.unit) ? SUPPLIER_RATE_UNITS[entry.unit].replace(/^₽ /, '') : null
-    return value !== null && unit && Array.isArray(entry.conditions) ? [{ ...entry, value, unit }] : []
+    if(value===null||!unit||!Array.isArray(entry.conditions))return []
+    if(margin===undefined)return [{...entry,value,unit}]
+    const cents=proposedKopecks(value,margin)
+    if(cents===null)return []
+    const amount=String(cents/100n)+'.'+String(cents%100n).padStart(2,'0')
+    return [{...entry,amount,value:cents*1000000n,unit}]
   })
   if (!rates.length) return null
+  const note=margin===undefined?'':'Ориентир · '
   const describe = (entry: typeof rates[number]) =>
-    <span title={providerRubLabel(entry.amount) + ' ₽'}>{formatRubTwoDecimals(entry.value)} <small>{entry.unit}{entry.conditions.length ? ' · ' + entry.conditions.join(', ') : ''}</small></span>
-  if (rates.length === 1) return <div className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}>{describe(rates[0])}</div>
+    <span title={providerRubLabel(entry.amount) + ' ₽'}>{providerRubLabel(entry.amount)} ₽ <small>{entry.unit}{entry.conditions.length ? ' · ' + entry.conditions.map(condition=>condition
+        .replace('min_prompt_tokens=', 'вход от ').replace('utc_start=', 'начало UTC ').replace('utc_end=', 'конец UTC ')).join(', ') : ''}</small></span>
+  if (rates.length === 1) return <div className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}>{note}{describe(rates[0])}</div>
   const group = rates.filter(r => r.unit === rates[0].unit)
   const low = group.reduce((v,r) => r.value < v ? r.value : v, group[0].value)
   const high = group.reduce((v,r) => r.value > v ? r.value : v, group[0].value)
-  return <details className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}><summary>{group.length === rates.length
+  return <details className="polza-supplier-rates" style={{ whiteSpace: 'normal', maxWidth: '24rem' }}><summary>{note}{group.length === rates.length
     ? (low === high ? formatRubTwoDecimals(low) : formatRubTwoDecimals(low) + ' – ' + formatRubTwoDecimals(high))
     : 'Ставки каталога'} · {rates.length}</summary>
     {rates.map((entry, index) => <div key={index}>{describe(entry)}</div>)}

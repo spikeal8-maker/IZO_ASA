@@ -7,7 +7,7 @@ from decimal import Decimal
 from ..integrations.polza import _rub_amount
 
 # Increment when new catalogue-only observation fields must be populated promptly.
-OBSERVATION_VERSION = 1
+OBSERVATION_VERSION = 3
 
 _FIELDS = ("prompt_per_million", "completion_per_million", "image_input_per_million",
            "image_output_per_million", "audio_per_million", "internal_reasoning_per_million",
@@ -52,6 +52,7 @@ def _agreed_tiers(blocks):
 def _tiers(pricing):
     scale = ("tier_input_output_duration" if pricing.get("billingUnit") == "input_output_duration"
              else "tier_duration" if pricing.get("unitParam") == "duration"
+             else "tier_max_images" if pricing.get("unitParam") == "max_images"
              else "tier_parameter")
     tiers = pricing.get("tiers")
     if not isinstance(tiers, list):
@@ -130,6 +131,25 @@ def _video_duration_example(model, pricing, supplemental):
             "rates": [{"resolution": key[0].split("=")[1], "rubPerSecond": conditions[key]} for key in expected]}
 
 
+def _override_rates(blocks):
+    overrides = [block["overrides"] for block in blocks if "overrides" in block]
+    if not overrides or not isinstance(overrides[0], list) or any(t != overrides[0] for t in overrides):
+        return
+    for rule in overrides[0][:64]:
+        if not isinstance(rule, dict):
+            continue
+        keys = set(rule).difference(_FIELDS)
+        if keys not in ({"min_prompt_tokens"}, {"utc_start", "utc_end"}):
+            continue
+        if not all(type(rule[k]) is int and 0 <= rule[k] < 10**12 for k in keys):
+            continue
+        for unit in _FIELDS:
+            amount = _amount(rule.get(unit))
+            if amount is not None:
+                yield {"unit": unit, "amount": amount,
+                       "conditions": [f"{k}={rule[k]}" for k in sorted(keys, reverse=True)]}
+
+
 def with_catalog_supplier_rates(payload, normalized):
     """Keep supplemental observations distinct from quotedUnits and all sale logic."""
     raw_by_id = {}
@@ -140,6 +160,12 @@ def with_catalog_supplier_rates(payload, normalized):
         row["catalogObservationVersion"] = OBSERVATION_VERSION
         raw = raw_by_id.get(row["upstreamId"], {})
         blocks = _rub_blocks(raw)
+        if (row.get("modelType")=="chat" and row.get("outputModalities")==["text"]
+                and raw.get("endpoints")==["/api/v1/chat/completions"] and not raw.get("disabled")
+                and isinstance(raw.get("top_provider"),dict) and not raw["top_provider"].get("disabled") and len(blocks)==1
+                and row.get("pricingVerified") and not row.get("pricingConditional") and not row.get("quotedUnits")
+                and not any(k in blocks[0] for k in ("internal_reasoning_per_million","tiers","overrides"))):
+            row["catalogChatRoute"] = True
         normalized_units = {entry["unit"] for entry in row.get("quotedUnits") or []}
         known_pair = row.get("pricingVerified") is True
         supplemental = []
@@ -151,6 +177,7 @@ def with_catalog_supplier_rates(payload, normalized):
             if amount is not None:
                 supplemental.append({"unit": unit, "amount": amount, "conditions": []})
         supplemental.extend(_agreed_tiers(blocks))
+        supplemental.extend(_override_rates(blocks))
         if supplemental:
             row["catalogSupplierRates"] = supplemental
             example = _image_resolution_example(raw, blocks, supplemental)

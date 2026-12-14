@@ -1,3 +1,4 @@
+import PolzaStudio from './PolzaStudio'
 import { recoverProviderCatalogue, studioUpgradePlanLabel } from './profileSupport'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
@@ -578,9 +579,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       resolution: nextResolution,
       aspectRatio: nextAspectRatio,
       generateAudio: model.generateAudio !== false && generateAudio,
-      firstFrame: firstFrame || null,
-      lastFrame: lastFrame || null,
-      references,
+      firstFrame: mode === 'image_to_video' || mode === 'first_last_frame' ? firstFrame || null : null,
+      lastFrame: mode === 'first_last_frame' ? lastFrame || null : null,
+      references: mode === 'reference_to_video' ? references : [],
     }
   }, [aspectRatio, duration, firstFrame, generateAudio, lastFrame, mode, references, resolution])
   const selectedIsPolza = selectedModel?.id === POLZA_VIDEO
@@ -1037,6 +1038,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
             {MODE_META.map((item) => <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? 'active' : ''} onClick={() => selectMode(item.id)}><strong>{item.label}</strong><small>{item.note}</small></button>)}
           </div>
 
+          {(mode==='image_to_video'||mode==='text_to_video') && accountId && <PolzaStudio kind="video" textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
+          {mode==='image_to_video' && !loading && !models.length && sourceInputs('desktop')}
           {loading ? <div className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
           {sourceInputs('desktop')}
 

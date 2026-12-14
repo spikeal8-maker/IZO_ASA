@@ -83,6 +83,8 @@
         "frontend/src/DesktopAudioWorkspace.tsx",
         "frontend/src/HistoryVideoPreview.tsx",
         "frontend/src/PaintWorkbench.tsx",
+        "frontend/src/PolzaInputs.tsx",
+        "frontend/src/PolzaStudio.tsx",
         "frontend/src/ProfileChatTextRates.tsx",
         "frontend/src/ProfilePage.tsx",
         "frontend/src/RuntimeBoundary.tsx",
@@ -180,6 +182,7 @@
         "/api/phone/chat/stream",
         "/api/phone/chat/threads",
         "/api/phone/v1/jobs?active=${active}",
+        "/api/polza/studio/",
         "/api/tariffs",
         "/api/tools/improve-prompt",
         "/api/tools/transcribe",
@@ -194,6 +197,7 @@
         "/api/video/polza/offer"
       ],
       "css": [
+        "frontend/src/PolzaStudio.css",
         "frontend/src/authV2.css",
         "frontend/src/desktopAudioWorkspace.css",
         "frontend/src/desktopChat/desktopChat.css",
@@ -229,6 +233,8 @@
         "frontend/src/AdminLocalVideoStatus.tsx",
         "frontend/src/AdminPolzaImagePolicy.tsx",
         "frontend/src/AdminPolzaQaEstimate.tsx",
+        "frontend/src/PolzaCatalogAccess.tsx",
+        "frontend/src/PolzaStudioAdmin.tsx",
         "frontend/src/adminAnalytics.tsx",
         "frontend/src/adminApi.ts",
         "frontend/src/adminBots.tsx",
@@ -264,15 +270,18 @@
         "frontend/src/profileSupport.ts",
         "frontend/src/releaseIdentity.ts",
         "frontend/src/resolutionPolicy.ts",
-        "frontend/src/runtimeContracts.ts"
+        "frontend/src/runtimeContracts.ts",
+        "frontend/src/useStudioPolicy.ts"
       ],
       "hooks": [
         "useAuthV2",
         "useCallback",
+        "useCatalogAccess",
         "useEffect",
         "useMemo",
         "useRef",
         "useState",
+        "useStudioPolicy",
         "useSyncExternalStore"
       ],
       "api": [
@@ -308,6 +317,8 @@
         "frontend/src/HistoryVideoPreview.tsx",
         "frontend/src/LegacyApp.tsx",
         "frontend/src/PaintWorkbench.tsx",
+        "frontend/src/PolzaInputs.tsx",
+        "frontend/src/PolzaStudio.tsx",
         "frontend/src/ProfileChatTextRates.tsx",
         "frontend/src/ProfilePage.tsx",
         "frontend/src/RuntimeBoundary.tsx",
@@ -451,6 +462,7 @@
         "/api/phone/chat/stream",
         "/api/phone/chat/threads",
         "/api/phone/v1/jobs?active=${active}",
+        "/api/polza/studio/",
         "/api/tariffs",
         "/api/tools/improve-prompt",
         "/api/tools/transcribe",
@@ -467,6 +479,7 @@
         "/api/video/polza/offer"
       ],
       "css": [
+        "frontend/src/PolzaStudio.css",
         "frontend/src/adminTextModelCatalog.css",
         "frontend/src/authV2.css",
         "frontend/src/crmDossier.css",

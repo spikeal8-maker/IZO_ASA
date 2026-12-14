@@ -25,6 +25,9 @@ const errors: Record<string,string> = {
 }
 // Runtime-only blocker notes; independent of price, margin and saved visibility.
 const runtimeNotes: Record<string,string> = {
+  image_disabled:'Обработка изображений выключена',
+  key_missing:'Ключ Polza не настроен',
+  qa_only:'Доступ только тестовому аккаунту',
   worker_disabled:'Видеогенерация не включена',
   sales_disabled:'Продажи видео выключены',
   relay_not_ready:'Подключение не готово',
@@ -134,7 +137,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         setNotice(errors[reply?.detail]||'Настройки не сохранены.')
         return
       }
-      setEditor({state:reply,draft:reply.policy,catalogue:catalogRevision});setNotice('Настройки сохранены.')
+      setEditor({state:{...reply,runtimeState:reply.runtimeState??state.runtimeState},draft:reply.policy,catalogue:catalogRevision});setNotice('Настройки сохранены.')
     }catch{setNotice('Не удалось подтвердить сохранение.')}
     finally{running.current=false;setSaving(false);setPolicyAttempt(attempt=>attempt+1)}
   }
@@ -147,7 +150,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     setPolicyLoad('loading')
     setPolicyAttempt(attempt=>attempt+1)
   }
-  const runtimeNote=video&&state?.runtimeState&&Object.hasOwn(runtimeNotes,state.runtimeState)
+  const runtimeNote=state?.runtimeState&&Object.hasOwn(runtimeNotes,state.runtimeState)
     ? runtimeNotes[state.runtimeState] : undefined
   const buying=cost===null ? null : formatRubTwoDecimals(cost)
   const sale=parseRubScaled(price), saved=parseRubScaled(current)
@@ -177,7 +180,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>
       {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}
       {video && <VideoDurationPreview row={row} margin={margin} />}</td>
-    <td><span>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?(video&&runtimeNote?'Показ настроен':'Показ включён'):'Показ выключен'}</span>
+    <td><span>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?(runtimeNote?'Показ настроен':'Показ включён'):'Показ выключен'}</span>
       {runtimeNote&&<small className="polza-retail-status">{runtimeNote}</small>}</td>
   </tr>
 }

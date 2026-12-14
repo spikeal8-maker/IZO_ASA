@@ -50,6 +50,7 @@ import { applyClientSeo } from './seo'
 import ResilientRegion from './RuntimeBoundary'
 import HistoryVideoPreview from './HistoryVideoPreview'
 import OfficialSocialLinks from './studio/OfficialSocialLinks'
+import PolzaStudio from './PolzaStudio'
 import PolzaImageOffer from './studio/PolzaImageOffer'
 import { boundedStudioRead, exactStudioResult, pollStudioImageJob, studioJobPollError } from './studio/studioJobPolling'
 import { useProfileAuthNavigation } from './useProfileAuthNavigation'
@@ -2756,6 +2757,7 @@ export default function NewStudio(): ReactElement {
           </div>
           {formatAutoNotice && <div className="format-auto-note">{formatAutoNotice}</div>}
         </section>
+        {studioMode === 'text' && authStatus === 'authed' && mediaStudio('image')}
         {studioMode === 'text' && authStatus === 'authed' && me?.internal_user_id && <PolzaImageOffer key={me.internal_user_id} account={me.internal_user_id} prompt={prompts.text} disabled={isSubmitting || jobActive} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }} onAccepted={(created) => { setJobMode('text'); setHistoryVideoPreview(null); setResultUrl(undefined); setResultSource(undefined); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />}
         <section className="form-section quality-section">
           <div className="section-title studio-model-title">
@@ -3200,20 +3202,9 @@ export default function NewStudio(): ReactElement {
     </main>
   )
 
-  const placeholderStudio = (title: string, note: string) => (
-    <div className="iv3-placeholder">
-      <img className="iv3-preview-placeholder-bg" src={previewPlaceholderUrl} alt="" aria-hidden="true" />
-      <span className="iv3-preview-placeholder-vignette" aria-hidden="true"></span>
-      <div className="iv3-placeholder-card">
-        <span className="iv3-preview-empty-mark" aria-hidden="true">✦</span>
-        <h2>{title}</h2>
-        <p>{note}</p>
-        <button className="iv3-placeholder-cta" type="button" onClick={() => setTab('text')}>
-          Перейти в «По тексту»
-        </button>
-      </div>
-    </div>
-  )
+  function mediaStudio(kind: 'image' | 'music' | '3d') {
+    return <PolzaStudio kind={kind} account={me?.internal_user_id || undefined} signIn={() => setAuthOpen(true)} refresh={() => void refreshAuthStateV2()} />
+  }
 
   const topbarAvatarSrc = userMediaUrl(acct.avatarUrl)
   const profileAvatarSrc = userMediaUrl(avatarUrl)
@@ -3665,13 +3656,13 @@ export default function NewStudio(): ReactElement {
           ) : tab === 'video' ? (
             <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio accountId={me?.internal_user_id || undefined} authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
           ) : tab === 'audio' ? (
-            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем звуковую студию…</div></div>}><DesktopAudioWorkspace authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)} /></Suspense>
+            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем звуковую студию…</div></div>}><DesktopAudioWorkspace authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)}>{mediaStudio('music')}</DesktopAudioWorkspace></Suspense>
           ) : tab === '3d' ? (
-            placeholderStudio('3D', 'Создание 3D-моделей появится в этом разделе.')
+            mediaStudio('3d')
           ) : tab === 'chat' ? (
-            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Открываем чат…</div></div>}><DesktopChatWorkspace authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)} onNavigate={(path) => setTab(path === '/image' ? 'text' : path === '/video' ? 'video' : path === '/audio' ? 'audio' : '3d')} /></Suspense>
+            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Открываем чат…</div></div>}><DesktopChatWorkspace accountId={me?.internal_user_id || undefined} authed={authStatus === 'authed'} onRequireAuth={() => setAuthOpen(true)} onNavigate={(path) => setTab(path === '/image' ? 'text' : path === '/video' ? 'video' : path === '/audio' ? 'audio' : '3d')} /></Suspense>
           ) : (
-            placeholderStudio('Изображение', 'Выберите способ работы с изображением.')
+            <p>Выберите способ работы с изображением.</p>
           )}
         </div>
         {view === 'tabs' && (tab === 'text' || tab === 'i2i' || tab === 'edit' || tab === 'paint') && (

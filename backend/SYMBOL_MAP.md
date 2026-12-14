@@ -8,7 +8,7 @@ Source: `backend/main.py`
 
 - Functions: 680
 - Classes: 75
-- Routes: 277
+- Routes: 288
 
 Auth policy is a conservative static hint. Every `REVIEW` row must be checked in code and tests.
 
@@ -218,22 +218,23 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | POST | `/social/telegram/test-delivery-v2` | `test_telegram_delivery` | 479 | public/optional/review |
 | POST | `/social/max/test-delivery-v2` | `test_max_delivery` | 515 | public/optional/review |
 | POST | `/social/vk/test-delivery-v2` | `test_vk_delivery` | 550 | public/optional/review |
-| GET | `/api/admin/bots/config-v2` | `admin_bots_config_v2` | 330 | admin |
-| GET | `/api/admin/bots/status-v2` | `admin_bots_status_v2` | 346 | admin |
-| PUT | `/api/admin/bots/config-v2` | `admin_bots_save_config_v2` | 419 | admin |
-| PUT | `/api/admin/bots/telegram/token-v2` | `admin_bots_telegram_token_v2` | 456 | REVIEW: admin route without detected gate |
-| PUT | `/api/admin/bots/max/token-v2` | `admin_bots_max_token_v2` | 460 | REVIEW: admin route without detected gate |
-| DELETE | `/api/admin/bots/telegram/token-v2` | `admin_bots_delete_telegram_token_v2` | 464 | REVIEW: admin route without detected gate |
-| DELETE | `/api/admin/bots/max/token-v2` | `admin_bots_delete_max_token_v2` | 468 | REVIEW: admin route without detected gate |
-| POST | `/api/admin/bots/telegram/verify-v2` | `admin_bots_verify_telegram_v2` | 472 | REVIEW: admin route without detected gate |
-| POST | `/api/admin/bots/max/verify-v2` | `admin_bots_verify_max_v2` | 476 | REVIEW: admin route without detected gate |
-| POST | `/api/admin/bots/telegram/webhook-secret-v2` | `admin_bots_telegram_webhook_secret_v2` | 480 | REVIEW: admin route without detected gate |
-| POST | `/api/admin/bots/max/webhook-secret-v2` | `admin_bots_max_webhook_secret_v2` | 484 | REVIEW: admin route without detected gate |
-| POST | `/api/admin/bots/telegram/set-webhook-v2` | `admin_bots_set_telegram_webhook_v2` | 488 | admin |
-| POST | `/api/admin/bots/telegram/delete-webhook-v2` | `admin_bots_delete_telegram_webhook_v2` | 509 | admin |
-| POST | `/api/admin/bots/telegram/configure-v2` | `admin_bots_configure_telegram_v2` | 524 | admin |
-| POST | `/api/admin/bots/max/set-webhook-v2` | `admin_bots_set_max_webhook_v2` | 544 | admin |
-| POST | `/api/admin/bots/max/delete-webhook-v2` | `admin_bots_delete_max_webhook_v2` | 567 | admin |
+| PUT | `/api/admin/bots/website-login` | `set_website_login` | 340 | admin |
+| GET | `/api/admin/bots/config-v2` | `admin_bots_config_v2` | 355 | admin |
+| GET | `/api/admin/bots/status-v2` | `admin_bots_status_v2` | 374 | admin |
+| PUT | `/api/admin/bots/config-v2` | `admin_bots_save_config_v2` | 447 | admin |
+| PUT | `/api/admin/bots/telegram/token-v2` | `admin_bots_telegram_token_v2` | 484 | REVIEW: admin route without detected gate |
+| PUT | `/api/admin/bots/max/token-v2` | `admin_bots_max_token_v2` | 488 | REVIEW: admin route without detected gate |
+| DELETE | `/api/admin/bots/telegram/token-v2` | `admin_bots_delete_telegram_token_v2` | 492 | REVIEW: admin route without detected gate |
+| DELETE | `/api/admin/bots/max/token-v2` | `admin_bots_delete_max_token_v2` | 496 | REVIEW: admin route without detected gate |
+| POST | `/api/admin/bots/telegram/verify-v2` | `admin_bots_verify_telegram_v2` | 500 | REVIEW: admin route without detected gate |
+| POST | `/api/admin/bots/max/verify-v2` | `admin_bots_verify_max_v2` | 504 | REVIEW: admin route without detected gate |
+| POST | `/api/admin/bots/telegram/webhook-secret-v2` | `admin_bots_telegram_webhook_secret_v2` | 508 | REVIEW: admin route without detected gate |
+| POST | `/api/admin/bots/max/webhook-secret-v2` | `admin_bots_max_webhook_secret_v2` | 512 | REVIEW: admin route without detected gate |
+| POST | `/api/admin/bots/telegram/set-webhook-v2` | `admin_bots_set_telegram_webhook_v2` | 516 | admin |
+| POST | `/api/admin/bots/telegram/delete-webhook-v2` | `admin_bots_delete_telegram_webhook_v2` | 537 | admin |
+| POST | `/api/admin/bots/telegram/configure-v2` | `admin_bots_configure_telegram_v2` | 552 | admin |
+| POST | `/api/admin/bots/max/set-webhook-v2` | `admin_bots_set_max_webhook_v2` | 572 | admin |
+| POST | `/api/admin/bots/max/delete-webhook-v2` | `admin_bots_delete_max_webhook_v2` | 595 | admin |
 | GET | `/api/platforms` | `platforms` | 136 | public/optional/review |
 | GET | `/api/bots/status` | `bots_status` | 141 | public/optional/review |
 | POST | `/api/bots/local-command` | `bots_local_command` | 145 | public/optional/review |
@@ -272,22 +273,32 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | GET | `` | `phone_jobs` | 31 | user |
 | GET | `/{job_id}` | `phone_job` | 44 | user |
 | GET | `/platform` | `phone_platform` | 23 | user |
-| GET | `/settings` | `settings` | 127 | public/optional/review |
-| PUT | `/target-margin` | `set_target_margin` | 134 | public/optional/review |
-| PUT | `/key` | `save` | 150 | public/optional/review |
-| DELETE | `/key` | `remove` | 167 | public/optional/review |
-| POST | `/key/check` | `check` | 179 | public/optional/review |
-| GET | `/health` | `health_status` | 185 | public/optional/review |
-| PUT | `/pricing` | `save_pricing` | 192 | public/optional/review |
-| GET | `/catalog` | `catalog` | 224 | public/optional/review |
-| POST | `/catalog/refresh` | `catalog_refresh` | 233 | public/optional/review |
-| GET | `/qa-image-estimate` | `qa_image_estimate` | 313 | public/optional/review |
-| GET | `/image-policy` | `get_image_policy` | 345 | public/optional/review |
-| PUT | `/image-policy` | `put_image_policy` | 355 | public/optional/review |
-| GET | `/video-policy` | `get_video_policy` | 394 | public/optional/review |
-| PUT | `/video-policy` | `put_video_policy` | 403 | public/optional/review |
-| GET | `/retail` | `get_retail` | 427 | public/optional/review |
-| PUT | `/retail` | `put_retail` | 438 | public/optional/review |
+| GET | `/settings` | `settings` | 129 | public/optional/review |
+| PUT | `/target-margin` | `set_target_margin` | 136 | public/optional/review |
+| PUT | `/key` | `save` | 152 | public/optional/review |
+| DELETE | `/key` | `remove` | 169 | public/optional/review |
+| POST | `/key/check` | `check` | 181 | public/optional/review |
+| GET | `/health` | `health_status` | 187 | public/optional/review |
+| PUT | `/pricing` | `save_pricing` | 194 | public/optional/review |
+| GET | `/catalog` | `catalog` | 226 | public/optional/review |
+| POST | `/catalog/refresh` | `catalog_refresh` | 235 | public/optional/review |
+| GET | `/catalog-access` | `get_catalog_access` | 260 | public/optional/review |
+| PUT | `/catalog-access` | `set_catalog_access` | 271 | public/optional/review |
+| GET | `/studio-policy` | `get_studio` | 282 | public/optional/review |
+| PUT | `/studio-policy` | `save_studio` | 292 | public/optional/review |
+| POST | `/studio-review/undelivered` | `resolve_studio` | 302 | public/optional/review |
+| GET | `/qa-image-estimate` | `qa_image_estimate` | 375 | public/optional/review |
+| GET | `/image-policy` | `get_image_policy` | 407 | public/optional/review |
+| PUT | `/image-policy` | `put_image_policy` | 428 | public/optional/review |
+| GET | `/video-policy` | `get_video_policy` | 467 | public/optional/review |
+| PUT | `/video-policy` | `put_video_policy` | 476 | public/optional/review |
+| GET | `/retail` | `get_retail` | 500 | public/optional/review |
+| PUT | `/retail` | `put_retail` | 511 | public/optional/review |
+| GET | `/offers` | `offers` | 69 | public/optional/review |
+| GET | `/history` | `history` | 79 | public/optional/review |
+| POST | `/generate` | `generate` | 125 | public/optional/review |
+| POST | `/poll/{ident}` | `poll` | 163 | public/optional/review |
+| GET | `/file/{name}` | `file` | 181 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

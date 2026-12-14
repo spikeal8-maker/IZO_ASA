@@ -1,0 +1,68 @@
+# Optional isolated Polza studio transport; no ports, no secrets stored in Compose.
+services:
+  polza-studio:
+    profiles: [polza-studio]
+    image: ${IZO_POLZA_STUDIO_RELAY_IMAGE:?verified local Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /polza_studio_relay.py]
+    user: "10014:10001"
+    environment:
+      POLZA_STUDIO_RELAY_ENABLE: "${IZO_POLZA_STUDIO_RELAY_ENABLE:-0}"
+      IZO_POLZA_VIDEO_SALES_ENABLED: "${IZO_POLZA_VIDEO_SALES_ENABLED:-0}"
+      IZO_POLZA_STUDIO_I2V_ENABLED: "${IZO_POLZA_STUDIO_I2V_ENABLED:-0}"
+      IZO_POLZA_CHAT_CATALOG_ENABLED: "${IZO_POLZA_CHAT_CATALOG_ENABLED:-0}"
+    networks: [polza-studio-egress]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 16
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_PROFILES_FILE:?verified source required}
+        target: /polza_profiles.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_TOOL_TRANSPORT_FILE:?verified source required}
+        target: /polza_tool_transport.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_CATALOG_RELAY_FILE:?verified source required}
+        target: /polza_catalog_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_IMAGE_RELAY_FILE:?shared verified transport source required}
+        target: /polza_image_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_STUDIO_RELAY_FILE:?verified sidecar source required}
+        target: /polza_studio_relay.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${IZO_POLZA_STUDIO_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-studio
+        bind:
+          create_host_path: false
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-studio/polza-studio.sock"); s.sendall(b"GET /healthz HTTP/1.0\r\nHost: polza-studio.invalid\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"200"'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+networks:
+  polza-studio-egress: {}

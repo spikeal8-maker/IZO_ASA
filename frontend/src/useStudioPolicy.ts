@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react'
+import type { CatalogBusinessRow } from './polzaCatalogBusiness'
+import { adminFetch } from './adminApi'
+
+export type Entry = {
+  revision: string
+  plans: string[]
+  enabled: boolean
+  current: boolean
+  blockedBy?: string
+  quote: { profile?:{operation?:string}; cost: string; retail: string; tokens: number; margin: number } | null
+}
+type Data = { models: Record<string, Entry>; runtime: string }
+
+const endpoint = '/admin/polza/studio-policy'
+
+export function useStudioPolicy(revision: number, margin?: number) {
+  const [snapshot, setSnapshot] = useState<{key: string; data: Data} | null>(null)
+  const [failure,setFailure]=useState('')
+  const [attempt, setAttempt] = useState(0)
+  const key = [revision,margin,attempt].join('/')
+  useEffect(() => {
+    const controller = new AbortController()
+    void adminFetch(endpoint, {signal: controller.signal, cache:'no-store'}).then(async response => {
+      if (!response.ok) throw Error()
+      const data = await response.json() as Data
+      if (!data?.models) throw Error()
+      if (!controller.signal.aborted){setFailure('');setSnapshot({key,data})}
+    }).catch(() => {if(!controller.signal.aborted)setFailure(key)})
+    return () => controller.abort()
+  }, [key])
+  return {failed:failure===key,data: snapshot?.key === key ? snapshot.data : null, reload: (model:string,entry?:Entry) => {
+    if (!entry) {setAttempt(n => n+1);return}
+    setSnapshot(old=>old?.key===key ? {...old,data:{...old.data,models:{...old.data.models,[model]:entry}}} : old)
+  }}
+}
+
+export type Selection = {enabled:boolean; plans:string[]; revision:string; changed:boolean}
+type CatalogAccess = {autoRefresh:boolean;catalogChat:boolean;selections:Record<string,Selection>; archive:CatalogBusinessRow[]; catalogRevision:number}
+
+export function useCatalogAccess(revision:number){
+  const [snapshot,setSnapshot]=useState<CatalogAccess|null>(null)
+  const [failed,setFailed]=useState(false)
+  const [retry,setRetry]=useState(0)
+  useEffect(()=>{
+    const controller=new AbortController()
+    void adminFetch('/admin/polza/catalog-access',{signal:controller.signal,cache:'no-store'}).then(async response=>{
+      if(!response.ok)throw Error()
+      const data=await response.json()
+      if(controller.signal.aborted)return
+      if(data.selections && data.catalogRevision===revision && Array.isArray(data.archive)){
+        setSnapshot(data)
+        setFailed(false)
+      }else if(data.selections)throw Error()
+    }).catch(()=>{if(!controller.signal.aborted)setFailed(true)})
+    return ()=>controller.abort()
+  },[revision,retry])
+  const data=snapshot?.catalogRevision===revision?snapshot:null
+  return {data,failed,reload:()=>setRetry(n=>n+1),update:(id:string,entry:Selection)=>{
+    setSnapshot(old=>old?.catalogRevision===revision?{...old,selections:{...old.selections,[id]:entry}}:old)
+  }}
+}

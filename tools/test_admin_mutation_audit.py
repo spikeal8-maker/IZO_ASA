@@ -219,8 +219,10 @@ def test_audit_has_exact_bounded_scope_and_summary() -> None:
         if path.startswith("/api/admin/") and method in {"POST", "PUT", "PATCH", "DELETE"}
     }
     assert EXPECTED_ROUTES < all_admin_mutations, "audit must remain an explicit bounded subset"
-    assert len(all_admin_mutations) == 60
-    assert len(all_admin_mutations - EXPECTED_ROUTES) == 41
+    added = {("PUT", "/api/admin/bots/website-login", "set_website_login")}
+    assert added <= all_admin_mutations - EXPECTED_ROUTES
+    assert len(all_admin_mutations) == 61
+    assert len(all_admin_mutations - EXPECTED_ROUTES - added) == 41
 
 
 def test_audited_routes_match_symbol_map_and_source_decorators() -> None:

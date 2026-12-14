@@ -910,8 +910,8 @@ export function AuthV2Modal({ open, onClose, stayOnCurrentPage = false }: { open
   const tgAvail = telegramAvailable()
   const maxAvail = maxAvailable()
   const isMiniApp = tgAvail || maxAvail
-  const showTelegramBotLogin = !isMiniApp
-  const showMaxBotLogin = !isMiniApp
+  const showTelegramBotLogin = !isMiniApp && (authCaps.capabilities_loaded === false || authCaps.telegram_bot_login_available)
+  const showMaxBotLogin = !isMiniApp && (authCaps.capabilities_loaded === false || authCaps.max_bot_login_available)
   const hasProviderActions = showTelegramBotLogin || showMaxBotLogin || tgAvail || maxAvail
   const maxWebCommand = botProvider === 'max' ? maxBotStartCommand(botDeepLink) : ''
   const socialDeleteDate = socialDeleteAfterAt

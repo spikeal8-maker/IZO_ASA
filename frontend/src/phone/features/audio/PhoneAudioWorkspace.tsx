@@ -42,7 +42,7 @@ async function mediaDuration(file: File): Promise<number> {
   }
 }
 
-export default function PhoneAudioWorkspace({ offline }: { offline: boolean }) {
+export default function PhoneAudioWorkspace({ offline, children }: { offline: boolean; children?: React.ReactNode }) {
   const [entries, setEntries] = useState<AudioEntry[]>([])
   const [selected, setSelected] = useState<AudioEntry | null>(null)
   const [recording, setRecording] = useState(false)
@@ -175,6 +175,7 @@ export default function PhoneAudioWorkspace({ offline }: { offline: boolean }) {
   }
 
   return <main className="phone-audio-workspace">
+    {children}
     <section className={`phone-audio-recorder ${recording ? 'recording' : ''}`}>
       <div className="phone-audio-orbit"><i /><i /><i /><Mic /></div>
       <h1>{recording ? 'Говорите…' : 'Запишите голос'}</h1>

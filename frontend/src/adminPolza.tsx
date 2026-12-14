@@ -243,6 +243,25 @@ export default function AdminPolza() {
     })
   }
 
+  useEffect(()=>{
+    if(busy||accessSaving||editing||accessDirty||Object.values(mediaDirty).some(Boolean)||catalogPhase!=='ready')return
+    const controller=new AbortController()
+    const check=async()=>{
+      if(document.hidden)return
+      try{
+        const result=await boundedPolzaRead(abort=>request<{catalog:Catalog}>('/catalog','GET',undefined,abort))
+        if(controller.signal.aborted || !result.catalog || result.catalog.revision<=(catalog?.revision??0))return
+        const rules=await readRetail()
+        if(controller.signal.aborted)return
+        if(rules.status==='loaded'){setRetail(rules.retail);setRetailError('')}
+        setCatalog(result.catalog)
+        setMessage('Каталог обновился. Проверьте новые цены.')
+      }catch{ /* Keep the last snapshot on a transient read failure. */ }
+    }
+    const timer=window.setInterval(()=>void check(),60000)
+    return ()=>{controller.abort();window.clearInterval(timer)}
+  },[busy,accessSaving,editing,accessDirty,mediaDirty,catalogPhase,catalog?.revision])
+
   const catalogRows = useMemo(() => catalog?.rows ?? [], [catalog])
 
   async function run(action: () => Promise<void>) {
@@ -273,6 +292,8 @@ export default function AdminPolza() {
       try {
         const state = await request<{ catalog: Catalog }>('/catalog/refresh', 'POST')
         setCatalog(state.catalog)
+        const rules=await readRetail()
+        if(rules.status==='loaded'){setRetail(rules.retail);setRetailError('')}
         setCatalogPhase('ready')
         setLoadFailure((current) => current === 'catalog' ? null : current)
         setMessage(state.catalog.rows.length
@@ -401,7 +422,7 @@ export default function AdminPolza() {
       <h2>Каталог моделей и цен Polza AI</h2>
       <div className="polza-catalog-sync">
         <small>{catalogLoading ? 'Каталог загружается…' : catalogFailed ? 'Каталог не загружен.' : catalogStatusText(catalog)}</small>
-        <button type="button" disabled={busy || (!settings && !catalogFailed)} onClick={catalogFailed ? retryLoad : refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
+        <button type="button" disabled={busy || accessDirty || Object.values(mediaDirty).some(Boolean) || (!settings && !catalogFailed)} onClick={catalogFailed ? retryLoad : refreshCatalog}>{catalogFailed ? RETRY_CATALOG_LABEL : 'Обновить каталог'}</button>
         <button type="button" disabled={busy} onClick={refreshRetail}>Обновить доступ</button>
       </div>
       {catalogLoading && <p role="status">Загружаем каталог моделей Polza AI…</p>}
@@ -424,7 +445,7 @@ export default function AdminPolza() {
           window.history.replaceState(window.history.state, '', here)
           return true
         }}
-        mediaDirty={mediaDirty}
+        onDirty={onMediaDirty} mediaDirty={mediaDirty}
         renderMediaRow={(row, media) => {
           return (
             <AdminPolzaMediaPolicyRow key={group + ':' + row.upstreamId} media={media} row={row}

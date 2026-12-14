@@ -77,6 +77,7 @@ async function request(path: string, init: RequestInit = {}) {
 }
 
 export default function AdminBots() {
+  const [login, setLogin] = useState<Record<Provider, boolean> | null>(null)
   const [config, setConfig] = useState<BotConfig>(EMPTY_CONFIG)
   const [status, setStatus] = useState<AdminRecord | null>(null)
   const [tokens, setTokens] = useState<Record<Provider, string>>({ telegram: '', max: '' })
@@ -91,6 +92,7 @@ export default function AdminBots() {
       adminGet<AdminRecord>('/admin/bots/config-v2'),
       adminGet<AdminRecord>('/admin/bots/status-v2'),
     ])
+    setLogin(configPayload?.websiteLogin as Record<Provider, boolean> || null)
     if (configPayload?.config) setConfig(configPayload.config as unknown as BotConfig)
     if (statusPayload) setStatus(statusPayload)
     if (!configPayload || !statusPayload) setError('Не удалось получить состояние ботов.')
@@ -292,6 +294,17 @@ export default function AdminBots() {
         <button className="secondary" disabled={busy === 'load'} onClick={() => { void load() }}><RefreshCw /> Обновить</button>
       </div>
 
+      {login && <section className="admin-bot-public">
+        <div><h4>Вход на сайт</h4><p>Почта и пароль доступны всегда. Кнопка бота появится после настройки его подключения и ссылки. Изменения не запускают обработку сообщений.</p></div>
+        {(['telegram', 'max'] as const).map(provider => <label key={provider}>
+          <input type="checkbox" checked={login[provider]} disabled={!!busy}
+            onChange={event => setLogin({...login,[provider]:event.target.checked})} />
+          {provider === 'telegram' ? 'Вход через Telegram' : 'Вход через MAX'}
+        </label>)}
+        <button className="secondary" disabled={!!busy} onClick={() => void run('website',
+          () => request('/admin/bots/website-login', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(login)}),
+          'Способы входа сохранены.')}>Сохранить способы входа</button>
+      </section>}
       <div className="admin-bot-warning"><ShieldAlert /><div><strong>Защита от двойного сервера</strong><p>{conflictWarning}</p></div></div>
 
       <div className="admin-bot-summary">

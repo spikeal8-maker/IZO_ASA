@@ -466,13 +466,13 @@ try:
         create_bot_runtime,
     )
     from .app.lifespan.worker_registry import start_bot_workers, stop_bot_workers
+    from .app.api.routers.polza_studio import create_studio_router
     from .app.api.routers.bots_admin import (
         BotAdminConfigOps,
         BotAdminDependencies,
-        BotAdminInfrastructure,
-        BotAdminProviderOps,
+        BotAdminInfrastructure, BotAdminProviderOps,
         BotAdminSecretOps,
-        create_bots_admin_router,
+        create_bots_admin_router, website_login,
     )
     from .app.api.routers.bots_public import (
         BotPublicConfig,
@@ -505,13 +505,13 @@ except ImportError:  # Direct `python backend/main.py` execution.
         create_bot_runtime,
     )
     from app.lifespan.worker_registry import start_bot_workers, stop_bot_workers
+    from app.api.routers.polza_studio import create_studio_router
     from app.api.routers.bots_admin import (
         BotAdminConfigOps,
         BotAdminDependencies,
-        BotAdminInfrastructure,
-        BotAdminProviderOps,
+        BotAdminInfrastructure, BotAdminProviderOps,
         BotAdminSecretOps,
-        create_bots_admin_router,
+        create_bots_admin_router, website_login,
     )
     from app.api.routers.bots_public import (
         BotPublicConfig,
@@ -2549,14 +2549,14 @@ def bot_login_available(provider: Literal["telegram", "max"]) -> bool:
 
 
 def auth_capabilities_payload() -> dict[str, Any]:
+    channels = website_login(_saved_setting("website_bot_login"), is_production_like_env())
     return {
         "ok": True,
         "password_login_available": True,
         "password_register_available": not closed_beta_enabled(),
         "email_otp_available": email_otp_available(),
         "bot_login": {
-            "telegram_bot_login_available": bot_login_available("telegram"),
-            "max_bot_login_available": bot_login_available("max"),
+            f"{name}_bot_login_available": channels[name] and bot_login_available(name) for name in ("telegram", "max")
         },
     }
 
@@ -9222,7 +9222,7 @@ async def auth_capabilities_v2() -> dict[str, Any]:
 @app.post("/api/auth/bot-login/start")
 async def auth_bot_login_start(req: BotLoginStartRequest, request: Request, response: Response) -> dict[str, Any]:
     provider = req.provider
-    if not bot_login_available(provider):
+    if not website_login(_saved_setting("website_bot_login"), is_production_like_env())[provider] or not bot_login_available(provider):
         raise HTTPException(503, "provider_not_configured")
     token, nonce, expires_at = create_bot_login_challenge(provider, request)
     set_bot_login_cookie(response, provider, nonce, request=request)
@@ -16767,12 +16767,12 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
 app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification, balance_key=lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET) or ""))
+app.include_router(create_studio_router(db, require_trusted_user, require_generation_social_verification, charge_generation_tokens, openrouter_economy_settings, lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET), lambda: DB_PATH.parent / "polza-studio", reconcile=_reconcile_user_tariff))
 app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(
     require_trusted_admin=lambda request: require_trusted_admin(request),
     save=lambda key: save_openrouter_api_key(key), delete=lambda: delete_openrouter_api_key(),
-    status=lambda: fetch_openrouter_key_status(force=True),
-    refresh_catalog=lambda: schedule_openrouter_catalog_refresh(),
+    status=lambda: fetch_openrouter_key_status(force=True), refresh_catalog=lambda: schedule_openrouter_catalog_refresh(),
     usage=lambda: openrouter_usage_stats(), config=lambda: get_openrouter_config(),
     audit=secret_auditor(db, record_audit_log),
 )))

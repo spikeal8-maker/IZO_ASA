@@ -36,7 +36,7 @@ def test_observed_formats_preserve_exact_rub_and_do_not_change_sale_data(raw, ex
     rows = parse_polza_models(payload)
     before = deepcopy(rows)
     with_catalog_supplier_rates(payload, rows)
-    assert rows[0].pop("catalogObservationVersion") == 1
+    assert rows[0].pop("catalogObservationVersion") == 3
     rates = rows[0].pop("catalogSupplierRates")
     assert [(item["unit"], item["amount"]) for item in rates] == expected
     assert rows == before
