@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-SEEDREAM-OWNED-EDIT-QA-001"
+baseSha = "444179d2158fdc8667cd7315d4a95c87e2c1abc7"
+goal = "Prove safe preparation of one owned synthetic image for Seedream editing without changing working text-to-image."
+userOutcome = "The first photo edit can be tested without public object storage or sending the wrong user's photo."
+beforeScenario = "The current production image route admits text-to-image only; references fail closed."
+afterScenario = "In private tests a verified-owned synthetic JPEG or PNG is stripped and becomes a single canonical inline image edit body."
+nonGoals = [
+  "No signs of public availability, no vendor submission, no real photos, no pricing assumption, no production deploy.",
+]
+declaredFiles = [
+  "backend/app/services/polza_image_edit_qa.py",
+  "backend/test_polza_image_edit_qa.py",
+  "tasks/IZO-POLZA-SEEDREAM-OWNED-EDIT-QA-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 310
+acceptance = [
+  "One exact Seedream configuration and one owner-verified re-encoded JPEG or PNG only.",
+  "Cross-owner and tier attempts, URLs, paths, bad/large inputs, animation and exceptions cause no image body.",
+  "No reuse of a text-to-image price or live activation, no metadata leakage, no SDK/HTTP sender.",
+]
+requiredEvidence = [
+  "Generated fixture images only, exact wire assertions and focused legacy Polza transport/quote regression.",
+]
+targetedTests = [
+  "backend/test_polza_image_edit_qa.py",
+  "backend/test_polza_media_contract.py",
+  "backend/test_polza_image_quote.py",
+]
+fileGrowthExpectations = [
+  "One small closed preparation module and one bounded fixture test.",
+]
+forbiddenOperations = [
+  "No vendor calls, settings, publication, pushes, commits, GUI, or secret access.",
+]
+rollbackBoundary = "Source-only QA prep, no runtime registration."
