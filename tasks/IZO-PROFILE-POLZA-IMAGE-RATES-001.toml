@@ -1,0 +1,70 @@
+manifestVersion = 1
+id = "IZO-PROFILE-POLZA-IMAGE-RATES-001"
+baseSha = "42741bd90a36c107437c664ee66c997d9a529f9d"
+goal = "Show verified product-token rates for exact eligible Polza image models only inside the authenticated Profile Models."
+userOutcome = "Users who no longer see costs in the image generator can find the real cost per image in their profile."
+beforeScenario = "Profile image rates use legacy modelAccess for ComfyUI/OpenRouter, not the exact Polza offer."
+afterScenario = "Profile shows an account-bound read-only exact Polza rate, or named plan availability only; missing offers remain hidden."
+nonGoals = [
+  "No min purchases, provider calls, new settings, profile model selection changes, activations or changes to usage ledger.",
+]
+declaredFiles = [
+  "frontend/src/ProfilePage.tsx",
+  "frontend/src/ProfileModelRates.tsx",
+  "frontend/e2e-profile-auth.mjs",
+  "frontend/e2e-profile-polza-image-rates.mjs",
+  "tasks/IZO-PROFILE-POLZA-IMAGE-RATES-001.toml",
+]
+allowedPatterns = [
+  "docs/generated/frontend-map.md",
+  "docs/generated/frontend-map.json",
+  "frontend/src/ProfileChatTextRates.tsx",
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+]
+protectedFilesTouched = [
+  "frontend/src/ProfilePage.tsx",
+]
+domain = "profile"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 225
+acceptance = [
+  "Authenticated Models only: show exact per-image IZO token rate to tenths for eligible Polza row; no supplier RUB or unknown prices.",
+  "Healthy other tier shows actual named plan link without price; absent/unavailable models not listed.",
+  "Quote-only path, bounded timeout and cancellation on account/tab switch; never build or send a purchase.",
+  "Existing profile text panel, default controls and usage history unchanged.",
+]
+requiredEvidence = [
+  "Targeted desktop/mobile or profile Playwright, exact private access, one eligible and one locked/unavailable, no generation requests.",
+]
+targetedTests = [
+  "frontend/e2e-profile-auth.mjs",
+]
+fileGrowthExpectations = [
+  "Replace existing text-rates mount with wrapper; no larger protected ProfilePage.",
+]
+forbiddenOperations = [
+  "No production deploy, settings, live provider requests, real accounts, spending or Git writes by implementation worker.",
+]
+rollbackBoundary = "Read-only Profile panel only, no data mutation."
+
+[[scopeExpansions]]
+path = "docs/generated/frontend-map.md"
+reason = "Required deterministic frontend map includes the new ProfileModelRates module"
+recordedAtUtc = "2026-12-14T03:26:37.799323Z"
+
+[[scopeExpansions]]
+path = "docs/generated/frontend-map.json"
+reason = "Required deterministic frontend map includes the new ProfileModelRates module"
+recordedAtUtc = "2026-12-14T03:26:38.697941Z"
+
+[[scopeExpansions]]
+path = "frontend/src/ProfileChatTextRates.tsx"
+reason = "Keep account billing rates in the existing profile component and keep the verified generated map stable"
+recordedAtUtc = "2026-12-14T03:27:32.209310Z"
