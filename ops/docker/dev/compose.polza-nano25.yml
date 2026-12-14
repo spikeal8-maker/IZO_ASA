@@ -1,0 +1,57 @@
+# Optional source only. No published ports, host networking, or supplier secrets.
+# Backend attachment (separate approved change): dedicated socket-dir mount at
+# /run/izo-polza-nano25 (read-only) and IZO_POLZA_NANO25_UNIX_SOCKET set to
+# /run/izo-polza-nano25/polza-nano25.sock. Do not mount the state volume in the backend.
+services:
+  polza-nano25:
+    profiles: [polza-nano25]
+    image: ${IZO_POLZA_IMAGE_RELAY_IMAGE:?verified local Linux guard image required}
+    pull_policy: never
+    entrypoint: [python, -B, /nano25/polza_nano25_dedicated_relay.py]
+    user: "10012:10001"
+    read_only: true
+    networks: [polza-nano25-egress]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 96m
+    pids_limit: 16
+    restart: "no"
+    environment:
+      IZO_POLZA_NANO25_RELAY_ENABLED: "${IZO_POLZA_NANO25_RELAY_ENABLED:-0}"
+      IZO_POLZA_NANO25_JOB_ID: "${IZO_POLZA_NANO25_JOB_ID:-}"
+      IZO_POLZA_NANO25_APPROVED_RUB: "${IZO_POLZA_NANO25_APPROVED_RUB:-}"
+      IZO_POLZA_NANO25_PROMPT_SHA256: "${IZO_POLZA_NANO25_PROMPT_SHA256:-}"
+      IZO_POLZA_NANO25_BEARER_SHA256: "${IZO_POLZA_NANO25_BEARER_SHA256:-}"
+      IZO_POLZA_NANO25_EXPIRES_UTC: "${IZO_POLZA_NANO25_EXPIRES_UTC:-}"
+    volumes:
+      - type: bind
+        source: ./polza_nano25_dedicated_relay.py
+        target: /nano25/polza_nano25_dedicated_relay.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./polza_nano25_tls.py
+        target: /nano25/polza_nano25_tls.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./polza_nano25_media_policy.py
+        target: /nano25/polza_nano25_media_policy.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./polza_image_relay.py
+        target: /nano25/polza_image_relay.py
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${IZO_POLZA_NANO25_SOCKET_DIR:?Nano socket directory 10012:10001 mode 0750 required}
+        target: /run/izo-polza-nano25
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${IZO_POLZA_NANO25_STATE_DIR:?persistent private state directory 10012:10001 mode 0700 required}
+        target: /var/lib/izo-polza-nano25
+        bind: {create_host_path: false}
+networks:
+  polza-nano25-egress: {}

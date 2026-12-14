@@ -1,0 +1,26 @@
+manifestVersion = 1
+id = "IZO-NANO25-DEDICATED-RELAY-001"
+baseSha = "b841646c0504dc3fe2b25373af3aed1eb1b4813c"
+goal = "Provide a default-off, dedicated Nano25 UDS sidecar for one operator-approved fixed Polza request."
+userOutcome = "Closed Nano testing can use an auditable one-request relay with no fallback, no repeated charge, and a native receipt before verified file handling."
+beforeScenario = "The private worker targets a Nano-only socket but only the older generic relay is deployable."
+afterScenario = "A separately configured Nano sidecar can relay one exact TLS request and only its known-ID status or verified bounded asset without opening other routes."
+nonGoals = ["No real supplier call, mount/start/restart, spending, secrets, deployment or public exposure."]
+declaredFiles = ["ops/docker/dev/polza_nano25_dedicated_relay.py","ops/docker/dev/polza_nano25_tls.py","ops/docker/dev/compose.polza-nano25.yml","backend/test_polza_nano25_dedicated_relay.py","tasks/IZO-NANO25-DEDICATED-RELAY-001.toml"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/main.py", "docs/**", "ops/docker/dev/polza_image_relay.py", "frontend/**", ".github/**"]
+protectedFilesTouched = []
+domain = "admin-polza"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 3
+maxChangedLines = 850
+acceptance = ["Pinned API host, POST body and exact cap/expiry; no redirects or retry after persisted intent; masked supplier errors.",
+  "Exact known-ID polling and actual native receipt gate before signed asset download; never send bearer to S3.",
+  "Default-off Compose source with separate private durable volume and socket; do not start it."]
+requiredEvidence = ["Real Unix socket test, injected fixture supplier/TLS only, concurrent/restart/expiry proofs and validation of Compose syntax."]
+targetedTests = ["backend/test_polza_nano25_dedicated_relay.py", "backend/test_polza_nano25_live_worker.py",
+  "backend/test_polza_image_relay.py", "backend/test_polza_private_transport.py"]
+fileGrowthExpectations = []
+forbiddenOperations = ["No supplier traffic, key access, public endpoint, deployment, Docker start, or payment."]
+rollbackBoundary = "Delete inactive standalone source package only; never clear deployed durable state."
