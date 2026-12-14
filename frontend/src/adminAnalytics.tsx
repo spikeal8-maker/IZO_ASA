@@ -89,6 +89,12 @@ function PolzaImageSpend({ economics }: { economics: AnyRec }) {
   return <span className="cost"><small>Расход «Польза ИИ» · изображения</small><b title={typeof exact === 'string' ? exact + ' ₽' : undefined}>{polzaReceiptRub(exact)}</b>
     <em>{exact == null ? 'Нет сверенных квитанций' : 'Квитанций: ' + S(economics.polza_image_supplier_receipt_count)}</em></span>
 }
+function PolzaVideoSpend({ economics }: { economics: AnyRec }) {
+  if (!Object.hasOwn(economics, 'polza_video_supplier_cost_rub')) return null
+  const exact = economics.polza_video_supplier_cost_rub
+  return <span className="cost"><small>Расход «Польза ИИ» · видео</small><b title={typeof exact === 'string' ? exact + ' ₽' : undefined}>{polzaReceiptRub(exact)}</b>
+    <em>{exact == null ? 'Нет сверенных квитанций' : 'Квитанций: ' + S(economics.polza_video_supplier_receipt_count)}</em></span>
+}
 const durationLabel = (v: unknown): string => {
   const seconds = n0(v)
   if (!seconds) return '—'
@@ -215,7 +221,9 @@ function FinanceEvent({ item }: { item: AnyRec }): ReactElement {
 
 function GenerationEvent({ item }: { item: AnyRec }): ReactElement {
   const tokens = (item.tokens || {}) as AnyRec
-  const cost = Object.hasOwn(item, 'polza_image_supplier_cost_rub')
+  const cost = Object.hasOwn(item, 'polza_video_supplier_cost_rub')
+    ? (item.polza_video_supplier_cost_rub == null ? 'Польза ИИ · квитанция за видео не сверена' : 'Расход «Польза ИИ» на видео: ' + polzaReceiptRub(item.polza_video_supplier_cost_rub))
+    : Object.hasOwn(item, 'polza_image_supplier_cost_rub')
     ? (item.polza_image_supplier_cost_rub == null ? 'Польза ИИ · квитанция не сверена' : 'Расход «Польза ИИ»: ' + polzaReceiptRub(item.polza_image_supplier_cost_rub))
     : item.cost_kind === 'actual'
     ? `Фактическая цена API: ${moneyExact(item.actual_cost_rub)} / ${moneyExact(item.actual_cost_usd, 'USD')}`
@@ -804,7 +812,7 @@ function UserCard({ u, onClose, onChanged }: { u: CrmUserRow; onClose: () => voi
                 <span className="cost"><small>Вероятные несверенные списания</small><b>{moneyExact(generationEconomics.unreconciled_api_cost_rub)}</b><em>{S(generationEconomics.unreconciled_api_jobs)} заявок · до {moneyExact(generationEconomics.potential_api_cost_rub)} вместе с фактическими</em></span>
                 <span><small>Маржа до локальных расходов</small><b>{moneyExact(cashEconomics.margin_before_local_cost_rub)}</b></span>
                 <span><small>Маржа с учётом риска</small><b>{moneyExact(cashEconomics.potential_margin_after_unreconciled_rub)}</b></span>
-              <PolzaImageSpend economics={generationEconomics} /></section>
+              <PolzaImageSpend economics={generationEconomics} /><PolzaVideoSpend economics={generationEconomics} /></section>
               <details className="crm-summary-details"><summary>Как посчитаны токены и деньги</summary><div><span>Начислено основных: +{S(tokenEconomics.granted)}</span><span>Списано основных до возвратов: −{S(tokenEconomics.main_debited)}</span><span>Возвращено основных: +{S(tokenEconomics.main_refunded)}</span><span>Возвращено дневных: +{S(tokenEconomics.daily_refunded)}</span><span>Денежные возвраты: {moneyExact(cashEconomics.refunded_rub)}</span></div></details>
               <section className="crm-cost-note"><b>Локальная генерация</b><span>{S(generationEconomics.local_completed_jobs)} завершённых · {durationLabel(generationEconomics.local_compute_seconds)} работы. Денежная себестоимость не показывается, пока в админке не настроена цена электроэнергии и оборудования.</span></section>
               <section className="crm-dossier-section crm-finance-section"><h3>Счета и платежи</h3><div className="crm-history-list crm-finance-history">{(data?.payments_recent || []).map((item, n) => <FinanceEvent item={{ ...item, kind: 'payment' }} key={`payment-${S(item.id)}-${n}`} />)}{(data?.invoices_recent || []).map((item, n) => <FinanceEvent item={{ ...item, kind: 'invoice', code: item.invoice_code, amount: item.total_amount, tokens: item.tokens_total }} key={`invoice-${S(item.id)}-${n}`} />)}{(data?.refunds_recent || []).map((item, n) => <FinanceEvent item={{ ...item, kind: 'refund' }} key={`refund-${S(item.id)}-${n}`} />)}</div>{!data?.payments_recent?.length && !data?.invoices_recent?.length && !data?.refunds_recent?.length && <p className="crm-card-note">Счетов, оплат и возвратов пока нет.</p>}</section>
@@ -814,7 +822,7 @@ function UserCard({ u, onClose, onChanged }: { u: CrmUserRow; onClose: () => voi
             {tab === 'prompts' && <div className="crm-acc crm-generations-view">
               <div className="crm-section-heading"><h3>Генерации</h3><span>{historyLoading ? 'загрузка…' : `${S(history?.total)} запусков`}</span></div>
               {historyError && <p className="crm-err crm-history-error">{historyError}</p>}
-              <section className="crm-generation-kpis"><span><small>Всего</small><b>{S(totalJobs.total)}</b></span><span><small>Готово</small><b>{S(totalJobs.completed)}</b></span><span><small>Ошибки</small><b>{S(totalJobs.failed)}</b></span><span><small>Расход OpenRouter</small><b>{moneyExact(generationEconomics.actual_api_cost_rub)}</b></span><span><small>Не сверено</small><b>{moneyExact(generationEconomics.unreconciled_api_cost_rub)}</b></span><span><small>Локальное время</small><b>{durationLabel(generationEconomics.local_compute_seconds)}</b></span><PolzaImageSpend economics={generationEconomics} /></section>
+              <section className="crm-generation-kpis"><span><small>Всего</small><b>{S(totalJobs.total)}</b></span><span><small>Готово</small><b>{S(totalJobs.completed)}</b></span><span><small>Ошибки</small><b>{S(totalJobs.failed)}</b></span><span><small>Расход OpenRouter</small><b>{moneyExact(generationEconomics.actual_api_cost_rub)}</b></span><span><small>Не сверено</small><b>{moneyExact(generationEconomics.unreconciled_api_cost_rub)}</b></span><span><small>Локальное время</small><b>{durationLabel(generationEconomics.local_compute_seconds)}</b></span><PolzaImageSpend economics={generationEconomics} /><PolzaVideoSpend economics={generationEconomics} /></section>
               <details className="crm-model-summary"><summary>Использованные модели: {S(data?.model_usage?.length || 0)}</summary><div className="crm-model-table">{(data?.model_usage || []).map((m, n) => <div key={n}><b>{S(m.model)}</b><span>{m.provider_kind === 'local' ? 'Локальная' : `API · ${S(m.provider)}`}</span><span>{S(m.total)} запусков · {S(m.completed)}/{S(m.failed)}</span><span>{S(m.net_tokens)} ток.{n0(m.actual_cost_rub) ? ` · факт ${moneyExact(m.actual_cost_rub)}` : ''}{n0(m.unreconciled_cost_rub) ? ` · не сверено ${moneyExact(m.unreconciled_cost_rub)}` : ''}</span><small>{durationLabel(m.elapsed_seconds)}</small></div>)}</div></details>
               <div className="crm-generation-list">{(history?.items || []).map((g, n) => <GenerationEvent item={g} key={`${S(g.job_id)}-${n}`} />)}</div>{history?.has_more && <button className="secondary crm-load-more" disabled={historyLoading} onClick={() => void loadHistory(true)}>{historyLoading ? 'Загрузка…' : `Показать ещё (${history.items?.length || 0} из ${history.total || 0})`}</button>}
             </div>}

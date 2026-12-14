@@ -16,6 +16,7 @@ from typing import Any, Callable
 from fastapi import HTTPException, Request
 
 from .polza_image_receipt_reporting import verified_image_costs
+from .polza_video_receipt_reporting import verified_video_costs
 
 from .admin_analytics_timeline import (
     MOSCOW,
@@ -608,6 +609,8 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
 
     image_costs = verified_image_costs(conn, user_id)
     image_total = sum(image_costs.values(), Decimal(0))
+    video_costs = verified_video_costs(conn, user_id)
+    video_total = sum(video_costs.values(), Decimal(0))
     paid = conn.execute(
         "SELECT COALESCE(SUM(amount),0) amount FROM payments WHERE internal_user_id=? AND status IN ('paid','partially_refunded','refunded')",
         (internal_user_id,),
@@ -633,6 +636,8 @@ def _finance_projection(conn: sqlite3.Connection, internal_user_id: str, user_id
         "generation_economics": {
             "polza_image_supplier_cost_rub": format(image_total, "f") if image_costs else None,
             "polza_image_supplier_receipt_count": len(image_costs),
+            "polza_video_supplier_cost_rub": format(video_total, "f") if video_costs else None,
+            "polza_video_supplier_receipt_count": len(video_costs),
             "actual_api_cost_usd": round(actual_usd, 6),
             "actual_api_cost_rub": round(actual_rub, 2),
             "actual_api_jobs": actual_jobs,
@@ -829,6 +834,8 @@ def user_history_page(conn: sqlite3.Connection, internal_user_id: str, section: 
         job_tokens = _token_job_map(conn, user_id)
         image_ids = [r["id"] for r in rows if r["provider"] == "polza" and r["mode"] == "text_to_image"]
         image_costs = verified_image_costs(conn, user_id, displayed_job_ids=image_ids) if image_ids else {}
+        video_ids = [r["id"] for r in rows if r["provider"] == "polza" and r["mode"] == "text_to_video"]
+        video_costs = verified_video_costs(conn, user_id, displayed_job_ids=video_ids) if video_ids else {}
         calibration = _video_cost_calibration(conn)
         image_by_job: dict[str, sqlite3.Row] = {}
         for media_row in conn.execute(
@@ -856,6 +863,9 @@ def user_history_page(conn: sqlite3.Connection, internal_user_id: str, section: 
             if r['provider'] == 'polza' and r['mode'] == 'text_to_image':
                 cost = image_costs.get(r['id'])
                 items[-1]['polza_image_supplier_cost_rub'] = format(cost, 'f') if cost is not None else None
+            elif r['provider'] == 'polza' and r['mode'] == 'text_to_video':
+                cost = video_costs.get(r['id'])
+                items[-1]['polza_video_supplier_cost_rub'] = format(cost, 'f') if cost is not None else None
     elif section == "finance":
         items = []
         for r in conn.execute("SELECT id,invoice_code,status,currency,total_amount,tokens_total,reason,created_at,issued_at,paid_at,cancelled_at,refunded_at FROM invoices WHERE internal_user_id=?", (internal_user_id,)):
