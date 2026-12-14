@@ -6,6 +6,7 @@ import json
 from fastapi.testclient import TestClient
 
 import main
+from app.services.polza_image_receipt_reporting import verified_image_costs
 from test_admin_analytics import bearer, make_admin, register, temp_db
 
 
@@ -90,3 +91,26 @@ def test_admin_polza_image_receipts_are_exact_and_read_only(temp_db):
         assert "aig_ok" not in response.text + history.text and "999.99" not in response.text + history.text
         with main.db() as conn:
             assert _snapshot(conn) == before
+
+
+def test_receipt_lookup_doses_work_by_displayed_page(temp_db):
+    token = make_admin()
+    with main.db() as conn:
+        _seed(conn, "telegram_admin", "one", "aig_first")
+        _seed(conn, "telegram_admin", "two", "aig_second")
+        _seed(conn, "telegram_admin", "unknown", "aig_unknown", amount=None)
+        queries = []
+        conn.set_trace_callback(queries.append)
+        assert verified_image_costs(conn, "telegram_admin", displayed_job_ids=[]) == {}
+        assert not queries
+        assert verified_image_costs(conn, "telegram_admin", displayed_job_ids=["unknown"]) == {}
+        assert len(queries) == 1
+        assert verified_image_costs(conn, "telegram_admin", displayed_job_ids=["one"]) == {"one": Decimal("3.00000001")}
+        assert len(queries) == 3 and "aig_first" in queries[-1] and "aig_second" not in queries[-1]
+    with TestClient(main.app) as client:
+        response = client.get("/api/admin/users/iuid-admin/history-v2?section=generations&offset=2&limit=1",
+                              headers=bearer(token))
+    assert response.status_code == 200
+    assert [(row["job_id"], row["polza_image_supplier_cost_rub"]) for row in response.json()["items"]] == [
+        ("one", "3.00000001"),
+    ]

@@ -56,44 +56,53 @@ def _read_receipt(raw, *, job_id, fingerprint, delta):
         return None
     amount, quote = _amount(receipt.get("actual_rub")), _amount(billing.get("quote_rub"))
     # An over-quote receipt may hold delivery, but does not erase vendor spend.
-    return amount if quote and amount is not None else None
+    return (supplier_id, amount) if quote and amount is not None else None
 
 
-def verified_image_costs(conn: sqlite3.Connection, user_id: str) -> dict[str, Decimal]:
+def verified_image_costs(
+    conn: sqlite3.Connection, user_id: str, *, displayed_job_ids: list[str] | None = None,
+) -> dict[str, Decimal]:
     """Match one admission, debit and unique supplier receipt per owned image job."""
+    if displayed_job_ids is not None:
+        if not displayed_job_ids:
+            return {}
+        if len(displayed_job_ids) > 100:
+            raise ValueError("receipt history exceeds the page limit")
+        page_filter = "AND j.id IN (SELECT value FROM json_each(?))"
+        params = (user_id, json.dumps(displayed_job_ids))
+    else:
+        page_filter, params = "", (user_id,)
     rows = conn.execute(
-        f"""WITH owned AS (
-                SELECT j.id, a.request_fingerprint, l.delta, l.meta_json,
-                    json_extract(l.meta_json,'$.{MARKER}.supplier_id') AS supplier_id
-                FROM jobs j JOIN generation_admissions a ON a.job_id=j.id AND a.user_id=j.user_id
-                JOIN token_ledger l ON l.user_id=j.user_id
-                WHERE j.user_id=? AND j.provider='polza' AND j.mode='text_to_image'
-                  AND l.reason='generation' AND l.delta<0
-                  AND CASE WHEN length(l.meta_json)<=65536 AND json_valid(l.meta_json)
-                           THEN json_extract(l.meta_json,'$.provider')='polza'
-                            AND json_extract(l.meta_json,'$.jobId')=j.id ELSE 0 END
-            ), supplier_ids AS (
-                SELECT DISTINCT supplier_id FROM owned WHERE supplier_id IS NOT NULL
-            ), duplicate_supplier AS (
-                SELECT json_extract(l.meta_json,'$.{MARKER}.supplier_id') AS supplier_id
-                FROM token_ledger l
-                WHERE l.reason='generation' AND l.delta<0
-                  AND CASE WHEN length(l.meta_json)<=65536 AND json_valid(l.meta_json)
-                           THEN json_extract(l.meta_json,'$.provider')='polza'
-                            AND json_extract(l.meta_json,'$.{MARKER}.supplier_id') IN (SELECT supplier_id FROM supplier_ids)
-                           ELSE 0 END
-                GROUP BY 1 HAVING COUNT(*)>1
-            )
-            SELECT id,request_fingerprint,delta,meta_json,
-                   supplier_id NOT IN (SELECT supplier_id FROM duplicate_supplier)
-            FROM owned""",
-        (user_id,),
+        f"""SELECT j.id, a.request_fingerprint, l.delta, l.meta_json
+            FROM jobs j JOIN generation_admissions a ON a.job_id=j.id AND a.user_id=j.user_id
+            JOIN token_ledger l ON l.user_id=j.user_id
+            WHERE j.user_id=? AND j.provider='polza' AND j.mode='text_to_image' {page_filter}
+              AND l.reason='generation' AND l.delta<0
+              AND CASE WHEN length(l.meta_json)<=65536 AND json_valid(l.meta_json)
+                       THEN json_extract(l.meta_json,'$.provider')='polza'
+                        AND json_extract(l.meta_json,'$.jobId')=j.id ELSE 0 END""",
+        params,
     ).fetchall()
     counts = Counter(row[0] for row in rows)
     costs = {}
-    for job_id, fingerprint, delta, raw, unique_supplier in rows:
-        if counts[job_id] == 1 and unique_supplier:
-            cost = _read_receipt(raw, job_id=job_id, fingerprint=fingerprint, delta=delta)
-            if cost is not None:
-                costs[job_id] = cost
-    return costs
+    for job_id, fingerprint, delta, raw in rows:
+        if counts[job_id] == 1:
+            receipt = _read_receipt(raw, job_id=job_id, fingerprint=fingerprint, delta=delta)
+            if receipt is not None:
+                costs[job_id] = receipt
+    if not costs:
+        return {}
+
+    supplier_ids = json.dumps(sorted({supplier_id for supplier_id, _ in costs.values()}))
+    duplicates = {row[0] for row in conn.execute(
+        f"""SELECT json_extract(l.meta_json,'$.{MARKER}.supplier_id') AS supplier_id
+            FROM token_ledger l
+            WHERE l.reason='generation' AND l.delta<0
+              AND CASE WHEN length(l.meta_json)<=65536 AND json_valid(l.meta_json)
+                       THEN json_extract(l.meta_json,'$.provider')='polza'
+                        AND json_extract(l.meta_json,'$.{MARKER}.supplier_id') IN (SELECT value FROM json_each(?))
+                       ELSE 0 END
+            GROUP BY 1 HAVING COUNT(*)>1""",
+        (supplier_ids,),
+    )}
+    return {job_id: amount for job_id, (supplier_id, amount) in costs.items() if supplier_id not in duplicates}

@@ -827,7 +827,8 @@ def user_history_page(conn: sqlite3.Connection, internal_user_id: str, section: 
         total = _scalar(conn, "SELECT COUNT(*) FROM jobs WHERE user_id=?", (user_id,))
         rows = conn.execute("SELECT id,mode,provider,status,prompt_original,error_message,settings_json,created_at,started_at,completed_at FROM jobs WHERE user_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?", (user_id, limit, offset)).fetchall()
         job_tokens = _token_job_map(conn, user_id)
-        image_costs = verified_image_costs(conn, user_id) if any(r['provider'] == 'polza' for r in rows) else {}
+        image_ids = [r["id"] for r in rows if r["provider"] == "polza" and r["mode"] == "text_to_image"]
+        image_costs = verified_image_costs(conn, user_id, displayed_job_ids=image_ids) if image_ids else {}
         calibration = _video_cost_calibration(conn)
         image_by_job: dict[str, sqlite3.Row] = {}
         for media_row in conn.execute(
