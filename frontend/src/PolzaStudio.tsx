@@ -210,8 +210,9 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
       error={error} pending={!!pending} recovering={recovering} prompt={prompt} setPrompt={setPrompt}
       choose={id=>{
         const next=offers.find(item=>item.model===id)
-        if(!next||next.kind!==selected?.kind||next.promptRequired!==selected?.promptRequired)setPrompt('')
-        setChoice(id);setUploads({});setError('')
+        if(!next||next.kind!==selected?.kind||(next.promptRequired===false)!==(selected?.promptRequired===false))setPrompt('')
+        setChoice(id);setUploads({})
+        if(!recovering&&!pending)setError('')
       }}
       upload={(field,data)=>setUploads(old=>({...old,[field]:data}))}
       invalid={invalid} submit={()=>void submit()} reload={()=>{setError('');setVersion(v=>v+1)}}/>

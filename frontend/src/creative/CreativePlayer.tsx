@@ -19,14 +19,18 @@ function AudioPlayer({ url }: { url: string }) {
   const [error, setError] = useState(false)
   return <>
     <AudioWave animate={playing}/>
-    <audio ref={audio} preload="metadata" src={url} onPlaying={() => { setError(false); setPlaying(true) }}
+    <audio ref={audio} preload="metadata" src={url} onPlay={() => { setError(false); setPlaying(true) }}
       onPause={() => setPlaying(false)} onError={() => setError(true)}
       onTimeUpdate={e => setTime(e.currentTarget.currentTime)}
       onDurationChange={e => { if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration) }}/>
     <div className="cr-playback">
       <button className="cr-play" aria-label={playing ? 'Пауза' : 'Воспроизвести'} onClick={() => {
-        if (playing) audio.current?.pause()
-        else void audio.current?.play().catch(() => setError(true))
+        const player = audio.current
+        if (!player) return
+        if (!player.paused) player.pause()
+        else void player.play().catch(reason => {
+          if (reason?.name !== 'AbortError') { setPlaying(false); setError(true) }
+        })
       }}>{playing ? <Pause/> : <Play/>}</button>
       <time>{clock(time)}</time>
       <input type="range" min="0" max={duration} value={time} step=".01" disabled={!duration} aria-label="Позиция"

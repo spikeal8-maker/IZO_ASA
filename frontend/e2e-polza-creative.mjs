@@ -9,6 +9,7 @@ const mobile = width === 390
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } })
 const base = 'http://127.0.0.1:' + server.httpServer.address().port
 const errors = []
+const slowTrack = Promise.withResolvers()
 let actor = 'plus', commands = 0, polls = 0
 const browser = await chromium.launch()
 const page = await browser.newPage({ viewport:{width,height:mobile ? 844 : 920}, isMobile:mobile, hasTouch:mobile })
@@ -28,6 +29,7 @@ await page.route('**/*', async route => {
       commands++
     }
     if (path.includes('/poll/')) polls++
+    if (path.endsWith('-1.mp3') && commands === 1) await slowTrack.promise
     const response = await route.fetch({url:'http://127.0.0.1:'+port+path, headers:{...req.headers(),'x-test-actor':actor}})
     if (!response.ok()) errors.push([path,response.status()])
     // Lose the response after admission. Only a history lookup may recover the receipt.
@@ -93,6 +95,12 @@ try {
   await playback()
   await button('№ 2').click()
   assert.match(await ui.locator('.cr-caption a').getAttribute('href'),/-1\.mp3$/)
+  await button('Воспроизвести').click()
+  await button('Пауза').click()
+  slowTrack.resolve()
+  await page.waitForFunction(()=>document.querySelector('.cr-visual audio')?.readyState >= 1)
+  assert.ok(await ui.locator('.cr-visual audio').evaluate(el=>el.paused))
+  assert.equal(await ui.locator('.cr-visual [role=alert]').count(),0)
   await playback()
   await evidence('player')
   await button('Озвучка').click()
@@ -177,6 +185,7 @@ try {
   await evidence('failed').catch(()=>{})
   throw error
 } finally {
+  slowTrack.resolve()
   await browser.close()
   await new Promise(resolve=>server.httpServer.close(resolve))
 }

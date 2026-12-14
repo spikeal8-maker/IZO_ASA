@@ -18,7 +18,10 @@ export function modeOf(item: Offer): Mode {
 }
 
 export function jobTitle(job: Job) {
-  return job.prompt || job.answer || (job.kind === '3d' ? 'Модель по фото' : 'Микс дорожек')
+  const text = job.prompt || job.answer
+  if (text) return text
+  if (job.kind === 'stt') return 'Распознавание речи'
+  return job.kind === '3d' ? 'Модель по фото' : 'Микс дорожек'
 }
 
 export function jobState(job: Job) {
