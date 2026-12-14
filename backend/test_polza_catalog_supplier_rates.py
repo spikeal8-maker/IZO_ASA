@@ -86,3 +86,20 @@ def test_auto_refresh_replaces_visible_rates_without_writing_prices_or_ledger(tm
         assert conn.execute("SELECT count(*) FROM token_ledger").fetchone() == (0,)
         assert json.loads(conn.execute("SELECT value_json FROM admin_settings WHERE key=?",
                                       ("polza_text_retail_v1",)).fetchone()[0]) == {}
+
+
+@pytest.mark.parametrize(("primary", "fallback", "expected"), [
+    ({}, {"prompt_per_million":"14.746"}, [("prompt_per_million", "14.746")]),
+    ({"prompt_per_million":"3"}, {"prompt_per_million":"4"}, []),
+    ({"prompt_per_million":"3"}, {"prompt_per_million":"3.00"}, [("prompt_per_million", "3")]),
+    ({"prompt_per_million":"bad"}, {"prompt_per_million":"4"}, []),
+    ({}, {"tiers":[{"cost_rub":"7","conditions":[]}]}, [("tier_parameter","7")]),
+    ({"tiers":[{"cost_rub":"3","conditions":[]}]},
+     {"tiers":[{"cost_rub":"7","conditions":[]}]}, []),
+])
+def test_supplier_disagreement_is_not_displayed_but_missing_fields_can_fall_back(primary, fallback, expected):
+    item = model("x/fallback", "image", **primary)
+    item["pricing"] = {"currency":"RUB", **fallback}
+    payload = {"data": [item]}
+    row, = with_catalog_supplier_rates(payload, parse_polza_models(payload))
+    assert [(rate["unit"], rate["amount"]) for rate in row.get("catalogSupplierRates", [])] == expected

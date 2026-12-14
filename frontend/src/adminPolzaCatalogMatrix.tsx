@@ -76,7 +76,8 @@ function buySellHeaders(controlled: boolean) {
 
 function stateLabel(row: CatalogBusinessRow): { text: string; ok: boolean } {
   if (row.pricingConditional) return { text: 'цена зависит от параметров', ok: false }
-  if (row.catalogSupplierRates?.length || row.quotedUnits?.some(({ unit }) => mediaEstimate(row, unit, null))) return { text: 'ставки каталога', ok: true }
+  if (row.quotedUnits?.some(({ unit }) => mediaEstimate(row, unit, null))) return { text: 'ставки каталога', ok: true }
+  if (row.catalogSupplierRates?.length) return { text: 'справочные ставки', ok: false }
   if (!row.pricingVerified) return { text: 'цена не подтверждена', ok: false }
   return { text: 'подтверждена', ok: true }
 }
