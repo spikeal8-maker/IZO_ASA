@@ -1,0 +1,51 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-NATIVE-RECEIPT-OBSERVATION-001"
+baseSha = "20ccaf99cebe4afe906ce6a3bb0269407a816998"
+goal = "Persist a bounded native video cost observation before artifact settlement, without changing user debit or order status."
+userOutcome = "If video supplier completes but delivery or quote settlement cannot finish, verified native cost does not disappear from the review trail."
+beforeScenario = "Native video cost is only durable after settled MP4; valid over-quote and artifact-unavailable results are returned without distinct cost evidence."
+afterScenario = "A receipt observation bound to the exact admitted job and known supplier id is retained independently, without settling or repricing."
+nonGoals = [
+  "No gate activation, real provider calls, history backfill, payment, price change, affordability proof, or new public/admin UI.",
+]
+declaredFiles = [
+  "backend/app/services/polza_video_settlement.py",
+  "backend/test_polza_video_native_receipt_observation.py",
+  "tasks/IZO-POLZA-VIDEO-NATIVE-RECEIPT-OBSERVATION-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/main.py",
+  "backend/app/integrations/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "admin-polza"
+riskClass = "standard"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 230
+acceptance = [
+  "Only matched existing owned job/admission, exact supplier ID and validated complete native amount can produce an immutable separate observation.",
+  "No retry/write on unmatched, conflicting, stale, terminal historical or duplicate reads; no user delta/token price/job/gallery change for held cases.",
+  "Normal settlement keeps existing checks, observation is retained, no provider route invented and no automatic publication.",
+]
+requiredEvidence = [
+  "Tests isolated showing over-quote receipt hold, artifact not available, owned mismatch/conflict, and historical or duplicate no-op.",
+]
+targetedTests = [
+  "backend/test_polza_video_native_receipt_observation.py",
+  "backend/test_polza_video_runtime.py",
+  "backend/test_polza_video_receipt_reporting.py",
+]
+fileGrowthExpectations = [
+  "One scoped writer before artifact only, shared existing DB ownership check, one fixture file.",
+]
+forbiddenOperations = [
+  "No live production DB, actual provider requests, payments, permission, change gate, push or deployment by worker.",
+]
+rollbackBoundary = "Observation never changes billing semantics; reverting writer preserves existing observation evidence."

@@ -16,12 +16,13 @@ from .polza_video_admission import (
     OwnedVideo, _owned, _read_marker, _unique_pairs, _write, claim_submit, remember_supplier_id,
 )
 from ..services.polza_video_offer import ExactVideoQuote, SMOKE_SUPPLIER_CAP_RUB
-from .polza_video_studio import MODEL, Request, Sale, _rub
+from .polza_video_studio import MODEL, Request, Sale, VideoStudioError, _rub
 from ..integrations.polza_video_uds import VerifiedArtifact
 
 JOB = re.compile(r"video_[0-9a-f]{32}\Z")
 MAY_FINISH = frozenset({"queued","pending","in_progress"})
 RECEIPT = "polzaVideoReceiptV1"
+NATIVE = "polzaVideoNativeReceiptV1"
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,40 @@ def _read(conn, owner, job) -> Saved:
     owned = OwnedVideo(job,owner,fingerprint,MODEL,clip,credits)
     state, ledger, checked_meta = _owned(conn,owned)
     return Saved(owned,quote,prompt,_read_marker(checked_meta,owned),state,created,ledger,checked_meta)
+
+
+def _native_amount(cost):
+    try:
+        return _rub(cost)
+    except VideoStudioError:
+        return None
+
+
+def _observe_native_cost(connect, record, supplier_id, amount):
+    """Record a native cost once, without touching charge or delivery."""
+    with _write(connect) as conn:
+        status, ledger, meta = _owned(conn, record.owned)
+        if status not in MAY_FINISH or RECEIPT in meta:
+            return False  # A racing settlement may have finished it.
+        mark = _read_marker(meta, record.owned)
+        if mark is None or mark.get("supplier_id") != supplier_id:
+            raise ValueError("VIDEO_NATIVE_RECEIPT_CONFLICT")
+        existing = meta.get(NATIVE)
+        if NATIVE in meta:
+            if (type(existing) is not dict or set(existing) != {"supplier_id", "cost_rub", "observed_at"}
+                    or type(existing["observed_at"]) is not str or existing["supplier_id"] != supplier_id
+                    or existing["cost_rub"] != amount):
+                raise ValueError("VIDEO_NATIVE_RECEIPT_CONFLICT")
+            return True  # Exact replay is idempotent: no write.
+        body = json.dumps({**meta, NATIVE: {"supplier_id": supplier_id, "cost_rub": amount,
+                                            "observed_at": datetime.now(timezone.utc).isoformat()}},
+                          ensure_ascii=False, allow_nan=False)
+        if len(body) > 65536:
+            raise ValueError("VIDEO_NATIVE_RECEIPT_CONFLICT")
+        if conn.execute("UPDATE token_ledger SET meta_json=? WHERE id=? AND user_id=?",
+                        (body, ledger, record.owned.user_id)).rowcount != 1:
+            raise ValueError("VIDEO_NATIVE_RECEIPT_CONFLICT")
+        return True
 
 
 def _settle(connect, before, supplier_id, native_cost, file, proof, evict):
@@ -153,8 +188,16 @@ async def tick(connect, owner, job, *, media, directory: Path, evict):
         return "awaiting_provider" if marked_id else "unknown_hold"
     if status.state in {"pending","processing"}:
         return "awaiting_provider"
-    if (status.state != "completed" or type(status.cost_rub) is not Decimal
-            or not status.cost_rub.is_finite() or not 0 < status.cost_rub <= record.quote.clip_rub):
+    if status.state != "completed":
+        return "receipt_review"
+    # Keep the verified native cost durable before any artifact or settlement branch;
+    # held results keep the observation without settling, repricing or delivery.
+    amount = _native_amount(status.cost_rub)
+    if amount is None:
+        return "receipt_review"
+    if not _observe_native_cost(connect,record,status.id,amount):
+        return "receipt_review"
+    if status.cost_rub > record.quote.clip_rub:
         return "receipt_review"
     file = directory / (record.owned.job_id + ".mp4")
     try:
