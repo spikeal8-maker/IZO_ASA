@@ -251,7 +251,7 @@ function MatrixRow({ row, busy, marginBps, retail, retailError, onOpenRetail, ch
     <td className="polza-cell-sell">
       <small className="polza-phone-price-title">Продаём</small>
       {tokenPrices ? (['in', 'out'] as const).map((direction) => <div key={direction}>
-        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {sellCell(row, entry, marginBps, direction)}
+        <small>{directionLabel(direction)}{row.group !== 'text' && ' / 1 млн токенов'}</small> {sellCell(row, entry, marginBps, direction, control === 'full')}
       </div>) : mediaUnits.length ? mediaUnits.map(({ quoted, estimate }) => <div key={quoted.unit}>
         <span>{estimate?.suggested ?? '—'}</span> <small>{unitLabel(quoted.unit)}</small>
         {estimate?.suggested && <small className="polza-cell-sell-note">ориентир · не подключена</small>}
@@ -277,16 +277,17 @@ function buySellCell(row: CatalogBusinessRow, direction: Direction) {
   </span>
 }
 
-function sellCell(row: CatalogBusinessRow, entry: RetailState['rows'][string] | undefined, marginBps: bigint | null, direction: Direction) {
+function sellCell(row: CatalogBusinessRow, entry: RetailState['rows'][string] | undefined, marginBps: bigint | null, direction: Direction, canSell: boolean) {
   const stored = direction === 'in' ? entry?.retailInRub : entry?.retailOutRub
   const active = entry?.enabled && stored ? parseRubScaled(stored.trim()) : null
   const cost = supplierCost(row, direction)
-  const suggestion = cost === null ? null : suggestedKopeckLabel(cost, marginBps)
   const applied = active === null ? null : formatRubTwoDecimals(active)
+  const savedOnly = applied !== null && !canSell
+  const suggestion = cost === null || savedOnly ? null : suggestedKopeckLabel(cost, marginBps)
   return <>
-    <span title={applied ? 'Действующая цена' : undefined}>{applied ?? suggestion ?? '—'}</span>
-    <small className="polza-cell-sell-note" aria-hidden={!suggestion || suggestion === applied}>
-      {suggestion && suggestion !== applied ? (applied ? suggestion + ' · не применено' : 'расчёт · не применён') : String.fromCharCode(160)}
+    <span title={applied ? (savedOnly ? 'Сохранена, не действует' : 'Действующая цена') : undefined}>{applied ?? suggestion ?? '—'}</span>
+    <small className="polza-cell-sell-note" aria-hidden={!savedOnly && (!suggestion || suggestion === applied)}>
+      {savedOnly ? 'Сохранена, не действует' : suggestion && suggestion !== applied ? (applied ? suggestion + ' · не применено' : 'расчёт · не применён') : String.fromCharCode(160)}
     </small>
   </>
 }

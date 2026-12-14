@@ -70,7 +70,7 @@ export function retailControl(row: CatalogBusinessRow, retail: RetailState | nul
 export function retailUnavailableReason(row: CatalogBusinessRow, retail: RetailState | null): string {
   if (retail === null) return 'Настройки недоступны'
   if (!retail.routed.has(publicPolzaId(row.upstreamId))) return 'Модель не подключена к ИЗО'
-  if (row.pricingConditional === true) return 'Ставки есть, расчёт продажи не настроен'
+  if (row.pricingConditional === true) return 'Расчёт продажи не настроен'
   if (row.pricingVerified !== true) return 'Цена не подтверждена каталогом'
   if (row.quotedUnits?.length) return 'Цена в другой единице — публикация недоступна'
   return 'Цены в рублях недоступны'
