@@ -7,7 +7,7 @@ import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks, suggestedKop
 const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
 type Tier = typeof tiers[number][0]
 type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
-type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean}
+type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean; runtimeState?: string}
 type PolicyEditor = {state: State | null; draft: Policy | null; catalogue: number | null}
 const dirtyPolicy = (state: State | null, draft: Policy | null) =>
   !!state && !!draft && (draft.enabled !== state.policy.enabled || draft.plans.join(',') !== state.policy.plans.join(','))
@@ -22,6 +22,13 @@ const errors: Record<string,string> = {
   POLZA_IMAGE_ABOVE_CONFIGURED_PRICE:'Цена поставщика выше сохранённого предела.',
   VIDEO_POLICY_STALE:'Настройки изменились в другой вкладке. Можно сбросить черновик и обновить строку.',
   VIDEO_POLICY_UNCONFIRMED:'Не подтверждена цена или доступность видео.',
+}
+// Runtime-only blocker notes; independent of price, margin and saved visibility.
+const runtimeNotes: Record<string,string> = {
+  worker_disabled:'Видеогенерация не включена',
+  sales_disabled:'Продажи видео выключены',
+  relay_not_ready:'Подключение не готово',
+  ready:'Подключение готово',
 }
 function VideoDurationPreview({ row, margin }: { row: CatalogBusinessRow; margin: bigint | null }) {
   const data = row.catalogVideoDurationExample
@@ -84,8 +91,8 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
       setEditor(current=>{
         // Fetch newer economics, but never rebase an unsaved policy on a concurrent write.
         if(current.state && dirtyPolicy(current.state,current.draft)){
-          const {supplierRub,maximumKnownRub,routeReady}=next
-          return {state:{...current.state,supplierRub,maximumKnownRub,routeReady},draft:current.draft,catalogue:catalogRevision}
+          const {supplierRub,maximumKnownRub,routeReady,runtimeState}=next
+          return {state:{...current.state,supplierRub,maximumKnownRub,routeReady,runtimeState},draft:current.draft,catalogue:catalogRevision}
         }
         return {state:next,draft:next.policy,catalogue:catalogRevision}
       })
@@ -140,6 +147,8 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     setPolicyLoad('loading')
     setPolicyAttempt(attempt=>attempt+1)
   }
+  const runtimeNote=video&&state?.runtimeState&&Object.hasOwn(runtimeNotes,state.runtimeState)
+    ? runtimeNotes[state.runtimeState] : undefined
   const buying=cost===null ? null : formatRubTwoDecimals(cost)
   const sale=parseRubScaled(price), saved=parseRubScaled(current)
   const selling=sale===null ? null : formatRubTwoDecimals(sale)
@@ -168,6 +177,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>
       {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}
       {video && <VideoDurationPreview row={row} margin={margin} />}</td>
-    <td>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?'Показ включён':'Показ выключен'}</td>
+    <td><span>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?(video&&runtimeNote?'Показ настроен':'Показ включён'):'Показ выключен'}</span>
+      {runtimeNote&&<small className="polza-retail-status">{runtimeNote}</small>}</td>
   </tr>
 }

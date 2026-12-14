@@ -23,7 +23,7 @@ from ...services.polza_catalog import PolzaCatalogError
 from ...services import polza_draft_recommendations
 from ...services import polza_admin_qa_estimate as qa
 from ...services.polza_retail_admin import PolzaRetailAdminError
-from ...services import polza_image_policy_admin, polza_image_quote, polza_video_sale
+from ...services import polza_image_policy_admin, polza_image_quote, polza_video_runtime, polza_video_sale
 
 KEY_NAME = "polza_api_key"
 SETTINGS_KEY = "polza_text_pricing_draft_v1"
@@ -381,7 +381,7 @@ def create_polza_admin_router(
     def video_state(conn: Any, item: tuple[str,dict]) -> dict:
         revision, policy = item
         public = {"revision":revision,"policy":policy,"model":polza_video_sale.MODEL,
-                  "supplierRub":None,"maximumKnownRub":None,"pricingObservedAt":None}
+                  "supplierRub":None,"maximumKnownRub":None,"pricingObservedAt":None,"runtimeState":polza_video_runtime.admin_runtime_state()}
         try:
             proof = polza_video_sale.confirmed_quote(conn)
             public.update(supplierRub=format(proof.clip_rub,"f"),maximumKnownRub=format(proof.highest_known_clip_rub,"f"),

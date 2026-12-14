@@ -87,3 +87,14 @@ async def run(connect, secret_get: Callable[[str],str | None], directory: Path, 
             task_group.create_task(run_worker(connect,advance,allow_job=allow_job),name="izo-polza-video-worker")
     finally:
         _ready_until=0.0
+
+
+def admin_runtime_state() -> str:
+    """Admin-only local runtime enum; ready means connection ready, never user availability."""
+    if not configured():
+        return "worker_disabled"
+    if os.getenv(SALES) != "1":
+        return "sales_disabled"
+    if monotonic() >= _ready_until or not _socket_ready():
+        return "relay_not_ready"
+    return "ready"
