@@ -53,12 +53,17 @@ export async function verifyQuality(browser, origin){
     const current=picker.locator('.sq-current')
     const list=picker.locator('select')
     const level=label=>picker.locator('.sq-levels button').filter({hasText:label})
+    const noChooserPrice=async()=>{
+      const labels=await picker.evaluate(el=>Array.from(el.querySelectorAll('.sq-levels button, .sq-list select option, .sq-current')).flatMap(row=>[row.textContent,row.getAttribute('title')||'']).join(' '))
+      assert.doesNotMatch(labels,/\d+[\d.,]*\s*(?:ток|₽)|По расходу|Бесплатно|Цена уточняется/i)
+    }
     const open=async path=>{
       await page.goto(origin+(mobile?'/phone'+path:path==='/image'?'/':path),{waitUntil:'networkidle'})
       await pro.waitFor()
       assert.equal(await picker.count(),1,path)
       assert.equal(await picker.locator('.sq-levels b').allTextContents().then(labels=>labels.join('/')),'Быстро/Стандарт/Максимум')
       assert.equal(await list.isVisible(),false)
+      await noChooserPrice()
       await checkPublic(page)
     }
     const inspect=async count=>{
@@ -66,6 +71,7 @@ export async function verifyQuality(browser, origin){
       await list.waitFor()
       assert.equal(await list.locator('option:not(:disabled)').count(),count)
       assert.doesNotMatch(await list.textContent(),/Нельзя|invalid|Polza/i)
+      await noChooserPrice()
       assert.ok(await picker.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1))
       await checkPublic(page)
     }
@@ -102,7 +108,7 @@ export async function verifyQuality(browser, origin){
       assert.equal(await list.locator('option:not(:disabled)').count(),1)
       await list.selectOption(seed)
       assert.match(await current.innerText(),/Seedream 4/)
-      assert.match(await current.innerText(),/5 ток/)
+      await noChooserPrice()
       await page.locator(mobile?'.phone-image-prompt textarea':'.prompt-section textarea').first().fill('Тест выбора')
       assert.equal(posts.length,1)
       await page.locator('.sq-action .pzs-submit').click()

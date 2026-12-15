@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-STUDIO-CHOOSER-NO-PRICE-015"
+baseSha = "5a890ef964a41d189dc700bb3d8afc1f677795c2"
+goal = "Keep checkout prices out of the public studio model chooser."
+userOutcome = "Users choose eligible models without seeing token or ruble prices in model selectors."
+beforeScenario = "Quality controls, the Pro model list and the selected label expose prices or price labels."
+afterScenario = "Chooser shows model names and availability; pricing, consent, profile and actual charges remain unchanged."
+nonGoals = [
+  "Change plan access, model catalogue, quotes, estimates, charges, consent, profile, deployment",
+]
+declaredFiles = [
+  "frontend/src/PolzaInputs.tsx",
+  "frontend/e2e-studio-quality.mjs",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 1
+maxChangedLines = 75
+acceptance = [
+  "Desktop and phone chooser do not expose price in presets, names, tooltip or selected label",
+  "Existing routing, quote binding and selected-model ranking remain intact",
+]
+requiredEvidence = [
+  "Focused desktop and phone browser with synthetic data",
+  "TypeScript and Vite build",
+  "CI and independent review before integration",
+]
+targetedTests = [
+  "frontend/e2e-studio-quality.mjs",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert the frontend-only change; no live data changes."
