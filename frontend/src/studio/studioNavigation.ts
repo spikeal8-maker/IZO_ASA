@@ -8,13 +8,15 @@ import type { N2Tab, N2View } from './studioTypes'
 export function rememberImageMode(tab: N2Tab) {
   if (!['text', 'i2i', 'edit', 'paint'].includes(tab)) return
   const owner = captureStudioDraftOwner()?.owner
-  if (owner) try { sessionStorage.setItem('izo.image.mode', JSON.stringify({owner, tab})) } catch { /* optional */ }
+  if (owner) try { sessionStorage.setItem('izo.image.mode.' + encodeURIComponent(owner), JSON.stringify({owner, tab})) } catch { /* optional */ }
 }
 
 export function restoreImageMode(): N2Tab {
   try {
-    const saved = JSON.parse(sessionStorage.getItem('izo.image.mode') || 'null')
-    if (saved?.owner && saved.owner === captureStudioDraftOwner()?.owner &&
+    const owner = captureStudioDraftOwner()?.owner
+    if (!owner) return 'text'
+    const saved = JSON.parse(sessionStorage.getItem('izo.image.mode.' + encodeURIComponent(owner)) || 'null')
+    if (saved?.owner === owner &&
       ['text','i2i','edit','paint'].includes(saved.tab)) return saved.tab
   } catch { /* optional */ }
   return 'text'

@@ -916,7 +916,8 @@ async function useCurrentAs(target){
   }
 }
 
-const galleryStateKey = 'izo.gallery.view.v1';
+const galleryStatePrefix = 'izo.gallery.view.v1.';
+const galleryStateKey = ()=>galleryStatePrefix+encodeURIComponent(galleryOwner);
 let galleryOwner = '';
 let restoreY = 0;
 let remainingPages = 0;
@@ -924,7 +925,7 @@ let interacted = false;
 function rememberGallery(){
   if(!galleryOwner) return;
   try {
-    sessionStorage.setItem(galleryStateKey, JSON.stringify({
+    sessionStorage.setItem(galleryStateKey(), JSON.stringify({
       owner:galleryOwner, query:searchInput.value, filter:currentFilter, listMode,
       y:window.scrollY, count:images.length
     }));
@@ -941,9 +942,9 @@ function syncControls(){
 function restoreGallery(){
   if(!galleryOwner || interacted || primaryRequestVersion) return;
   try{
-    const saved = JSON.parse(sessionStorage.getItem(galleryStateKey));
+    const saved = JSON.parse(sessionStorage.getItem(galleryStateKey()));
     if(!saved || saved.owner!==galleryOwner){
-      sessionStorage.removeItem(galleryStateKey);
+      sessionStorage.removeItem(galleryStateKey());
       return;
     }
     const valid = [...filterPopover.querySelectorAll('[data-filter]')].some(btn=>btn.dataset.filter===saved.filter);
@@ -1144,7 +1145,7 @@ window.addEventListener('pagehide',event=>{
 window.addEventListener('pageshow', event=>{ if(event.persisted) location.reload(); });
 syncControls();
 let returning = false;
-try { returning = !!sessionStorage.getItem(galleryStateKey); } catch { /* Storage is optional. */ }
+try { returning = Object.keys(sessionStorage).some(key=>key.startsWith(galleryStatePrefix)); } catch { /* Storage is optional. */ }
 const profileReady = hydrateProfileLabel();
 if(returning){
   galleryLoading = true;

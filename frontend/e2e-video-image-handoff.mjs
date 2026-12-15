@@ -256,7 +256,7 @@ async function runPreservedDraftPromptFlow(browser) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   await context.addInitScript((prompt) => {
     localStorage.setItem('izo-video-draft-v2', JSON.stringify({ prompt:'UNOWNED' }))
-    sessionStorage.setItem('izo.flow.v1.video',JSON.stringify({owner:'product-video-user',draft:{mode:'text_to_video',prompt}}))
+    sessionStorage.setItem('izo.flow.v1.video.product-video-user',JSON.stringify({owner:'product-video-user',draft:{mode:'text_to_video',prompt}}))
     sessionStorage.setItem('izo:video-source-v1', JSON.stringify({ version: 1, createdAt: Date.now(), galleryImageId: 'draft-source', mediaUrl: '/api/media/product-video/source.png', width: 900, height: 1600 }))
   }, savedPrompt)
   const state = await installFixtures(context)

@@ -8,17 +8,17 @@ type Draft = {
   firstFrame?: string; lastFrame?: string; references?: string[]; studio?: boolean
 }
 
-const key = (area: string) => 'izo.flow.v1.' + area
+const key = (area: string, account: string) => 'izo.flow.v1.' + area + '.' + encodeURIComponent(account)
 
 // Drafts contain only editable values, never quotes, job commands or authorization.
 export function readFlow(area: string, account?: string): Draft {
   if (!account) return {}
   try {
-    const raw = sessionStorage.getItem(key(area))
+    const raw = sessionStorage.getItem(key(area, account))
     if (!raw) return {}
     const { owner, draft } = JSON.parse(raw)
     if (owner !== account || !draft || typeof draft !== 'object') {
-      sessionStorage.removeItem(key(area))
+      sessionStorage.removeItem(key(area, account))
       return {}
     }
     return draft
@@ -27,11 +27,11 @@ export function readFlow(area: string, account?: string): Draft {
 
 export function saveFlow(area: string, account: string | undefined, draft: Draft) {
   if (!account) return
-  const store = (value: Draft) => sessionStorage.setItem(key(area), JSON.stringify({owner:account, draft:value}))
+  const store = (value: Draft) => sessionStorage.setItem(key(area, account), JSON.stringify({owner:account, draft:value}))
   try { store(draft) } catch {
     // Drop heavy media rather than resurrect a stale frame after a quota failure.
     try {
-      sessionStorage.removeItem(key(area))
+      sessionStorage.removeItem(key(area, account))
       store({...draft, firstFrame:undefined, lastFrame:undefined, references:undefined})
     } catch { /* The in-memory form still works without storage. */ }
   }

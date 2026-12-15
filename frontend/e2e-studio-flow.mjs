@@ -160,7 +160,11 @@ for(const width of [1440,390]){
   assert.equal(await page.evaluate(()=>scrollY),0)
   available=[]
   await go(prefix+'/video')
-  await page.getByText('Для этого режима пока нет доступных моделей.',{exact:true}).first().waitFor()
+  if(mobile){
+    const empty=page.locator('.phone-video-model select')
+    assert.ok(await empty.isDisabled())
+    assert.equal(await empty.locator('option').innerText(),'Нет доступных моделей')
+  }else await page.getByText('Для этого режима пока нет доступных моделей.',{exact:true}).first().waitFor()
   assert.equal(await page.locator('.sv-panel .pzs-submit').count(),0)
   available=offers.slice(0,1)
   await page.reload({waitUntil:'networkidle'})
@@ -179,6 +183,14 @@ for(const width of [1440,390]){
   await manual.first().waitFor()
   assert.equal(await prompt.count(),0)
   await checkWidth()
+  actor='A'
+  await go('/gallery')
+  assert.equal(await query.inputValue(),'Сад')
+  await page.locator('#galleryGrid.list .card').first().waitFor()
+  await page.locator('[data-studio=video]').click()
+  await frames.first().waitFor()
+  assert.ok((await frames.first().getAttribute('src')).endsWith('/api/media/0.webp'))
+  assert.equal(await prompt.inputValue(),'Повернуть голову')
   assert.deepEqual(errors,[])
   assert.equal(posts,0)
   console.log(width,'tabs, prompt, frame, mode, gallery view, scroll, account isolation OK')

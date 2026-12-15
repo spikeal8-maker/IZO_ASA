@@ -44,3 +44,10 @@
 .phone-content .phone-video .sv-panel .pzs-submit { margin-top:4px; min-height:48px }
 .phone-content .phone-video .sv-panel .sv-spec { margin-bottom:0 }
 .phone-content .phone-video-preview:not(:has(video)) { height:clamp(128px,18dvh,204px); min-height:0; aspect-ratio:auto }
+.phone-content .phone-video-message { font-size:13px; line-height:1.5 }
+.phone-content .phone-video-message[role=status] { padding:0 }
+.phone-content .phone-video-model { font-size:13px; color:#d5cfe3; background:#15141f }
+.phone-content .phone-video-model select { font-size:15px; color:#eeeaf6; min-height:44px }
+.phone-content .phone-video-model select:disabled { color:#bdb9cb; opacity:1 }
+.phone-content .phone-video-settings>div button { font-size:13px; min-height:42px }
+.phone-content .phone-video-settings>div button.active { color:#edceff; background:#301f3e; border-color:#78479b }
