@@ -76,6 +76,7 @@ async function playback() {
 try {
   await go('audio')
   await evidence('audio')
+  await ui.locator('.sq-pro').click()
   await field('Модель').selectOption('fixture/pulse')
   await button('Пример').click()
   await button('Джаз').click()

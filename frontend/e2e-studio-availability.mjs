@@ -1,6 +1,6 @@
 // Browser contract for public workspaces. All network traffic stays inside the test preview.
 import assert from 'node:assert/strict'
-const platform={ok:true,contracts:{capabilities:'v1',jobs:'v1',media:'v1',billing:'v1'},apiVersion:'v1',defaultRoute:'/phone/image',shell:{nativeReact:true},workspaces:['image','video','chat','audio','3d'].map((id,i)=>({
+export const platform={ok:true,contracts:{capabilities:'v1',jobs:'v1',media:'v1',billing:'v1'},apiVersion:'v1',defaultRoute:'/phone/image',shell:{nativeReact:true},workspaces:['image','video','chat','audio','3d'].map((id,i)=>({
   id,label:id,shortLabel:['Фото','Видео','Чат','Звук','3D'][i],route:'/phone/'+id,enabled:true,stage:'ready',navigation:i===4?'menu':'primary',operations:[]
 }))}
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
@@ -9,7 +9,7 @@ const offer={kind:'video',name:'Polza AI · Кино',model:'fixture/clip',limit
   metered:true,frameAllowed:true,uploads:[],promptRequired:true,tokens:5,defaults:{duration:6,resolution:'720p',aspect_ratio:'16:9'}}
 const old={kind:'video',id:'previous',model:offer.model,prompt:'Прошлая работа',files:[],status:'failed',tokens:0}
 const secret=/polza|польз[ауые] ии|openrouter|fixture-internal|\/api\/|upstream/i
-async function checkPublic(page){
+export async function checkPublic(page){
   assert.doesNotMatch(await page.locator('body').innerText(),secret)
   const labels=await page.locator('[aria-label],[title]').evaluateAll(nodes=>nodes.map(el=>
     [el.getAttribute('aria-label'),el.getAttribute('title')].join(' ')).join(' '))
@@ -86,7 +86,9 @@ export async function verifyAvailability(browser, origin){
         await retry.click()
         await page.locator('.sv-panel .pzs-submit:enabled').waitFor()
         assert.equal(await editor.inputValue(),prompt)
-        assert.equal(await page.locator('#sv-model option:checked').innerText(),'Кино')
+        assert.equal(await page.locator('.sv-panel .sq-current span').innerText(),'Кино')
+        assert.equal(await page.locator('#sv-model').inputValue(),offer.model)
+        assert.ok(await page.locator('#sv-model').isDisabled())
         await checkPublic(page)
         assert.equal(posts.length,Number(image))
         await submit.click()

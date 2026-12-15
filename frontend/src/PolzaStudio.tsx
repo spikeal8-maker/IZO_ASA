@@ -3,14 +3,21 @@ import './PolzaStudio.css'
 import { publicModel } from './profileSupport'
 import StudioVideoPanel, { type StudioRoute } from './studio/StudioVideoPanel'
 import { useFlowDraft, saveFlow } from './studio/flowState'
-import PolzaInputs from './PolzaInputs'
+import PolzaInputs, { QualityPicker, type ModelPicker } from './PolzaInputs'
+import { ensureSessionRefreshedV2 } from './authV2'
 
 const CreativeWorkspace = lazy(()=>import('./creative/CreativeWorkspace'))
 
 type Kind = 'image' | 'music' | '3d' | 'video' | 'tools'
 export type Offer = {kind:string; metered?:boolean; frameAllowed?:boolean; uploads?:string[]; promptRequired?:boolean; defaults?:Record<string,unknown>; model:string; name:string; limit:number; quote:string; retail:string; tokens:number}
 export type Job = {id:string; kind:string; answer?:string; settled?:boolean; model:string; status:string; prompt:string; files:string[]; tokens:number}
-type Props = {kind:Kind; route?:StudioRoute; children?:ReactNode; offline?:boolean; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean, loaded:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
+export type StudioPicker = ModelPicker & {
+  external: string
+  switchTo: (id: string) => void
+  imagePrompt?: string
+  refreshQuotes?: () => void
+}
+type Props = {kind:Kind; picker?:StudioPicker; route?:StudioRoute; children?:ReactNode; offline?:boolean; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean, loaded:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
 const root='/api/polza/studio/'
 const titles = {tools:'Разовый запрос, классификация и эмбеддинги', video:'Оживить кадр', image:'Ещё модели изображений', music:'Музыка, синтез и распознавание речи', '3d':'Создать 3D-модель'}
 const hints = {tools:'Введите текст', video:'Опишите движение в кадре', image:'Опишите изображение', music:'Например, дождь по крыше и тихие шаги', '3d':'Например, настольная лампа с керамическим основанием и льняным абажуром'}
@@ -38,7 +45,7 @@ async function localFrame(value:string){
 const matches=(kind:Kind,value:string)=>kind===value||(kind==='tools'&&['embedding','classification','chat'].includes(value))
     ||(kind==='music'&&['tts','stt'].includes(value))
 
-function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo,children,offline}:Props){
+function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo,children,offline}:Props){
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
   const [offers,setOffers]=useState<Offer[]>([])
@@ -52,10 +59,11 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   const remember=kind!=='tools' ? account : undefined
   const draft=useFlowDraft(area,remember)
   const [choice,setChoice]=useState(typeof draft.model==='string'?draft.model:'')
-  const [prompt,setPrompt]=useState(typeof draft.prompt==='string'?draft.prompt:'')
+  const [localPrompt,setPrompt]=useState(typeof draft.prompt==='string'?draft.prompt:'')
+  const prompt=picker?.imagePrompt ?? localPrompt
   useEffect(()=>{
-    saveFlow(area,remember,{model:choice,prompt})
-  },[area,remember,choice,prompt])
+    saveFlow(area,remember,{model:choice,prompt:localPrompt})
+  },[area,remember,choice,localPrompt])
   const [version,setVersion]=useState(0)
   const [recovered,setRecovered]=useState(-1)
   const [loaded,setLoaded]=useState(false)
@@ -74,13 +82,15 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   useEffect(()=>{refreshLatest.current=refresh},[refresh])
   useEffect(()=>{onVideo?.(offers.length>0,loaded)},[onVideo,offers.length,loaded])
   const creative=kind==='music'||kind==='3d'
-  const selected=offers.find(item=>item.model===choice) ?? ((creative||kind==='video')&&choice?undefined:offers[0])
+  const standalone=picker?.external.startsWith('studio:')
+  const selected=picker ? offers.find(item=>'studio:'+item.model===picker.external)
+    : offers.find(item=>item.model===choice) ?? ((creative||kind==='video')&&choice?undefined:offers[0])
   const promptTooLong=!!selected && selected.promptRequired!==false && prompt.length > selected.limit
   const showingVideoInputs=kind==='video' && !!selected && (!route?.hasNative || route.studio)
   // Reset only a populated, hidden video form. The next render has no files.
   if(kind==='video' && !showingVideoInputs && Object.keys(uploads).length>0)setUploads({})
   const needsFrame=kind==='video'&&!textVideo
-  const fields=(selected?.uploads||[]).filter(key=>key!=='images')
+  const fields=(selected?.uploads||[]).filter(key=>kind!=='video'||key!=='images')
   const invalid=(!prompt.trim()&&selected?.promptRequired!==false)||fields.some(key=>!uploads[key])
     ||(selected?.kind==='classification'&&!question.trim())||(needsFrame&&!frame)
   const active=jobs.find(job=>['processing','submitting','review'].includes(job.status))
@@ -97,21 +107,29 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
     const epoch=mutation.current
     const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(recoveryKey?{'X-IZO-Pending':recoveryKey}:{})},cache:'no-store' as const}
     const read=async (path:string)=>{
-      const response=await fetch(root+path,options)
+      let response=await fetch(root+path,options)
+      if(response.status===401 && await ensureSessionRefreshedV2() && !controller.signal.aborted){
+        response=await fetch(root+path,options)
+      }
       if(!response.ok){
         if(response.status===409||response.status===401)refreshLatest.current?.()
         throw Error()
       }
       const value=await response.json()
       if(!Array.isArray(value?.items))throw Error()
-      // Validate before acknowledging a pending submission or rendering any server data.
+      // Isolate broken offers. A damaged history must never acknowledge a pending submission.
+      if(path==='offers'){
+        const valid=value.items.filter((row:Offer)=>row && typeof row.kind==='string' && typeof row.model==='string'
+          && row.model.trim() && typeof row.name==='string' && typeof row.quote==='string' && row.quote.length>0
+          && Number.isFinite(row.tokens) && row.tokens>0 && Number.isFinite(row.limit) && row.limit>=0
+          && (row.uploads==null || (Array.isArray(row.uploads) && row.uploads.every(v=>typeof v==='string'))))
+        if(value.items.length && !valid.length)throw Error()
+        return valid
+      }
       for(const row of value.items){
-        if(!row||typeof row.kind!=='string'||typeof row.model!=='string')throw Error()
-        if(path==='offers'){
-          if(typeof row.name!=='string'||!Number.isFinite(row.tokens)||!Number.isFinite(row.limit)
-            ||(row.uploads!=null&&(!Array.isArray(row.uploads)||row.uploads.some((v:unknown)=>typeof v!=='string'))))throw Error()
-        }else if(typeof row.id!=='string'||typeof row.status!=='string'||!Array.isArray(row.files)||
-          row.files.some((v:unknown)=>typeof v!=='string')||typeof row.prompt!=='string')throw Error()
+        if(!row||typeof row.kind!=='string'||typeof row.model!=='string'||typeof row.id!=='string'
+          ||typeof row.status!=='string'||!Array.isArray(row.files)||row.files.some((v:unknown)=>typeof v!=='string')
+          ||typeof row.prompt!=='string')throw Error()
       }
       if(path==='history'&&value.accepted===true&&recoveryKey&&!controller.signal.aborted&&epoch===mutation.current){
         if(sessionStorage.getItem(cacheKey)===recoveryKey)sessionStorage.removeItem(cacheKey)
@@ -175,7 +193,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   },[account,active,offline])
 
   async function submit(){
-    if(!account||offline||!selected||invalid||running.current||active||recovering||promptTooLong)return
+    if(!account||offline||picker?.disabled||!selected||invalid||running.current||active||recovering||promptTooLong)return
     running.current=true
     const open=beginPreview?.()
     setBusy(true)
@@ -256,13 +274,37 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
     change={id=>{setUploads({});setChoice(id);if(!recovering&&!pending)setError('')}} write={setPrompt}
     file={(field,value,message)=>{setUploads(old=>({...old,[field]:value}));setError(message||'')}}
     reload={reload} submit={()=>void submit()}/>
-  if(!offers.length&&!history.length&&!pending&&!error)return null
+  const selector=picker && <QualityPicker {...picker} value={picker.external || picker.value}
+    disabled={picker.disabled || busy || (!!pending && !!standalone)}
+    tools={<button className="sq-refresh" type="button" disabled={busy || !loaded || picker.disabled} onClick={()=>{picker.refreshQuotes?.();reload()}}
+      title="Обновить модели" aria-label="Обновить модели">↻</button>}
+    rows={[...picker.rows,...offers.map(item=>({
+      id:'studio:'+item.model, name:item.name, tokens:item.tokens,
+      manualOnly:(kind==='tools' && (item.kind!=='chat' || picker.rows.length>0)) || !!item.uploads?.length,
+      price:(item.metered?'до ':'')+item.tokens+' ток.'+(kind==='tools'?' · разово':''),
+      pick:()=>{
+        if (selected !== item) {setUploads({});setQuestion('');setError('')}
+        picker.switchTo('studio:'+item.model)
+      },
+    }))]}/>
+  if(picker && !standalone)return <>
+    {selector}
+    {children}
+    {error && <small role="status">{error}</small>}
+    {history.length>0 && <details className="pzs-workspace pzs-inline"><summary>История разовых запросов</summary>
+      {history.map(job=><article key={job.id}><strong>{job.prompt}</strong>
+        {job.answer && <p>{job.answer}</p>}
+        {job.files.map(file=><a key={file} href={root+'file/'+file} download>Скачать</a>)}
+      </article>)}
+    </details>}
+  </>
+  if(!picker&&!offers.length&&!history.length&&!pending&&!error)return null
   const content=<>
     {!account ? <button type="button" onClick={signIn}>Войти по почте</button>
     : !loaded ? <p>Проверяем доступные модели…</p>
-    : !selected ? (error ? null : <p>Сейчас нет доступных моделей.</p>)
+    : !selected ? (error ? null : <p>{offers.length ? 'Модель больше недоступна. Выберите другую.' : 'Сейчас нет доступных моделей.'}</p>)
     : <>
-      {offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});if(kind!=='image')setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
+      {picker ? (kind==='tools' && <strong>{selected.kind==='chat'?'Разовый запрос без истории диалога':selected.kind==='embedding'?'Эмбеддинг':'Классификация'}</strong>) : offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});if(kind!=='image')setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
         {offers.map(o=><option key={o.model} value={o.model}>{o.name}</option>)}
       </select></label> : <strong>{selected.name}</strong>}
       {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
@@ -270,14 +312,15 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
         setUploads(prev=>({...prev,[key]:value}));setError(message||'')
       }}/>
       {selected.kind==='classification'&&<label>Вопрос для оценки вероятности<input value={question} maxLength={240} disabled={busy} onChange={e=>setQuestion(e.target.value)}/></label>}
-      {selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
-      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||promptTooLong} onClick={()=>void submit()}>
-        {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
+      {picker?.imagePrompt===undefined&&selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
+      {promptTooLong && <small>Сократите описание до {selected.limit} символов.</small>}
+      <button className="pzs-submit" type="button" disabled={picker?.disabled||busy||recovering||!!active||invalid||promptTooLong} onClick={()=>void submit()}>
+        {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':kind==='tools'?'Отправить':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
       </button>
     </>}
     {error && <p role="alert">{error}</p>}
     {active && <p role="status">{active.status==='review'?'Платёж и результат требуют сверки. Не повторяйте запуск.':'Задание выполняется…'}</p>}
-    {account && <button type="button" disabled={busy} onClick={reload}>Обновить список и историю</button>}
+    {!picker && account && <button type="button" disabled={busy} onClick={reload}>Обновить список и историю</button>}
     {history.length>0&&<h3>История</h3>}
     {history.map(job=><article key={job.id}>
       <strong>{job.prompt}</strong><small>{offers.find(o=>o.model===job.model)?.name || 'Результат'} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>
@@ -290,5 +333,6 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
       </div>)}
     </article>)}
   </>
+  if(picker)return <>{selector}<div className="pzs-workspace pzs-inline sq-action">{content}</div></>
   return <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{textVideo?'Видео по описанию':titles[kind]}</summary>{content}</details>
 }

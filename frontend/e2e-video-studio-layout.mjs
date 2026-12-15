@@ -339,8 +339,8 @@ async function inspect(browser, viewport) {
       inlinePlayerVisible: Boolean(document.querySelector('.video-context-player') && getComputedStyle(document.querySelector('.video-context-player')).display !== 'none'),
       historyHeading: document.querySelector('.video-history h2') !== null,
       stageCaption: document.querySelector('.video-stage-caption') !== null,
-      proOpen: document.querySelector('.video-model-list') !== null,
-      modelSelectVisible: Boolean(document.querySelector('.video-model-list')),
+      proOpen: !!document.querySelector('.sq-pro[aria-expanded=true]'),
+      modelSelectVisible: !!document.querySelector('.sq-list:not([hidden]) select'),
       guideButtonCount: document.querySelectorAll('.video-guide-button').length,
       durationInHeading: Boolean(durationControl && promptHeading?.contains(durationControl)),
       promptClear: document.querySelector('.video-prompt-clear') !== null,
@@ -350,7 +350,7 @@ async function inspect(browser, viewport) {
       formatTabsRect: formatTabs,
       formatQualityGap: formatControls && params ? params.top - formatControls.bottom : null,
       currentEstimate: document.querySelector('.video-live-price strong')?.textContent || '',
-      qualityPrices: document.querySelectorAll('.video-quality-tabs em').length,
+      qualityPrices: document.querySelectorAll('.sq-levels em').length,
       modeTabsBorderWidth: modeTabsStyle ? Number.parseFloat(modeTabsStyle.borderTopWidth) : 0,
       videoTopTabDisabled: videoTopTab?.getAttribute('aria-disabled') === 'true' || videoTopTab?.classList.contains('disabled'),
       composerWidth: composer?.width || 0,
@@ -380,9 +380,9 @@ async function inspect(browser, viewport) {
     before: historyPlayBeforeReplay,
     replay: historyPlayAfterReplay.slice(historyPlayBeforeReplay.length),
   }
-  await page.locator('.video-pro').click()
-  result.localizedModelDescription = (await page.locator('.video-model-list p').first().textContent()) || ''
-  await page.locator('.video-pro').click()
+  await page.locator('.sq-pro').click()
+  result.localizedModelDescription = await page.locator('.sq-current small').innerText()
+  await page.locator('.sq-pro').click()
   const historyStrip = page.locator('.video-history-list')
   const historyBox = await historyStrip.boundingBox()
   if (historyBox) {
@@ -556,7 +556,7 @@ async function run() {
     assert(fullHd.formatMoreRect && fullHd.formatMoreRect.width <= 46, 'Additional-format control is not compact')
     assert(fullHd.formatTabsRect && fullHd.formatMoreRect && fullHd.formatMoreRect.left >= fullHd.formatTabsRect.right - 1, 'Additional-format control is not placed beside formats')
     assert(fullHd.formatQualityGap !== null && fullHd.formatQualityGap <= 20, 'Format and quality blocks are too far apart')
-    assert(fullHd.qualityPrices === 3, 'Quality cards do not expose calculated prices')
+    assert(fullHd.qualityPrices === 3, 'Missing quality prices')
     assert(/\d+\s*ток/.test(fullHd.currentEstimate), 'Current server estimate is not visible')
     assert(fullHd.priceTransition.initialPrice !== fullHd.priceTransition.resolutionPrice, 'Resolution does not update the token estimate')
     assert(fullHd.priceTransition.resolutionPrice !== fullHd.priceTransition.audioPrice, 'Audio does not update the token estimate')

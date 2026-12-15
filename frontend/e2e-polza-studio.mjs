@@ -111,6 +111,7 @@ try{
         await studio.getByText('Создать · 2 ток.').waitFor()
         const composer=studio.locator('.cr-composer')
         await composer.getByRole('alert').waitFor()
+        await composer.locator('.sq-pro').click()
         await composer.locator('#cr-model').selectOption('song')
         assert.equal(await composer.locator('#cr-prompt').inputValue(),'Rain')
         await composer.getByRole('alert').waitFor()

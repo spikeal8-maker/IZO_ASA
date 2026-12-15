@@ -142,7 +142,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
   const [threads, setThreads] = useState<PhoneChatThread[]>([])
   const [currentId, setCurrentId] = useState('')
   const [messages, setMessages] = useState<PhoneChatMessage[]>([])
-  const [models, setModels] = useState<PhoneChatModel[]>(defaultChatModels)
+  const [models, setModels] = useState<PhoneChatModel[]>(authed ? [] : defaultChatModels)
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelId, setModelId] = useState('')
   const creatingThread = useRef(false)
@@ -157,6 +157,8 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
   const [theme, setTheme] = useState<ChatTheme>(() => (localStorage.getItem('izo.desktop-chat.theme') === 'light' ? 'light' : 'dark'))
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 900)
   const [modelOpen, setModelOpen] = useState(false)
+  const [single, setSingle] = useState<{owner?: string; id: string}>({id:''})
+  const singleId = authed && accountId && single.owner === accountId ? single.id : ''
   const [modelCategory, setModelCategory] = useState<ModelCategory>('chat')
   const [imageModels, setImageModels] = useState<PhoneImageModel[]>([])
   const [videoModels, setVideoModels] = useState<PhoneVideoModel[]>([])
@@ -999,7 +1001,18 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
           </div>
         </div>
         <footer className="dc-composer-area composer-area">
-          {authed && accountId && <PolzaStudio kind="tools" account={accountId}/>}
+          {authed && accountId && <PolzaStudio kind="tools" account={accountId} picker={{
+        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}),
+        disabled:busy || voicePhase === 'recording' || voicePhase === 'requesting' || polzaVoice.busy,
+        rows:models.filter(item=>item.available!==false).map(item=>({
+          id:item.id, name:publicModel(item.name),
+          tokens:item.usageBased ? item.retailPerMillionProductTokens : item.tokenCost,
+          price:item.usageBased ? 'По расходу' : item.tokenKind==='free' ? 'Бесплатно' : undefined,
+          description:item.contextChars ? 'Контекст · ' + item.contextChars.toLocaleString('ru') + ' знаков' : '',
+          pick:()=>{setSingle({id:''}); if (item.id !== modelId) void chooseModel(item)},
+        })),
+      }}/>}
+          {singleId ? <button className="sq-back" type="button" onClick={()=>setSingle({id:''})}>Вернуться в диалог</button> : <>
           <div className={`dc-composer composer is-${voicePhase}`}>
             {(voicePhase === 'error' || error) && (
               <div className="dc-composer-status is-error" role="status">
@@ -1241,6 +1254,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               </div>
             </div>
           )}
+        </>}
         </footer>
         <div className="dc-empty-bottom-spacer" aria-hidden="true" />
       </main>
@@ -1337,7 +1351,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                 )
               ) : (
                 <div className="dc-model-empty">
-                  <p>{modelCategory === 'audio' ? 'Модели звука выбираются в разделе звука.' : '3D-модели будут доступны после подключения генератора.'}</p>
+                  <p>{modelCategory === 'audio' ? 'Модели звука выбираются в разделе звука.' : 'Модели для объёмных объектов выбираются в разделе 3D.'}</p>
                   {modelCategory === 'audio' && (
                     <button type="button" onClick={() => onNavigate('/audio')}>
                       Открыть звук

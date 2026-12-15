@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, Box, ChevronDown, ChevronRight, Dices, History, Mic, Plus, RefreshCw, Sparkles } from 'lucide-react'
+import { AudioLines, Box, ChevronRight, Dices, History, Mic, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import type { Job, Offer } from '../PolzaStudio'
+import { QualityPicker } from '../PolzaInputs'
 import CreativePlayer from './CreativePlayer'
 import { jobState, jobTitle, modeOf, modes, type Mode } from './offers'
 import WorkspaceInputs from './WorkspaceInputs'
@@ -54,15 +55,13 @@ function Composer(p: Props) {
     {!p.account && p.signIn && <button className="cr-primary" onClick={p.signIn}>Войти по почте</button>}
     {p.account && <>
       <div className="cr-field">
-        <label htmlFor="cr-model">Модель</label>
-        <div className="cr-model">
-          <select id="cr-model" value={selected?.model || ''} disabled={busy || p.offline || !offers.length || (!!selected && options.length < 2)}
-            onChange={e => choose(e.target.value)}>
-            {!selected && <option disabled value="">{offers.length ? 'Выберите доступную модель' : 'Выбор недоступен'}</option>}
-            {(selected ? options : offers).map(o => <option key={o.model} value={o.model}>{o.name}</option>)}
-          </select>
-          {offers.length > 1 && (!selected || options.length > 1) && <ChevronDown/>}
-        </div>
+        <QualityPicker key={mode} id="cr-model" value={selected?.model || ''}
+          disabled={busy || p.offline || !!p.active || pending}
+          rows={(selected ? options : offers).map(o => ({
+            id: o.model, name: o.name, tokens: o.tokens,
+            price: (o.metered ? 'до ' : '') + o.tokens + ' ток.',
+            pick: () => { if (selected !== o) choose(o.model) },
+          }))}/>
         {!!selected?.defaults?.voice && <small>Голос · {String(selected.defaults.voice)}</small>}
       </div>
       {selected && <>
