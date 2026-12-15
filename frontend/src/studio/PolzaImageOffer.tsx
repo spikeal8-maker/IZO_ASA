@@ -58,7 +58,7 @@ export default function PolzaImageOffer({ picker, refresh, account, prompt, disa
     const models = Object.keys(POLZA_IMAGE_MODELS) as PolzaImageModel[]
     for (const id of models) {
       const ownedSignals = ownerSignal ? [controller.signal, ownerSignal] : [controller.signal]
-      const signal = AbortSignal.any([...ownedSignals, AbortSignal.timeout(6000)])
+      const signal = AbortSignal.any([...ownedSignals, AbortSignal.timeout(24000)])
       void fetchPolzaQuote(signal, id).catch(() => null).then(value => {
         if (controller.signal.aborted || ownerSignal?.aborted) return
         setOffers(previous => ({ ...previous, [id]: value ?? undefined }))

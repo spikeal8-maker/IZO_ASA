@@ -5,7 +5,7 @@ import asyncio
 import re
 from contextlib import closing
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -59,36 +59,36 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
         async def current():
             return await asyncio.to_thread(get_key)
 
-        try:
-            await asyncio.wait_for(health.refresh(current, probe), 2)
-        except TimeoutError:
-            pass
+        # ProviderHealth bounds and coalesces cold probes. A pending probe is
+        # not evidence that an otherwise eligible account has no models.
+        await health.refresh(current, probe)
+
         return client, lambda price: health.allows_new(secret, policy.money(price["cost"]))
 
     @router.get("/offers")
-    async def offers(request: Request):
+    async def offers(request: Request, response: Response):
+        response.headers["Cache-Control"] = "private, no-store"
         owner = session(request)["legacy_user_id"]
-        with closing(connect()) as conn:
-            available = policy.available(conn, owner, economy)
+
+        def published():
+            with closing(connect()) as conn:
+                return policy.available(conn, owner, economy)
+
+        available = await asyncio.to_thread(published)
         if not available:
             return {"items": []}
         client, permits = await gateway(request)
         modes = None
         if policy.independent_video() and any(q["kind"] == "video" for q in available.values()):
             modes = await client.video_modes()
-        items = []
-        for quote in available.values():
-            if not permits(quote):
-                continue
-            item = policy.public(quote, owner)
-            if modes is not None and quote["kind"] == "video":
-                needs_frame = bool(item.get("uploads")) or not item.get("metered")
-                if not modes["frame" if needs_frame else "text"]:
-                    continue
-                if not modes["frame"]:
-                    item["frameAllowed"] = False
-            items.append(item)
-        return {"items": items}
+
+        # A tariff, price or publication can change while the shared probe runs.
+        fresh = await asyncio.to_thread(published)
+        unchanged = [
+            quote for model, quote in available.items()
+            if fresh.get(model) == quote
+        ]
+        return eligible_offers(unchanged, owner, permits, modes)
 
     @router.get("/history")
     def history(request: Request):
@@ -209,3 +209,21 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
                             headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
     return router
+
+
+def eligible_offers(quotes, owner, permits, modes):
+    items = []
+    for quote in quotes:
+        if not permits(quote):
+            continue
+        item = policy.public(quote, owner)
+        if modes is not None and quote["kind"] == "video":
+            needs_frame = bool(item.get("uploads")) or not item.get("metered")
+            if not modes["frame" if needs_frame else "text"]:
+                continue
+            if not modes["frame"]:
+                item["frameAllowed"] = False
+        items.append(item)
+    if quotes and not items:
+        raise HTTPException(503, "GENERATION_UNAVAILABLE", headers={"Cache-Control": "no-store"})
+    return {"items": items}

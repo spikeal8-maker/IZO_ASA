@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import replace
 from decimal import Decimal
 import json
@@ -176,6 +177,8 @@ def test_http_balance_check_gates_only_eligible_new_video_and_replays_accepted(a
     current = {"key": str(11), "available": "1.61", "limit": None, "reads": 0}
     async def fake_probe(_):
         current["reads"] += 1
+        if current["key"] == str(12):
+            await asyncio.sleep(2.15)  # First affordable offer must survive a cold probe.
         return {"verified": True, "keyUsageRub": {"limit_remaining": current["limit"]},
                 "balanceRub": {"amount": "20", "available": current["available"]}}
     app = FastAPI()

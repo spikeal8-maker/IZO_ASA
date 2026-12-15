@@ -209,8 +209,9 @@ def available(conn, owner, economy):
     user = conn.execute("SELECT plan FROM users WHERE id=?", (owner,)).fetchone()
     if not user or owner == "demo_user":
         return {}
+    plan = str(user[0] or "").lower()
     result = {model: entry["quote"] for model, entry in admin_rows(conn, economy).items()
-            if not entry["blockedBy"] and entry["enabled"] and entry["current"] and user[0] in entry["plans"]}
+              if not entry["blockedBy"] and entry["enabled"] and entry["current"] and plan in entry["plans"]}
 
     if os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1" and os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED")=="1":
         from .polza_video_runtime import resolve_sale

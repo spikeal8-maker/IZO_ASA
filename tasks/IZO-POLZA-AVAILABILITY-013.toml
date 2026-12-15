@@ -1,0 +1,43 @@
+manifestVersion = 1
+id = "IZO-POLZA-AVAILABILITY-013"
+baseSha = "5a890ef964a41d189dc700bb3d8afc1f677795c2"
+goal = "Make tariff publication and runtime availability agree on the first eligible request."
+userOutcome = "A paying plan sees its published models after a cold check and can submit the quoted request exactly once."
+beforeScenario = "Studio filters a pending balance check as an empty catalogue after two seconds, while the admin sees a ready processor. Plan case also differs by route."
+afterScenario = "An eligible read awaits the bounded shared check, revalidates publication and shows usable models. Operators can distinguish limits and unverified availability from a saved policy."
+nonGoals = ["Change prices, billing, authentication, deployment or release flags", "Activate draft catalogue selections or unpriced models"]
+declaredFiles = [
+  "backend/app/services/polza_studio.py",
+  "backend/app/api/routers/polza_studio.py",
+  "backend/app/api/routers/polza_admin.py",
+  "backend/app/services/polza_image_runtime.py",
+  "backend/app/api/routers/polza_video.py",
+  "frontend/src/PolzaStudioAdmin.tsx",
+  "frontend/src/useStudioPolicy.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "backend/test_polza_studio.py",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_video_studio.py",
+  "backend/test_polza_studio_availability.py",
+  "docs/polza-publication.md",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = []
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 10
+maxChangedLines = 520
+acceptance = [
+  "A cold valid plan gets the published offer on its first read even with a slow probe",
+  "Denied plans, changed prices and insufficient limits never send a job or debit",
+  "Admin sees runtime constraints without leaking them to public responses",
+  "Synthetic requests reach the result and history with one submission and one debit on replay",
+]
+requiredEvidence = ["Synthetic backend integration tests", "Browser regression checks", "CI and automated review"]
+targetedTests = ["backend/test_polza_studio_availability.py", "backend/test_polza_studio.py", "backend/test_polza_profiles.py", "backend/test_polza_image_runtime.py", "backend/test_polza_video_studio.py", "frontend/e2e-studio-quality.mjs"]
+fileGrowthExpectations = ["No growth of protected hotspots"]
+forbiddenOperations = ["deployment", "paid-provider-call", "production-data"]
+rollbackBoundary = "Revert this PR. No schema, policy data or runtime configuration changes."

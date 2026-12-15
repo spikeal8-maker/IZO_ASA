@@ -30,7 +30,8 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
     finally {setSaving(false)}
   }
   const seconds=Number(price?.profile?.defaults?.duration)
-  const status = !price ? 'Нет свежей цены. Обновите каталог.' : !entry.enabled ? 'Показ выключен'
+  const status = !price ? 'Нет свежей цены. Обновите каталог.' : !entry.enabled
+    ? entry.plans.length ? 'Тарифы сохранены. Включите показ на сайте.' : 'Показ выключен'
     : !entry.current ? 'Цена изменилась. Подтвердите заново.'
     : entry.blockedBy ? entry.blockedBy : runtime === 'disabled' ? 'Показ сохранён. Обработка выключена.'
     : runtime !== 'ready' ? 'Показ сохранён. Нет связи с обработчиком.' : 'Настроено для выбранных тарифов'
@@ -54,6 +55,8 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{price ? <>{price.profile?.operation?'до ':''}{price.retail} ₽<small className="pz-label">{price.profile?.operation?'Резерв до ':''}{price.tokens} ток. за запрос · маржа {price.margin/100}%</small></> : '—'}</td>
     <td role="status" className={entry.enabled&&(entry.blockedBy||runtime!=='ready')?'pz-blocked':undefined}>{status}
       {!entry.enabled&&(entry.blockedBy||runtime!=='ready')&&<small className="pz-blocked">{entry.blockedBy||'Studio не подключена'}</small>}
-      {entry.enabled&&entry.blockedBy&&runtime!=='ready'&&<small className="pz-blocked">Studio не подключена</small>}</td>
+      {entry.enabled&&entry.blockedBy&&runtime!=='ready'&&<small className="pz-blocked">Studio не подключена</small>}
+      {entry.enabled&&(entry.blockedBy||runtime!=='ready')&&<button type="button" disabled={busy||saving||dirty}
+        onClick={()=>reload(model)}>Обновить проверку</button>}</td>
   </tr>
 }

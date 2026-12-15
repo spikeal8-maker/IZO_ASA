@@ -281,27 +281,27 @@ def create_polza_admin_router(
     @router.get("/studio-policy")
     async def get_studio(request: Request):
         deps.require_admin(request)
+        health = for_application(request.app.state)
+        status, modes, secret = await studio_runtime(health)
+
         with closing(deps.db()) as conn:
             data = polza_studio.admin_rows(conn, deps.openrouter_economy_settings)
-        status = "disabled"
-        modes = None
-        if studio_enabled():
-            client = Relay(await current_key())
-            status = "ready" if await client.ready() else "relay_offline"
-            if status == "ready" and polza_studio.independent_video():
-                modes = await client.video_modes()
-                modes["frame"] = modes["frame"] and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1"
-        return result({"models": data, "runtime": status, "videoModes": modes})
+        if status == "ready":
+            for entry in data.values():
+                mark_studio_limit(entry, health, secret)
+        return result({
+            "models": data, "runtime": status, "videoModes": modes,
+        })
 
     @router.put("/studio-policy")
     async def save_studio(request: Request):
         actor = deps.require_admin(request)
         payload = await read_json(request, 4096)
         with closing(deps.db()) as conn, conn:
-            conn.execute("BEGIN IMMEDIATE")
-            updated = polza_studio.publish(conn, payload, deps.openrouter_economy_settings)
+            updated, entry = publish_studio(conn, payload)
             audit(conn, actor, "studio_policy", request, {"model": payload["model"], **updated})
-            return result(polza_studio.admin_rows(conn, deps.openrouter_economy_settings)[payload["model"]])
+        await mark_saved_limit(request, entry)
+        return result(entry)
 
     @router.post("/studio-review/undelivered")
     async def resolve_studio(request: Request):
@@ -554,5 +554,49 @@ def create_polza_admin_router(
                                "routedModels": polza_retail_admin.routed_retail_models(conn)})
             except PolzaRetailAdminError as exc:
                 raise HTTPException(exc.status_code, exc.code) from None
+
+    async def studio_runtime(health):
+        if not studio_enabled():
+            return "disabled", None, ""
+        secret = await current_key()
+        client = Relay(secret)
+        if not await client.ready():
+            return "relay_offline", None, ""
+        await health.refresh(current_key, probe)
+        modes = None
+        if polza_studio.independent_video():
+            modes = await client.video_modes()
+            modes["frame"] = modes["frame"] and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1"
+        return "ready", modes, secret
+
+    def publish_studio(conn, payload):
+        conn.execute("BEGIN IMMEDIATE")
+        updated = polza_studio.publish(conn, payload, deps.openrouter_economy_settings)
+        rows = polza_studio.admin_rows(conn, deps.openrouter_economy_settings)
+        return updated, rows[payload["model"]]
+
+    async def mark_saved_limit(request, entry):
+        # A batch save must not issue a remote check for every row or depend
+        # on one succeeding after the settings transaction has committed.
+        if studio_enabled():
+            try:
+                secret = await current_key()
+            except HTTPException:
+                secret = ""
+            mark_studio_limit(entry, for_application(request.app.state), secret)
+
+    def mark_studio_limit(entry, health, secret):
+        # Response-only diagnostics. Never persist transient health in the
+        # policy, quote, revision or audit record.
+        quote = entry["quote"]
+        if not quote or entry["blockedBy"]:
+            return
+        sample = health.current(secret)
+        if sample is None:
+            entry["blockedBy"] = "Доступность не подтверждена. Обновите проверку."
+        elif sample.status not in {"OK", "LIMIT_EXHAUSTED", "SPENDABLE_ZERO"}:
+            entry["blockedBy"] = "Не удалось подтвердить ключ или баланс. Проверьте подключение."
+        elif not health.allows_new(secret, polza_studio.money(quote["cost"])):
+            entry["blockedBy"] = "Недостаточно средств или лимита ключа для этой модели."
 
     return router

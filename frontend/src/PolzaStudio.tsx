@@ -107,9 +107,10 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     const epoch=mutation.current
     const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(recoveryKey?{'X-IZO-Pending':recoveryKey}:{})},cache:'no-store' as const}
     const read=async (path:string)=>{
-      let response=await fetch(root+path,options)
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(path==='offers'?40000:15000)])
+      let response=await fetch(root+path,{...options,signal})
       if(response.status===401 && await ensureSessionRefreshedV2() && !controller.signal.aborted){
-        response=await fetch(root+path,options)
+        response=await fetch(root+path,{...options,signal})
       }
       if(!response.ok){
         if(response.status===409||response.status===401)refreshLatest.current?.()
@@ -138,7 +139,6 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       }
       return value.items
     }
-    const timeout=window.setTimeout(()=>controller.abort(),15000)
     let mounted=true
 
     const prices=read('offers').then(items=>{
@@ -160,8 +160,8 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       setHistoryFailed(false)
       setRecovered(version)
     }).catch(()=>{if(mounted&&epoch===mutation.current)setHistoryFailed(true)})
-    void Promise.allSettled([prices,history]).then(()=>clearTimeout(timeout))
-    return ()=>{mounted=false;clearTimeout(timeout);controller.abort()}
+    void Promise.allSettled([prices,history])
+    return ()=>{mounted=false;controller.abort()}
   },[account,kind,version,textVideo,recoveryKey,cacheKey,offline,creative])
 
   useEffect(()=>{

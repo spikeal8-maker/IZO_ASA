@@ -45,11 +45,11 @@ def create_polza_video_router(
         return await asyncio.to_thread(read_balance_key)
 
     async def refresh_health(request: Request) -> None:
-        health = for_application(request.app.state)
-        try:
-            await asyncio.wait_for(health.refresh(current_key, balance_probe), 2)
-        except asyncio.TimeoutError:
-            pass  # The bounded shared probe continues; current health fails closed.
+        """Wait for the shared bounded check only after local eligibility.
+
+        Both offer and admission recheck funds against the current key.
+        """
+        await for_application(request.app.state).refresh(current_key, balance_probe)
 
     def funds_guard(request: Request) -> Callable[[Decimal], bool]:
         def permits(amount: Decimal) -> bool:
