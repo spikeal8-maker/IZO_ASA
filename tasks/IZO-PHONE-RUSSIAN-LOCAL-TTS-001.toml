@@ -15,9 +15,11 @@ declaredFiles = [
   "backend/test_phone_audio.py",
   "backend/SYMBOL_MAP.md",
   "docs/admin-mutation-audit.md",
+  "docs/generated/architecture-inventory.json",
   "tasks/IZO-PHONE-RUSSIAN-LOCAL-TTS-001.toml",
 ]
 allowedPatterns = [
+  "docs/generated/architecture-inventory.json",
 ]
 forbiddenPatterns = [
   "backend/main.py",
@@ -58,3 +60,8 @@ forbiddenOperations = [
   "Weakening audit protection or waiving scope/review",
 ]
 rollbackBoundary = "Revert package files only; any later runtime provision is separate and must restore prior image and config without data rollback."
+
+[[scopeExpansions]]
+path = "docs/generated/architecture-inventory.json"
+reason = "Required canonical generated inventory for the two local speech router line offsets detected by exact hosted CI; no policy edits."
+recordedAtUtc = "2026-12-15T19:59:45.696073Z"
