@@ -1,0 +1,54 @@
+manifestVersion = 1
+id = "IZO-POLZA-CATALOG-GZIP-001"
+baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+goal = "Persist endpoint-specific catalog compression in the reproducible IZO web image."
+userOutcome = "The admin catalog loads on slower links; unrelated routes and policy remain unchanged."
+beforeScenario = "The uncompressed 377-row catalog can hit the 8-second admin read timeout; production has a verified container-only hotfix not present in the image source."
+afterScenario = "The built web image compresses only the large admin catalog response when supported; production bind overrides preserve equivalent settings."
+nonGoals = [
+  "Price or policy changes",
+  "New provider requests",
+  "Authentication changes",
+  "Production deployment from this package",
+]
+declaredFiles = [
+  "ops/docker/dev/nginx.shadow.conf",
+  "tasks/IZO-POLZA-CATALOG-GZIP-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "frontend/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "standard"
+changeClass = "fix"
+maxProductionFiles = 1
+maxChangedLines = 125
+acceptance = [
+  "Exact GET /api/admin/polza/catalog returns gzip for accepted JSON above threshold and the decompressed bytes are identical.",
+  "Unauthorized catalog response remains 401; no-store is preserved; exact URL uncompressed clients receive the same JSON; unrelated routes are unchanged.",
+  "Web image uses the tracked candidate and a bound production Nginx override is safe to preserve separately at the next authorized deployment.",
+]
+requiredEvidence = [
+  "Exact SHA, scope receipt and independent review",
+  "Dry patch and pinned nginx syntax verification",
+  "Synthetic network-none proxy test; code-only, no provider or data",
+]
+targetedTests = [
+  "nginx -t on exact candidate in pinned IZO web image",
+  "Network-none proxy fixture: gzip, same bytes, no-store, 401, plain fallback, sibling route",
+]
+fileGrowthExpectations = [
+]
+forbiddenOperations = [
+  "Merge without exact-head CI and review",
+  "Changing other reverse proxies",
+  "Production deployment",
+  "Billing, secrets or provider mutation",
+]
+rollbackBoundary = "Revert the two tracked files. Do not remove the independently verified live proxy override."
