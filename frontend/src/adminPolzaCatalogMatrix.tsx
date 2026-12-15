@@ -217,7 +217,7 @@ export function PolzaCatalogMatrix({
         {showArchive?'К текущим моделям':'Архив ('+access.data.archive.length+')'}</button>}
       {access.data&&<div style={{flexBasis:'100%'}}>
         <small>{access.data.autoRefresh?'Автообновление каждые 4 часа':'Автообновление на сервере выключено'} · {access.data.catalogChat?'Чаты из каталога':'Чаты по списку сервера'}</small>
-        <div><small>«Применить» меняет доступ. «Сохранить выбор» запоминает тарифы до подключения модели.</small></div>
+        <div><small>У медиа выберите тарифы и включите «Показ». Изменения доступа сохраняются автоматически. «Сохранить выбор» оставляет черновик.</small></div>
       </div>}
       <label>Поиск модели<input type="search" value={search} maxLength={120} placeholder="название или ID модели"
         aria-label="Поиск по каталогу" disabled={busy}

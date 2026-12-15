@@ -1,0 +1,22 @@
+# Optional overlay for the existing backend and matching polza-chat service.
+# Merge with the sidecar definition, never use as a standalone project.
+services:
+  backend:
+    environment:
+      POLZA_PRIVATE_SOCK_PATH: /run/izo-polza-chat/polza-chat.sock
+      POLZA_CHAT_RELAY_MODELS: ""
+      IZO_POLZA_CHAT_CATALOG_ENABLED: "${IZO_POLZA_CHAT_CATALOG_ENABLED:?explicit catalog chat decision required}"
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_CHAT_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-chat
+        read_only: true
+        bind:
+          create_host_path: false
+  polza-chat:
+    environment:
+      IZO_POLZA_CHAT_CATALOG_ENABLED: "${IZO_POLZA_CHAT_CATALOG_ENABLED:?explicit catalog chat decision required}"
+networks:
+  polza-chat-egress:
+    name: ${IZO_POLZA_CHAT_EGRESS_NETWORK:?existing isolated network required}
+    external: true

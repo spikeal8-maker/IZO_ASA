@@ -1,0 +1,23 @@
+# Optional overlay for the existing backend and matching polza-video service.
+# Merge with the sidecar definition, never use as a standalone project.
+services:
+  backend:
+    environment:
+      IZO_POLZA_VIDEO_WORKER_ENABLED: "${IZO_POLZA_VIDEO_WORKER_ENABLED:?explicit worker decision required}"
+      IZO_POLZA_VIDEO_UNIX_SOCKET: /run/izo-polza-video/polza-video.sock
+      IZO_POLZA_VIDEO_SALES_ENABLED: "${IZO_POLZA_VIDEO_SALES_ENABLED:-0}"
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_VIDEO_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-video
+        read_only: true
+        bind:
+          create_host_path: false
+  polza-video:
+    environment:
+      POLZA_VIDEO_RELAY_ENABLE: "${IZO_POLZA_VIDEO_WORKER_ENABLED:?explicit worker decision required}"
+      POLZA_VIDEO_RELAY_SUBMIT_ENABLE: "${IZO_POLZA_VIDEO_RELAY_SUBMIT_ENABLE:-0}"
+networks:
+  polza-video-egress:
+    name: ${IZO_POLZA_VIDEO_EGRESS_NETWORK:?existing isolated network required}
+    external: true

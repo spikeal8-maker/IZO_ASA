@@ -70,8 +70,8 @@ def test_admission_quotes_are_owner_scoped_without_changing_billing(monkeypatch)
     from app.services import polza_image_runtime as runtime
 
     conn = db(observed=datetime.now(timezone.utc))
-    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT)")
-    conn.executemany("INSERT INTO users VALUES (?, 'plus')", [("fixture-a",), ("fixture-b",)])
+    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT, role TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, 'plus', 'user')", [("fixture-a",), ("fixture-b",)])
     env = {"IZO_POLZA_IMAGE_ADMISSION_ENABLED": "1", runtime.SOCKET_ENV: runtime.SOCKET_PATH}
     monkeypatch.setattr(runtime, "os", SimpleNamespace(
         getenv=env.get, stat=lambda _: SimpleNamespace(st_mode=0o140000),
@@ -105,8 +105,8 @@ def test_nano_banana_quote_can_be_limited_to_one_real_qa_owner(monkeypatch):
     conn = db(model=model, observed=datetime.now(timezone.utc))
     conn.execute("INSERT INTO admin_settings VALUES (?,?)",
                  (image_policy_key(NANO_BANANA_ID), json.dumps(BASE_POLICY | {"retailRub": "4.84"})))
-    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT)")
-    conn.executemany("INSERT INTO users VALUES (?, 'plus')", [("fixture-qa",), ("fixture-other",)])
+    conn.execute("CREATE TABLE users(id TEXT PRIMARY KEY, plan TEXT, role TEXT)")
+    conn.executemany("INSERT INTO users VALUES (?, 'plus', 'user')", [("fixture-qa",), ("fixture-other",)])
     env = {"IZO_POLZA_IMAGE_ADMISSION_ENABLED": "1", "IZO_POLZA_NANO_BANANA_ADMISSION_ENABLED": "1",
            "IZO_POLZA_NANO_BANANA_QA_OWNER": "fixture-qa", runtime.SOCKET_ENV: runtime.SOCKET_PATH}
     monkeypatch.setattr(runtime, "os", SimpleNamespace(

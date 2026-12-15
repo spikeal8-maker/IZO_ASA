@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { verifyQuality } from './e2e-studio-quality.mjs'
-import { verifyAvailability } from './e2e-studio-availability.mjs'
+import { platform, verifyAvailability } from './e2e-studio-availability.mjs'
 
 const localPort = 5198
 const localOrigin = `http://127.0.0.1:${localPort}`
@@ -124,6 +124,91 @@ if (!process.env.IZO_E2E_BASE_URL) {
   await waitForPreview(localOrigin)
 }
 
+// Persist the exact checkbox payload across the admin and user pages.
+// Backend tests separately exercise this policy against the real admission and ledger.
+async function verifyMediaPublication(browser, origin) {
+  for (const width of [1440,390]) {
+    const mobile = width === 390
+    const page = await browser.newPage({viewport:{width,height:900},isMobile:mobile})
+    page.setDefaultTimeout(12000)
+    const seed = 'polza:bytedance/seedream-4'
+    const extra = 'fixture/watercolor'
+    const catalog = [
+      {id:seed,upstreamId:seed.slice(6),name:'Seedream 4',supplier:'bytedance',modelType:'image',group:'image',
+        pricingVerified:false,quotedUnits:[{unit:'per_request',amount:'3.00'}]},
+      {id:'polza:'+extra,upstreamId:extra,name:'Акварель',modelType:'image',group:'image',currency:'RUB'},
+    ]
+    const changes=[], errors=[]
+    const off={enabled:false,plans:[]}
+    let image={...off,retailRub:''}
+    let studio={...off,revision:'s0',current:false,quote:{kind:'image',cost:'3',retail:'5',tokens:1,margin:4000}}
+    page.on('pageerror',err=>errors.push(err.message))
+    await page.route('**/*',async r=>{
+      const req=r.request(),url=new URL(req.url()),p=url.pathname
+      if(url.origin!==origin)return r.abort()
+      if(!p.startsWith('/api/'))return r.continue()
+      const send=json=>r.fulfill({json})
+      if(p.endsWith('bootstrap-v2'))return send({installation_id:'qa',anonymous_id:'qa'})
+      if(p.endsWith('me-v2')||p.endsWith('refresh-v2'))return send({internal_user_id:'qa-operator',
+        account:{role:'admin',plan:'free',token_balance:100},profile:{display_name:'QA'}})
+      if(p.endsWith('/platform'))return send(platform)
+      if(p.endsWith('/model-access'))return send({plan:'free',modes:{text_to_image:{models:[],publishedModels:[],presets:{}}}})
+      if(p.endsWith('/polza/health'))return send({configured:true,status:'OK',verified:true,stale:false})
+      if(p.endsWith('/polza/settings'))return send({configured:true,targetMarginBps:4000,pricing:{revision:1,rows:[]}})
+      if(p.endsWith('/polza/retail'))return send({ok:true,routedModels:[],retail:{revision:'r0',rows:{}}})
+      if(p.endsWith('/polza/catalog'))return send({catalog:{revision:1,rows:catalog,fetchedAt:new Date().toISOString(),lastError:null}})
+      if(p.endsWith('/polza/catalog-access'))return send({selections:{},archive:[],catalogRevision:1})
+      if(p.endsWith('/polza/image-policy')){
+        if(req.method()==='PUT'){
+          image=req.postDataJSON().policy
+          changes.push(image)
+        }
+        return send({model:seed,revision:'im'+changes.length,policy:image,supplierRub:'3.00',runtimeState:'ready'})
+      }
+      if(p.endsWith('/polza/studio-policy')){
+        if(req.method()==='PUT'){
+          const {model,enabled,plans}=req.postDataJSON()
+          if(model!==extra)errors.push('unexpected studio model')
+          changes.push({enabled,plans})
+          studio={...studio,enabled,plans,revision:'s1',current:true}
+          return send(studio)
+        }
+        return send({models:{[extra]:studio},runtime:'ready'})
+      }
+      if(p.endsWith('/studio/offers'))return send({items:studio.enabled&&studio.plans.includes('plus')
+        ?[{kind:'image',name:'Акварель',model:extra,tokens:1,quote:'q',limit:1024}]:[]})
+      if(p.endsWith('/generate')){
+        if(req.headers()['x-izo-image-quote-only']!=='1')errors.push('generation during publication')
+        return send(image.enabled&&image.plans.includes('plus')&&req.postDataJSON().modelProfile===seed
+          ?{model:seed,unit:'image',quote:'a'.repeat(64),priceRub:'5.00',tokens:1}:{})
+      }
+      return send({ok:true,items:[]})
+    })
+    try{
+      await page.goto(origin+'/admin/models/polza?polzaType=image',{waitUntil:'networkidle'})
+      for(const name of ['Seedream 4','Акварель']){
+        const count=changes.length
+        await page.getByLabel('Тариф plus: '+name,{exact:true}).check()
+        assert(changes.length===count,'incomplete row was published')
+        await page.getByLabel('На сайте: '+name,{exact:true}).check()
+        const row=page.locator('.polza-text-table tr').filter({hasText:name})
+        await row.getByRole('button',{name:'Применить: '+name,exact:true}).filter({hasText:'Сохранено'}).waitFor()
+        const saved=changes[count]
+        assert(changes.length===count+1&&saved.enabled&&saved.plans.join()==='plus','wrong checkbox payload')
+      }
+      await page.goto(origin+(mobile?'/phone/image':'/'),{waitUntil:'networkidle'})
+      await page.locator('.studio-quality .sq-pro').click()
+      for(const model of [seed,'studio:'+extra]){
+        const list=page.locator('.studio-quality select')
+        await list.selectOption(model)
+        assert(await list.inputValue()===model,'published model did not reach user controls')
+      }
+      assert(!errors.length&&changes.length===2,JSON.stringify(errors))
+      console.log('media checkbox -> Pro OK',width,'Seedream and Studio, no generation')
+    } finally {await page.close()}
+  }
+}
+
 const browser = await chromium.launch({ headless: true })
 try {
   const { context, page } = await openStudio(browser, 'mixed')
@@ -183,6 +268,7 @@ try {
   if (!process.env.IZO_E2E_BASE_URL) {
     await verifyAvailability(browser, localOrigin)
     await verifyQuality(browser, localOrigin)
+    await verifyMediaPublication(browser, localOrigin)
   }
   console.log(JSON.stringify({
     ok: true,

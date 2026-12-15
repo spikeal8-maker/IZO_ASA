@@ -1,0 +1,30 @@
+# Optional overlay for the existing backend and matching polza-studio service.
+# Merge with the sidecar definition, never use as a standalone project.
+services:
+  backend:
+    environment:
+      IZO_POLZA_STUDIO_ENABLED: "${IZO_POLZA_STUDIO_ENABLED:?explicit Studio decision required}"
+      IZO_POLZA_STUDIO_UNIX_SOCKET: /run/izo-polza-studio/polza-studio.sock
+      IZO_POLZA_STUDIO_VIDEO_ENABLED: "${IZO_POLZA_STUDIO_VIDEO_ENABLED:-0}"
+      IZO_POLZA_VIDEO_SALES_ENABLED: "${IZO_POLZA_VIDEO_SALES_ENABLED:-0}"
+      IZO_POLZA_STUDIO_I2V_ENABLED: "${IZO_POLZA_STUDIO_I2V_ENABLED:-0}"
+    volumes:
+      - type: bind
+        source: ${IZO_POLZA_STUDIO_SOCKET_DIR:?dedicated socket directory required}
+        target: /run/izo-polza-studio
+        read_only: true
+        bind:
+          create_host_path: false
+  polza-studio:
+    environment:
+      POLZA_STUDIO_RELAY_ENABLE: "${IZO_POLZA_STUDIO_ENABLED:?explicit Studio decision required}"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect("/run/izo-polza-studio/polza-studio.sock"); s.sendall(b"GET /studio/ready-v3 HTTP/1.0\r\nHost: polza-studio.invalid\r\n\r\n"); assert s.makefile("rb").readline().split()[1] == b"204"'
+networks:
+  polza-studio-egress:
+    name: ${IZO_POLZA_STUDIO_EGRESS_NETWORK:?existing isolated network required}
+    external: true
