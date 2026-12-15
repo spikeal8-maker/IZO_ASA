@@ -347,3 +347,8 @@ h2{margin:0;font-size:22px;line-height:1.1;font-weight:950;letter-spacing:-.03em
   .compactBar .infoTiny { color:#e4b6ff; border-color:#634482; background:#251a35 }
   .compactBar .toolbarBtns .btn { border-color:#34313e; background:#14141e }
 }
+#helpModal .smallDialog { max-height:100%; overflow:auto }
+#helpModal h4 { margin:18px 0 10px }
+.imageShortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.imageShortcuts .btn { padding:0 6px; color:#e7efe8; text-decoration:none; font-size:14px; font-weight:580 }
+.imageShortcuts .btn:is(:hover,:focus-visible) { border-color:#c9e429; color:#d5ee45 }

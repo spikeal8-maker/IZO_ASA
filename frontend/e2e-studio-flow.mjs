@@ -120,6 +120,12 @@ for(const width of [1440,390]){
   await page.waitForLoadState('networkidle')
   await checkWidth()
   await capture('gallery')
+  await page.locator('#helpBtn').click()
+  const shortcuts=page.locator('#helpModal .imageShortcuts a')
+  await shortcuts.first().waitFor()
+  assert.deepEqual(await shortcuts.evaluateAll(links=>links.map(a=>a.getAttribute('href'))),
+    ['/#text-to-image','/#image-to-image','/#editor','/paint'])
+  await page.locator('#helpModal [data-close-small]').click()
   assert.ok(await cards.evaluateAll(els=>els.every(el=>{
     const a=el.getBoundingClientRect()
     return [...el.querySelectorAll('img,video,.cardBottom')].every(child=>child.getBoundingClientRect().bottom<=a.bottom+1)

@@ -69,9 +69,8 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   const selected=offers.find(item=>item.model===choice) ?? ((creative||kind==='video')&&choice?undefined:offers[0])
   const promptTooLong=!!selected && selected.promptRequired!==false && prompt.length > selected.limit
   const showingVideoInputs=kind==='video' && !!selected && (!route?.hasNative || route.studio)
-  useEffect(()=>{
-    if(kind==='video' && !showingVideoInputs)setUploads({})
-  },[kind,showingVideoInputs])
+  // Reset only a populated, hidden video form. The next render has no files.
+  if(kind==='video' && !showingVideoInputs && Object.keys(uploads).length>0)setUploads({})
   const needsFrame=kind==='video'&&!textVideo
   const fields=(selected?.uploads||[]).filter(key=>key!=='images')
   const invalid=(!prompt.trim()&&selected?.promptRequired!==false)||fields.some(key=>!uploads[key])

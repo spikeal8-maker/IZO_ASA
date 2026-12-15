@@ -47,7 +47,7 @@
   }
 }
 </script>
-<link rel="stylesheet" href="/static/gallery/gallery.css?v=studio-flow-010">
+<link rel="stylesheet" href="/static/gallery/gallery.css?v=studio-flow-010b">
 </head>
 <body>
 <div class="iv3 topbar-scope">
@@ -188,7 +188,15 @@
   </div>
 </div>
 
-<div id="helpModal" class="smallModal"><div class="smallDialog"><button class="viewerClose" data-close-small title="Закрыть">×</button><h3>Как устроена галерея</h3><p>Сверху находятся результаты генерации, ниже — публикации и сжатые копии загруженных исходников.</p><ul><li>Сердечко оставляет изображение или видео в галерее и защищает от автоудаления.</li><li>В ленту отправляется отдельная публичная копия, приватный оригинал остается здесь.</li><li>Для видео последовательно готовятся обложка, лёгкий предпросмотр и совместимый MP4.</li><li>Загруженный исходник хранится вместе с историей результата и не занимает слот основной галереи.</li></ul></div></div>
+<div id="helpModal" class="smallModal"><div class="smallDialog"><button class="viewerClose" data-close-small title="Закрыть">×</button><h3>Как устроена галерея</h3><p>Сверху находятся результаты генерации, ниже — публикации и сжатые копии загруженных исходников.</p><ul><li>Сердечко оставляет изображение или видео в галерее и защищает от автоудаления.</li><li>В ленту отправляется отдельная публичная копия, приватный оригинал остается здесь.</li><li>Для видео последовательно готовятся обложка, лёгкий предпросмотр и совместимый MP4.</li><li>Загруженный исходник хранится вместе с историей результата и не занимает слот основной галереи.</li></ul>
+  <h4>Открыть редактор</h4>
+  <nav class="imageShortcuts" aria-label="Режимы изображения">
+    <a class="btn" href="/#text-to-image">По тексту</a>
+    <a class="btn" href="/#image-to-image">По фото</a>
+    <a class="btn" href="/#editor">Сборка</a>
+    <a class="btn" href="/paint">Рисование</a>
+  </nav>
+</div></div>
 <div id="spaceModal" class="smallModal"><div class="smallDialog"><button class="viewerClose" data-close-small title="Закрыть">×</button><h3>Место в галерее</h3><div id="spaceText"></div></div></div>
 <div id="publishModal" class="smallModal"><div class="smallDialog publishDialog"><button class="viewerClose" data-close-small title="Закрыть">×</button><h3>Публикация в ленту</h3><p>Настройте публичную карточку. Параметры генерации будут зафиксированы в момент публикации.</p><form id="publishForm" class="publishForm">
   <label class="fieldLabel">Название публикации<input id="publishTitle" maxlength="120" required autocomplete="off"></label>
