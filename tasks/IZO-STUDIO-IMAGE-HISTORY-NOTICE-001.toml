@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "IZO-STUDIO-IMAGE-HISTORY-NOTICE-001"
-baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+baseSha = "4ec889b8c29d20a04f547fb1f0e707c8d1b7fec6"
 goal = "Scope the paid Studio history warning to its own feature in the native image workspace."
 userOutcome = "A completed local image remains usable and no longer appears to have failed because separate one-off history is unavailable."
 beforeScenario = "A local PNG succeeds; a separate Studio history error appears as an unqualified warning below the native controls."
