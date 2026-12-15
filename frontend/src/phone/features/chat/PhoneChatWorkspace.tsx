@@ -1,3 +1,4 @@
+import { publicModel, studioMessage } from '../../../profileSupport'
 import { writePhoneDraft } from '../../core/accountDraft.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, ImagePlus, Mic, MoreHorizontal, Plus, RotateCcw, Search, Send, Settings2, X } from 'lucide-react'
@@ -386,7 +387,7 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
       <div ref={endRef} />
     </div>
 
-    {error && <div className="phone-chat-error" role="status">{error}<button type="button" aria-label="Закрыть сообщение" onClick={() => setError('')}><X /></button></div>}
+    {error && <div className="phone-chat-error" role="status">{studioMessage(error)}<button type="button" aria-label="Закрыть сообщение" onClick={() => setError('')}><X /></button></div>}
     <footer className="phone-chat-composer">
       {!offline && <PolzaStudio kind="tools" account={accountId}/>}
       {images.length > 0 && <div className="phone-chat-attachments">{images.map((src, index) => <span key={`${src.slice(-20)}-${index}`}><img src={src} alt="Вложение" /><button type="button" aria-label="Убрать изображение" onClick={() => setImages((value) => value.filter((_, itemIndex) => itemIndex !== index))}><X /></button></span>)}</div>}
@@ -401,14 +402,14 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
           event.target.value = ''
         }} />
         <button type="button" aria-label="Добавить изображение" onClick={() => fileRef.current?.click()}><Plus /></button>
-        <button className={selectedModel?.tokenKind === 'main' ? 'phone-chat-model main' : 'phone-chat-model daily'} type="button" onClick={() => setModelOpen(true)}><Settings2 /><span>{selectedModel?.name || 'ИЗО Чат'}</span><ChevronDown /></button>
+        <button className={selectedModel?.tokenKind === 'main' ? 'phone-chat-model main' : 'phone-chat-model daily'} type="button" onClick={() => setModelOpen(true)}><Settings2 /><span>{publicModel(selectedModel?.name, 'ИЗО Чат')}</span><ChevronDown /></button>
         <button className={recording ? 'phone-chat-mic recording' : 'phone-chat-mic'} type="button" aria-label="Удерживайте, чтобы сказать голосом" disabled={polzaVoice.busy} onPointerDown={(event) => { if (polzaVoice.busy) return; event.preventDefault(); voiceHeldRef.current = true; event.currentTarget.setPointerCapture(event.pointerId); void startVoice() }} onPointerUp={(event) => { event.preventDefault(); voiceHeldRef.current = false; stopVoice() }} onPointerCancel={() => { voiceHeldRef.current = false; stopVoice() }} onLostPointerCapture={() => { voiceHeldRef.current = false; stopVoice() }}><Mic /></button>
         <button className="phone-chat-send" type="button" aria-label="Отправить" disabled={busy || offline || !selectedModel || selectedModel.available === false || (!text.trim() && !images.length)} onClick={() => void submit()}><Send /></button>
       </div>
       {canSearch && <button className="phone-chat-search" type="button" aria-pressed={search} disabled={busy || offline}
         onClick={() => { setSearchContext((value) => value === searchKey ? null : searchKey); inputRef.current?.focus() }}><Search /> Найти в интернете</button>}
       {polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
-              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
+              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать речь во внешнем сервисе</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
           {polzaVoice.transcribing && <p role="status">Отправляем запись и распознаём…</p>}
           {polzaVoice.pending && (
@@ -422,6 +423,6 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
       )}
     </footer>
 
-    {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Доступность и контекст</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.filter((model) => model.available !== false || chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)).map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void selectModel(model)}><span><b>{model.name}</b><small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : 'Доступна'} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span>{model.id === modelId && <Check />}</button>)}</section></div>}
+    {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Доступность и контекст</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.filter((model) => model.available !== false || chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)).map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void selectModel(model)}><span><b>{publicModel(model.name)}</b><small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : 'Доступна'} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span>{model.id === modelId && <Check />}</button>)}</section></div>}
   </section>
 }

@@ -1,6 +1,6 @@
 import { useStudioPreview, useNativeHistory } from './studio/videoCatalogLoad'
 import PolzaStudio from './PolzaStudio'
-import { recoverProviderCatalogue, studioUpgradePlanLabel } from './profileSupport'
+import { publicModel, studioMessage, videoCatalogue, recoverProviderCatalogue, studioUpgradePlanLabel } from './profileSupport'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import {
@@ -188,7 +188,7 @@ function errorText(detail: unknown, fallback: string) {
 }
 function shortModelName(model: VideoModel | undefined) {
   if (!model) return 'Нет модели'
-  return model.name.replace(/^.*?:\s*/, '').replace(/\s+(Preview|Standard)$/i, ' $1')
+  return publicModel(model.name).replace(/^.*?:\s*/, '').replace(/\s+(Preview|Standard)$/i, ' $1')
 }
 function publicVideoDescription(model: VideoModel) {
   const key = `${model.id} ${model.name}`.toLowerCase()
@@ -197,8 +197,8 @@ function publicVideoDescription(model: VideoModel) {
   if (key.includes('sora')) return 'Максимальная детализация, сложное движение камеры и кинематографичные сцены.'
   if (key.includes('veo')) return 'Универсальная модель для реалистичных сцен, движения камеры и роликов со звуком.'
   if (key.includes('kling')) return 'Подходит для динамичного движения, людей, предметов и рекламных сцен.'
-  if (key.includes('ltx') || key.includes('local')) return 'Локальная генерация без внешнего сервиса. Подходит для быстрых экспериментов и черновиков.'
-  if (/[А-Яа-яЁё]/.test(model.description || '')) return model.description
+  if (key.includes('ltx') || key.includes('local')) return 'Подходит для быстрых экспериментов и черновиков.'
+  if (/[А-Яа-яЁё]/.test(model.description || '')) return studioMessage(model.description, 'Настройте длительность и формат видео.')
   return 'Создаёт видео по описанию и выбранным исходным кадрам. Доступные параметры показаны ниже.'
 }
 function publicVideoSpecs(model: VideoModel) {
@@ -210,7 +210,7 @@ function publicImageModelName(item: GalleryImage) {
   if (!raw) return 'Модель изображения'
   if (/comfyui|local[_-]?flux|klein/i.test(raw)) return 'ИЗО Base'
   const option = modelOptionById(raw)
-  return option.provider === 'comfyui' ? 'ИЗО Base' : option.label
+  return option.provider === 'comfyui' ? 'ИЗО Base' : publicModel(option.label)
 }
 function formatTokenRate(value: number) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
@@ -273,8 +273,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const [studioMode, setStudioMode] = useState('')
   const studioEligible = !!accountId && (mode==='image_to_video'||mode==='text_to_video')
   const studioAvailable = studioEligible && studioMode===mode
-  const studioLoading = studioEligible && !studioAvailable && studioMode!=='empty-'+mode
   const [loading, setLoading] = useState(true)
+  const [configAttempt, retryConfig] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [galleryOpen, setGalleryOpen] = useState<FrameKey | null>(null)
@@ -328,13 +328,13 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
       item.id !== POLZA_VIDEO && item.available !== false && visibility[candidateMode]?.[item.id] !== false
     ), [visibility])
   const lockedVideoModels = (config?.modes[mode] || []).filter((model) => model.available === false && studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels))
-  const lockedVideoLinks = lockedVideoModels.map((model) => <a className="video-tariff-locked" key={model.id} href="/profile/tariffs"><strong>{model.name}</strong><small>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</small></a>)
+  const lockedVideoLinks = lockedVideoModels.map((model) => <a className="video-tariff-locked" key={model.id} href="/profile/tariffs"><strong>{publicModel(model.name)}</strong><small>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</small></a>)
   const models = useMemo(() => {
     const regular = catalogForMode(config, mode)
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
     return allowPolza && config && polzaQuote ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
   }, [config, catalogForMode, mode, authStatus, accountId, polzaPurchases, polzaQuote])
-  const showStudio = studioAvailable && (!models.length || studio) && !polzaRecovering
+  const showStudio = studioEligible && (!models.length || (studioAvailable && studio)) && !polzaRecovering
   const sortedModels = useMemo(() => [...models].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999)), [models])
   const qualityModel = useCallback((nextQuality: VideoQuality, candidates = sortedModels) => {
     const stored = qualityModels[mode]?.[nextQuality]
@@ -395,17 +395,17 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
     }
     aux('/gallery/items?limit=40&filter=image', data=>setImageHistory((data.items||[]).filter(item=>item.mediaType!=='video')))
     aux('/feed?type=new&limit=10', data=>setFeedHistory(normalizeVideoFeedHistory(data)))
-    const timer=window.setTimeout(()=>{controller.abort();setLoading(false);setError('Список моделей временно недоступен. Обновите страницу.')},15000)
+    const timer=window.setTimeout(()=>{controller.abort();setLoading(false);setConfig(null)},15000)
     void loadConfig().then(async configResponse => {
       if(controller.signal.aborted)return
-      if (!configResponse.ok) { setConfig(null); setError('Список моделей временно недоступен. Сохранённые видео можно открыть.') }
+      if (!configResponse.ok) setConfig(null)
       else {
-        const nextConfig = await configResponse.json() as VideoConfig
+        const nextConfig = videoCatalogue(await configResponse.json() as VideoConfig)
         if(controller.signal.aborted)return
         setConfig(nextConfig)
         void recoverProviderCatalogue(nextConfig, async () => {
           const response = await loadConfig(); if (!response.ok) throw new Error('Unconfirmed catalogue')
-          return await response.json() as VideoConfig
+          return videoCatalogue(await response.json() as VideoConfig)
         }, setConfig, controller.signal)
         const candidates = catalogForMode(nextConfig, initialMode)
         const storedModel = candidates.find((item) => item.id === String(initialDraft.modelId || ''))
@@ -415,9 +415,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
         const inheritedAspectRatio = initialVideoSource ? closestVideoAspectRatio(initialVideoSource, preferred?.supportedAspectRatios || []) : null
         if (inheritedAspectRatio) setAspectRatio(inheritedAspectRatio)
       }
-    }).catch((reason: Error) => { if (!controller.signal.aborted) setError(reason.message) }).finally(() => { clearTimeout(timer); if (!controller.signal.aborted) setLoading(false) })
+    }).catch(() => { if (!controller.signal.aborted) setConfig(null) }).finally(() => { clearTimeout(timer); if (!controller.signal.aborted) setLoading(false) })
     return () => {clearTimeout(timer);controller.abort()}
-  }, [catalogForMode, initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults])
+  }, [configAttempt, catalogForMode, initialDraft.modelId, initialDraft.quality, initialMode, initialVideoSource, syncModelDefaults])
 
   useEffect(() => {
     if (!initialVideoSource) return undefined
@@ -1008,8 +1008,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const shownElapsed = formatElapsed(shownJob?.createdAt, shownJob?.completedAt, clockNow)
   const viewingActiveJob = Boolean(activeJob && shownJob?.id === activeJob.id)
   const findJobModel = (job: VideoJob) => config?.modes[job.mode]?.find((item) => item.id === job.model)
-  const jobModelLabel = (job: VideoJob) => job.publicModelLabel || shortModelName(findJobModel(job))
-  const toastText = error || notice
+  const jobModelLabel = (job: VideoJob) => publicModel(job.publicModelLabel, shortModelName(findJobModel(job)))
+  const toastText = error ? studioMessage(error) : notice
   const toastKind = error ? 'error' : 'success'
 
   useEffect(() => {
@@ -1052,13 +1052,16 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
             {MODE_META.map((item) => <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? 'active' : ''} onClick={() => selectMode(item.id)}><strong>{item.label}</strong><small>{item.note}</small></button>)}
           </div>
 
-          {!loading && sourceInputs('desktop')}
+          {sourceInputs('desktop')}
           {studioEligible && <PolzaStudio route={{
             host:studioHost,hasNative:!!models.length,nativeActive:!!activeJob||submitting||polzaRecovering,studio:showStudio,
+            nativeLoading:loading, nativeFailed:!loading && (!config || !!config.providerCataloguePending),
+            locked:lockedVideoLinks.length>0 || (!!config?.availability?.[mode]?.enabled && config?.availability?.[mode]?.tariff===0),
+            retryNative:()=>{setLoading(true);retryConfig(v=>v+1)},
             choose:setStudio,current:clip.url}} refresh={onStudioRefresh} preview={clip.show} beginPreview={clip.begin} onVideo={(ready,loaded)=>setStudioMode(ready?mode:loaded?'empty-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
           {!!models.length&&recovery&&<p role="status">{recovery}</p>}
           {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
-          {showStudio ? null : loading || (studioLoading && !models.length) ? <div role="status" className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
+          {showStudio ? (!models.length && lockedVideoLinks.length ? <div className="video-model-list">{lockedVideoLinks}</div> : null) : loading ? <div role="status" className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
           <section className="video-prompt">
             <div className="video-prompt-heading">
               <b>Что происходит в кадре?</b>
@@ -1126,14 +1129,14 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
               </button>
             })}</div>
             <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small>{shortModelName(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
-            {proOpen && <div className="video-model-list">{models.map((model) => <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{model.name}</strong></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button>)}{lockedVideoLinks}</div>}
+            {proOpen && <div className="video-model-list">{models.map((model) => <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{publicModel(model.name)}</strong></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button>)}{lockedVideoLinks}</div>}
           </section>
-        </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? config.availability[mode].reason : '') || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
+        </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? 'Для этого режима нужен другой тариф.' : '') || (!config ? 'Не удалось загрузить модели.' : 'Для этого режима пока нет доступных моделей.')}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
-        {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
+        {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
         {!showStudio && selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
         {polzaState === 'accepted' && accountId && polzaPurchases && <div role="status"><button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
-              {!loading && !showStudio && (!!models.length || !studioLoading) && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Недоступно'}</b></button>}
+              {!loading && !showStudio && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Недоступно'}</b></button>}
       </aside>
 
       <section className="video-result">
@@ -1162,9 +1165,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
           </div>
           {clip.url?<video src={clip.url} key={clip.url} controls playsInline preload="metadata"/> : shownImage && historyImageSource(shownImage) ? <img className="video-stage-image" src={apiUrl(historyImageSource(shownImage))} alt={shownImage.promptOriginal || 'Изображение из истории'} />
             : shownJob?.status === 'completed' && shownJob.videoUrl ? <video ref={stageVideoRef} key={shownJob.videoUrl} src={shownJob.videoUrl} controls autoPlay={autoPlayJobId === shownJob.id} muted={autoPlayJobId === shownJob.id} playsInline preload="metadata" />
-            : shownJob?.reviewRequired ? <div className="video-stage-message" role="status"><Film /><strong>Запрос на проверке</strong><p>{shownJob.error || 'Не запускайте его повторно.'}</p></div>
+            : shownJob?.reviewRequired ? <div className="video-stage-message" role="status"><Film /><strong>Запрос на проверке</strong><p>{studioMessage(shownJob.error,'Не запускайте его повторно.')}</p></div>
             : shownJob && !['failed', 'cancelled', 'expired'].includes(shownJob.status) ? <div className="video-progress"><Film /><strong>{statusLabel(shownJob.status)}</strong><p>{shownElapsed || 'Только что'} · Можно продолжать работать — результат появится автоматически.</p><div><i style={{ width: `${Math.max(8, shownJob.progress || 10)}%` }} /></div><small>{shownJob.progress || 10}%</small></div>
-            : shownJob?.error ? <div className="video-stage-message error"><RotateCcw /><strong>Видео не создано</strong><p>{shownJob.error}</p><button type="button" onClick={() => setSelectedJob(null)}>Попробовать снова</button></div>
+            : shownJob?.error ? <div className="video-stage-message error"><RotateCcw /><strong>Видео не создано</strong><p>{studioMessage(shownJob.error,'Попробуйте ещё раз позже.')}</p><button type="button" onClick={() => setSelectedJob(null)}>Попробовать снова</button></div>
             : <>
               <img className="video-stage-placeholder-bg" src={mode==='image_to_video' && firstFrame ? firstFrame : previewPlaceholderUrl} alt="" aria-hidden="true" />
               <span className="video-stage-placeholder-vignette" aria-hidden="true" />

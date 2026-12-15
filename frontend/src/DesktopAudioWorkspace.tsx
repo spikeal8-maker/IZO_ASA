@@ -1,3 +1,4 @@
+import { publicModel, studioMessage } from './profileSupport'
 import { Download, Volume2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { loadPhoneAudioConfig, synthesizePhoneSpeech, type PhoneAudioConfig } from './phone/features/audio/api'
@@ -48,8 +49,8 @@ export default function DesktopAudioWorkspace({ authed, onRequireAuth, children 
     {children}
     <header><Volume2 /><div><h1>Озвучивание текста</h1><p>Локальные голоса сервера, без внешнего API.</p></div></header>
     <textarea value={text} maxLength={config?.speechMaxChars || 4000} placeholder="Введите текст для озвучивания" onChange={(event) => setText(event.target.value)} />
-    <div className="desktop-audio-controls"><label>Голос<select value={voice} onChange={(event) => setVoice(event.target.value as 'irina' | 'pavel')}>{(config?.voices || []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button type="button" disabled={busy || !text.trim()} onClick={() => void synthesize()}>{busy ? 'Озвучиваем…' : 'Озвучить'}</button></div>
-    {message && <p role="status" className="desktop-audio-message">{message}</p>}
+    <div className="desktop-audio-controls"><label>Голос<select value={voice} onChange={(event) => setVoice(event.target.value as 'irina' | 'pavel')}>{(config?.voices || []).map((item) => <option key={item.id} value={item.id}>{publicModel(item.name)}</option>)}</select></label><button type="button" disabled={busy || !text.trim()} onClick={() => void synthesize()}>{busy ? 'Озвучиваем…' : 'Озвучить'}</button></div>
+    {message && <p role="status" className="desktop-audio-message">{studioMessage(message)}</p>}
     {audioUrl && <div className="desktop-audio-result"><audio controls src={audioUrl} /><a href={audioUrl} download="izo-asa-voice.wav"><Download /> Скачать WAV</a></div>}
   </section></main>
 }

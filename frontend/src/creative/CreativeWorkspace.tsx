@@ -30,7 +30,7 @@ function Composer(p: Props) {
   const chips = mode === 'music' ? genres : mode === 'text' ? styles : []
   const ideaList = [modes[mode].sample, ...((mode === 'music' || mode === 'text') ? ideas[mode] : [])]
   const Title = mesh ? Box : AudioLines
-  const limit = selected?.limit || 0
+  const limit = selected?.limit || 3000
   const fields = selected?.uploads || []
   const unavailable = !p.account ? 'Войдите, чтобы выбрать модель и открыть свои работы.'
     : p.offline ? 'Нет сети. Для генерации нужно подключение.'
@@ -52,45 +52,45 @@ function Composer(p: Props) {
     </div>
     {unavailable && <div className="cr-notice" role="status">{unavailable}</div>}
     {!p.account && p.signIn && <button className="cr-primary" onClick={p.signIn}>Войти по почте</button>}
-    {p.account && !p.offline && !!offers.length && <>
+    {p.account && <>
       <div className="cr-field">
-        <label htmlFor="cr-model">Модель</label><small className="cr-provider">Polza AI</small>
+        <label htmlFor="cr-model">Модель</label>
         <div className="cr-model">
-          <select id="cr-model" value={selected?.model || ''} disabled={busy || (!!selected && options.length < 2)}
+          <select id="cr-model" value={selected?.model || ''} disabled={busy || p.offline || !offers.length || (!!selected && options.length < 2)}
             onChange={e => choose(e.target.value)}>
-            {!selected && <option disabled value="">Выберите доступную модель</option>}
+            {!selected && <option disabled value="">{offers.length ? 'Выберите доступную модель' : 'Выбор недоступен'}</option>}
             {(selected ? options : offers).map(o => <option key={o.model} value={o.model}>{o.name}</option>)}
           </select>
-          {(!selected || options.length > 1) && <ChevronDown/>}
+          {offers.length > 1 && (!selected || options.length > 1) && <ChevronDown/>}
         </div>
         {!!selected?.defaults?.voice && <small>Голос · {String(selected.defaults.voice)}</small>}
       </div>
       {selected && <>
         {fields.map(name => <WorkspaceInputs key={selected.model + ':' + name} field={name} preview={p.uploads[name] || ''} disabled={busy} upload={p.upload}/>)}
         {fields.length > 1 && <small>Все файлы вместе до 5,6 МБ</small>}
-        {selected.promptRequired !== false && <div className="cr-field">
-          <label htmlFor="cr-prompt">{modes[mode].label}</label>
-          {(!prompt || ideaList.includes(prompt)) && <button className="cr-example" disabled={busy}
-            onClick={() => setPrompt(ideaList[(ideaList.indexOf(prompt) + 1) % ideaList.length].slice(0, limit))}><Dices/>Пример</button>}
-          <div className="cr-prompt">
-            <textarea id="cr-prompt" placeholder={modes[mode].sample} maxLength={limit} value={prompt}
-              disabled={busy} onChange={e => setPrompt(e.target.value)}/>
-            <small>{prompt.length} / {limit}</small>
-          </div>
-          {!!chips.length && <div className="cr-chips">{chips.map(item => {
-            const next = [prompt.trim(), item].filter(Boolean).join(', ')
-            return <button key={item} disabled={busy || next.length > limit || prompt.includes(item)}
-              onClick={() => setPrompt(next)}><Plus/>{item}</button>
-          })}</div>}
-        </div>}
-        <div className="cr-run">
-          <button type="button" className="pzs-submit cr-primary" onClick={p.submit}
-            disabled={busy || p.invalid || !!p.active || p.recovering || prompt.length > limit}>
-            <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Повторить отправку' : 'Создать'} · {selected.metered ? 'до ' : ''}{selected.tokens} ток.
-          </button>
-          {selected.metered && <small>Резерв до {selected.tokens} ток. Спишем по факту генерации.</small>}
-        </div>
       </>}
+      {selected?.promptRequired !== false && <div className="cr-field">
+        <label htmlFor="cr-prompt">{modes[mode].label}</label>
+        {(!prompt || ideaList.includes(prompt)) && <button className="cr-example" disabled={busy}
+          onClick={() => setPrompt(ideaList[(ideaList.indexOf(prompt) + 1) % ideaList.length].slice(0, limit))}><Dices/>Пример</button>}
+        <div className="cr-prompt">
+          <textarea id="cr-prompt" placeholder={modes[mode].sample} maxLength={limit} value={prompt}
+            disabled={busy} onChange={e => setPrompt(e.target.value)}/>
+          <small>{prompt.length} / {limit}</small>
+        </div>
+        {!!chips.length && <div className="cr-chips">{chips.map(item => {
+          const next = [prompt.trim(), item].filter(Boolean).join(', ')
+          return <button key={item} disabled={busy || next.length > limit || prompt.includes(item)}
+            onClick={() => setPrompt(next)}><Plus/>{item}</button>
+        })}</div>}
+      </div>}
+      {(selected || p.error || !p.loaded) && <div className="cr-run">
+        <button type="button" className="pzs-submit cr-primary" onClick={p.submit}
+          disabled={!selected || !p.loaded || p.offline || busy || p.invalid || !!p.active || p.recovering || (selected.promptRequired !== false && prompt.length > limit)}>
+          <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Повторить отправку' : 'Создать'}{selected && <> · {selected.metered ? 'до ' : ''}{selected.tokens} ток.</>}
+        </button>
+        {selected?.metered && <small>Резерв до {selected.tokens} ток. Спишем по факту генерации.</small>}
+      </div>}
     </>}
     {p.error && <div className="cr-notice" role="alert">{p.error}</div>}
     {pending && !busy && <div role="status">Проверяем прошлую отправку. При повторе сохраните исходный запрос и файлы.</div>}
@@ -108,7 +108,7 @@ export default function CreativeWorkspace(p: Props) {
   const [picked, setPicked] = useState('')
   const stage = useRef<HTMLDivElement>(null)
   const job = history.find(item => item.id === picked) || history[0]
-  const name = (item: Job) => offers.find(o => o.model === item.model)?.name || 'Polza AI'
+  const name = (item: Job) => offers.find(o => o.model === item.model)?.name || (kind === '3d' ? '3D-модель' : 'Аудио')
   useEffect(() => {
     stage.current?.closest('.phone-content')?.scrollTo(0, 0)
   }, [])

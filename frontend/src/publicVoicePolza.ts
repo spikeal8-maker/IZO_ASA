@@ -1,5 +1,5 @@
 export const polzaVoiceModels = ['ai-sage/gigaam-v3', 'openai/whisper-large-v3-turbo'] as const
-export const polzaVoiceNotice = 'Запись будет отправлена в Polza AI. За распознавание может взиматься плата.'
+export const polzaVoiceNotice = 'Для распознавания запись будет передана внешнему сервису. За распознавание может взиматься плата.'
 
 type VoiceDraft =
   | { status: 'transcript'; text: string; costRub: string | null }
@@ -16,7 +16,7 @@ const sizeLimit = 8 * 1024 * 1024
 function failure(response: Response): VoiceDraft {
   if (response.status === 413) return rejected('Запись больше 8 МиБ. Сделайте более короткую запись.')
   if (response.status === 401) return rejected('Войдите в ИЗО, чтобы распознать запись.')
-  if (response.status === 403) return rejected('Распознавание через Polza AI не включено.')
+  if (response.status === 403) return rejected('Распознавание речи сейчас недоступно.')
   return rejected('Не удалось подготовить запись для распознавания.')
 }
 
@@ -42,7 +42,7 @@ export function preparePolzaVoice({ blob, model, durationMs, language, fetcher =
       if (durationMs > 120_000) return rejected('Длительность записи должна быть не больше двух минут.')
       if (blob.size > sizeLimit) return rejected('Запись больше 8 МиБ. Сделайте более короткую запись.')
       if (!polzaVoiceModels.some(id => id === model) || !['ru', 'en'].includes(language)) {
-        return rejected('Выберите доступную модель распознавания Polza AI.')
+        return rejected('Выберите доступную модель распознавания речи.')
       }
       const request: RequestInit = { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error' }
       let consentId: string

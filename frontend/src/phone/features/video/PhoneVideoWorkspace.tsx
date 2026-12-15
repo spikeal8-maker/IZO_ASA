@@ -1,7 +1,7 @@
 import {useStudioPreview,useNativeHistory} from '../../../studio/videoCatalogLoad'
 import PolzaStudio from '../../../PolzaStudio'
 import { readPhoneDraft, writePhoneDraft } from '../../core/accountDraft.ts'
-import { studioUpgradePlanLabel } from '../../../profileSupport'
+import { publicModel, studioMessage, videoCatalogue, studioUpgradePlanLabel } from '../../../profileSupport'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Film, ImagePlus, Play, Send, Share2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 
@@ -31,12 +31,12 @@ function elapsedLabel(started: number, ended?: string | null) {
 
 function modelDescription(model: PhoneVideoModel | undefined) {
   if (!model) return 'Выберите доступную модель.'
-  if (/[А-Яа-яЁё]/.test(model.description || '')) return model.description
+  if (/[А-Яа-яЁё]/.test(model.description || '')) return studioMessage(model.description, 'Настройте длительность и формат видео.')
   const key = `${model.id} ${model.name}`.toLowerCase()
   if (key.includes('seedance')) return 'Быстро создаёт плавные ролики из текста и изображений.'
   if (key.includes('sora')) return 'Подходит для сложного движения и кинематографичных сцен.'
   if (key.includes('veo')) return 'Реалистичные сцены и звук, если он доступен в режиме.'
-  if (key.includes('ltx') || key.includes('local')) return 'Локальная модель для коротких черновых роликов.'
+  if (key.includes('ltx') || key.includes('local')) return 'Для коротких черновых роликов.'
   return 'Создаёт видео по описанию и выбранным исходным кадрам.'
 }
 
@@ -58,6 +58,8 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
   const clip=useStudioPreview(accountId)
   const [studioMode,setStudioMode]=useState('')
   const [config, setConfig] = useState<PhoneVideoConfig | null>(null)
+  const [configAttempt, retryConfig] = useState(0)
+  const [configLoading, setConfigLoading] = useState(true)
   const [modelId, setModelId] = useState(saved.modelId || '')
   const [prompt, setPrompt] = useState(() => readPhoneDraft('video.prompt', accountId))
   const [duration, setDuration] = useState(saved.duration || 4)
@@ -111,8 +113,8 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
     return config && mode === 'text_to_video' && accountId && purchases && polzaQuote
       ? [...regular, polzaVideoModel(polzaQuote)] : regular
   }, [config, mode, accountId, purchases, polzaQuote])
-  const studioLoading = !offline && (mode==='image_to_video'||mode==='text_to_video') && studioMode!==mode && studioMode!=='empty-'+mode
-  const showStudio=!offline && studioMode===mode && (!models.length || studio) && !polzaRecovering
+  const studioEligible = !offline && (mode==='image_to_video'||mode==='text_to_video')
+  const showStudio=studioEligible && (!models.length || (studioMode===mode && studio)) && !polzaRecovering
   const model = models.find((item) => item.id === modelId) || models[0]
   const estimateKey = model && model.id !== POLZA_VIDEO
     ? JSON.stringify([mode, model.id, duration, resolution, aspectRatio, audio, references.length, Boolean(firstFrame), Boolean(lastFrame)])
@@ -155,15 +157,20 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
 
   useEffect(() => {
     const controller = new AbortController()
-    void loadPhoneVideoConfig(controller.signal, setConfig).then(nextConfig=>{
+    const timeout=window.setTimeout(()=>{controller.abort();setConfig(null);setConfigLoading(false)},15000)
+    void loadPhoneVideoConfig(controller.signal, value=>{
+      if(!controller.signal.aborted)setConfig(videoCatalogue(value))
+    }).then(nextConfig=>{
+      videoCatalogue(nextConfig)
       if(controller.signal.aborted)return
       setConfig((current) => nextConfig.providerCataloguePending && current && !current.providerCataloguePending ? current : nextConfig); const firstModels = (nextConfig.modes?.[mode] || []).filter(isSelectable); applyModel(firstModels.find(item=>item.id===saved.modelId)||firstModels[0])
-       }).catch(()=>{if(!controller.signal.aborted)setError('Список моделей временно недоступен. Сохранённые видео можно открыть.')})
+    }).catch(()=>{if(!controller.signal.aborted)setConfig(null)})
+      .finally(()=>{clearTimeout(timeout);if(!controller.signal.aborted)setConfigLoading(false)})
     void loadPhoneVideoGalleryFrames(controller.signal).then(items=>{if(!controller.signal.aborted)setGalleryFrames(items)}).catch(()=>{})
-    return () => controller.abort()
-  // initial recovery is intentionally run once.
+    return () => {clearTimeout(timeout);controller.abort()}
+  // Refresh only on an explicit retry. Editing the form should not reload the catalogue.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [configAttempt])
 
   useEffect(() => { if (!busy || !startedAt) return; const timer = window.setInterval(() => tick((value) => value + 1), 1000); return () => window.clearInterval(timer) }, [busy, startedAt])
   useEffect(() => {
@@ -230,23 +237,26 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
     <div className="phone-video-modes">{modes.map((item) => <button type="button" className={mode === item.id ? 'active' : ''} key={item.id} onClick={() => { setMode(item.id); const next = (config?.modes?.[item.id] || []).filter(isSelectable)[0]; if (next) applyModel(next); else setModelId('') }}><b>{item.label}</b><span>{item.note}</span></button>)}</div>
     <div className="phone-video-preview">{clip.url?<><video key={clip.url} src={clip.url} controls playsInline preload="metadata"/><button type="button" className="dismiss" aria-label="Закрыть ролик" onClick={clip.clear}><X/></button><div className="actions"><a href={clip.url} download aria-label="Скачать видео"><Download/></a></div></>:videoUrl ? <><video key={videoUrl} src={videoUrl} controls playsInline preload="metadata" /><button type="button" className="dismiss" aria-label="Освободить предпросмотр" onClick={() => setSelected(null)}><X /></button><div className="actions"><a href={videoUrl} download aria-label="Скачать видео"><Download /></a><button type="button" aria-label="Поделиться видео" onClick={() => { const url = new URL(videoUrl, location.origin).toString(); if (navigator.share) void navigator.share({ title: 'ИЗО АСА', url }); else void navigator.clipboard?.writeText(url) }}><Share2 /></button><button type="button" aria-label="В ленту" disabled={!selected?.galleryVideoId} onClick={() => { if (!selected?.galleryVideoId) return; void publishPhoneVideo(selected.galleryVideoId, selected.prompt).then(() => setNotice('Видео отправлено в ленту.')).catch((caught) => setError(caught instanceof Error ? caught.message : 'Не удалось опубликовать видео.')) }}><Send /></button></div></> : <><img src={mode==='image_to_video' && firstFrame ? firstFrame : '/phone-preview-placeholder.jpg'} alt="" /><div><Film /><b>{selected?.reviewRequired ? 'Запрос на проверке' : mode==='image_to_video' && firstFrame ? 'Кадр готов' : 'Создайте видео'}</b><span>{selected?.reviewRequired ? 'Не запускайте его повторно: списание ещё сверяется.' : mode==='image_to_video' ? (firstFrame ? 'Опишите движение в кадре' : 'Добавьте изображение из галереи или файла') : 'Результат появится здесь'}</span></div></>}{busy && <div className="phone-video-busy"><Play /><b>Создаём видео</b><span>Прошло {elapsedLabel(startedAt)}</span><i style={{ width: `${Math.max(5, progress)}%` }} /></div>}</div>
     {mode !== 'text_to_video' && <><div className="phone-video-sources"><input ref={fileRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const value = await fileToPhoneVideoFrame(file); if (uploadTarget === 'first') setFirstFrame(value); else if (uploadTarget === 'last') setLastFrame(value); else setReferences((items) => [...items, value].slice(0, 4)) } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } }} />{mode === 'image_to_video' && <SourcePicker label="Исходный кадр" value={firstFrame} onPick={() => openUpload('first')} onClear={() => setFirstFrame('')} />}{mode === 'first_last_frame' && <><SourcePicker label="Начальный кадр" value={firstFrame} onPick={() => openUpload('first')} onClear={() => setFirstFrame('')} /><SourcePicker label="Конечный кадр" value={lastFrame} onPick={() => openUpload('last')} onClear={() => setLastFrame('')} /></>}{mode === 'reference_to_video' && <>{references.map((value, index) => <SourcePicker key={`${value.slice(-16)}-${index}`} label={`Референс ${index + 1}`} value={value} onPick={() => undefined} onClear={() => setReferences((items) => items.filter((_, itemIndex) => itemIndex !== index))} />)}{references.length < 4 && <SourcePicker label="Добавить референс" onPick={() => openUpload('reference')} onClear={() => undefined} />}</>}</div>{galleryFrames.length > 0 && <section className="phone-video-gallery-frames"><h2>Из галереи</h2><div>{galleryFrames.map((item) => <button type="button" key={item.id} style={{ aspectRatio: item.width > 0 && item.height > 0 ? `${item.width}/${item.height}` : '1' }} onClick={() => chooseGalleryFrame(item.url)}><img src={item.thumbnailUrl} alt="Использовать изображение из галереи" /></button>)}</div></section>}</>}
-    {(mode==='image_to_video'||mode==='text_to_video') && !offline && <PolzaStudio route={{host:studioHost,hasNative:!!models.length,nativeActive:busy||polzaRecovering,
+    {studioEligible && <PolzaStudio route={{host:studioHost,hasNative:!!models.length,nativeActive:busy||polzaRecovering,
+      nativeLoading:configLoading,nativeFailed:!configLoading && (!config || !!config.providerCataloguePending),
+      locked:!!config?.modes?.[mode]?.some(entry=>entry.available===false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)),
+      retryNative:()=>{setConfigLoading(true);retryConfig(v=>v+1)},
       studio:showStudio,choose:setStudio,current:clip.url}} refresh={refresh} preview={clip.show} beginPreview={clip.begin} onVideo={(ready,loaded)=>setStudioMode(ready?mode:loaded?'empty-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
     {history.some(item=>item.reviewRequired&&(clip.url||item!==selected))&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
     {!!models.length&&recovery&&<p role="status">{recovery}</p>}
-    {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p><button type="button" disabled={busy || offline || !prompt.trim()} onClick={() => void generate(true)}>Проверить исходный запрос</button></div>}
+    {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос. Введите исходное описание.</p><button type="button" disabled={busy || offline || !prompt.trim()} onClick={() => void generate(true)}>Проверить исходный запрос</button></div>}
     {!showStudio && model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
     {polzaState === 'accepted' && accountId && purchases && <div role="status"><button type="button" disabled={busy || offline} onClick={() => void purchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
     {!showStudio && !models.length && !polzaRecovering && !error && !offline && <div role="status" className="phone-video-message">
-      {studioLoading || !config || config.providerCataloguePending ? 'Загружаем модели…' :
+      {configLoading ? 'Загружаем модели…' : !config || config.providerCataloguePending ? 'Не удалось загрузить модели.' :
         <label className="phone-video-model">Модель<select value="" disabled><option value="">Нет доступных моделей</option></select></label>}
     </div>}
-    {!showStudio&&(!!models.length || polzaRecovering || !studioLoading)&&<><div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('video.prompt', accountId, event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{!model ? 'Недоступно' : (visibleEstimate ?? model.publicPricing?.fromTokens) != null ? (visibleEstimate ?? model.publicPricing?.fromTokens) + ' ток.' : '—'}</em></button></div>
-    {model?.available === false && <div className="phone-video-message">{model.unavailableReason || 'Эта модель недоступна на вашем тарифе.'}</div>}
+    {!showStudio&&<><div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('video.prompt', accountId, event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{!model ? 'Недоступно' : (visibleEstimate ?? model.publicPricing?.fromTokens) != null ? (visibleEstimate ?? model.publicPricing?.fromTokens) + ' ток.' : '—'}</em></button></div>
+    {model?.available === false && <div className="phone-video-message">{studioMessage(model.unavailableReason, 'Эта модель недоступна на вашем тарифе.')}</div>}
     </>}
-    {error && <div className="phone-video-message error">{error}<button type="button" onClick={() => setError('')} aria-label="Закрыть ошибку"><X /></button></div>}{notice && <div className="phone-video-message success">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Закрыть уведомление"><X /></button></div>}
-    {!showStudio&&!!models.length&&<section className="phone-video-settings"><h2>Формат</h2><div>{aspectOptions.map((value) => <button type="button" disabled={!model?.supportedAspectRatios.includes(value)} className={aspectRatio === value ? 'active' : ''} key={value} onClick={() => setAspectRatio(value)}>{value}</button>)}</div><h2>Качество</h2><div>{resolutionOptions.map((value) => <button type="button" disabled={!model?.supportedResolutions.includes(value)} className={resolution.toLowerCase() === value.toLowerCase() ? 'active' : ''} key={value} onClick={() => setResolution(model?.supportedResolutions.find((item) => item.toLowerCase() === value.toLowerCase()) || value)}>{value}</button>)}</div><h2>Длительность</h2><div>{(model?.supportedDurations || []).map((value) => <button type="button" className={duration === value ? 'active' : ''} key={value} onClick={() => setDuration(value)}>{value} сек.</button>)}</div><label className="phone-video-audio"><span>{audio ? <Volume2 /> : <VolumeX />}<b>Звук в ролике</b></span><input type="checkbox" disabled={model?.generateAudio !== true} checked={audio} onChange={(event) => setAudio(event.target.checked)} /></label><label className="phone-video-model">Модель<select value={model?.id || ''} onChange={(event) => applyModel(models.find((item) => item.id === event.target.value))}>{models.length === 0 && <option value="" disabled>Нет доступных моделей</option>}{models.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select><small>{modelDescription(model)}</small></label></section>}
-    {(config?.modes?.[mode] || []).filter((entry) => entry.available === false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)).map((entry) => <a className="video-tariff-locked" key={entry.id} href="/profile/tariffs"><strong>{entry.name}</strong><small>{studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)}</small></a>)}
+    {error && <div className="phone-video-message error">{studioMessage(error)}<button type="button" onClick={() => setError('')} aria-label="Закрыть ошибку"><X /></button></div>}{notice && <div className="phone-video-message success">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Закрыть уведомление"><X /></button></div>}
+    {!showStudio&&!!models.length&&<section className="phone-video-settings"><h2>Формат</h2><div>{aspectOptions.map((value) => <button type="button" disabled={!model?.supportedAspectRatios.includes(value)} className={aspectRatio === value ? 'active' : ''} key={value} onClick={() => setAspectRatio(value)}>{value}</button>)}</div><h2>Качество</h2><div>{resolutionOptions.map((value) => <button type="button" disabled={!model?.supportedResolutions.includes(value)} className={resolution.toLowerCase() === value.toLowerCase() ? 'active' : ''} key={value} onClick={() => setResolution(model?.supportedResolutions.find((item) => item.toLowerCase() === value.toLowerCase()) || value)}>{value}</button>)}</div><h2>Длительность</h2><div>{(model?.supportedDurations || []).map((value) => <button type="button" className={duration === value ? 'active' : ''} key={value} onClick={() => setDuration(value)}>{value} сек.</button>)}</div><label className="phone-video-audio"><span>{audio ? <Volume2 /> : <VolumeX />}<b>Звук в ролике</b></span><input type="checkbox" disabled={model?.generateAudio !== true} checked={audio} onChange={(event) => setAudio(event.target.checked)} /></label><label className="phone-video-model">Модель<select value={model?.id || ''} onChange={(event) => applyModel(models.find((item) => item.id === event.target.value))}>{models.length === 0 && <option value="" disabled>Нет доступных моделей</option>}{models.map((item) => <option value={item.id} key={item.id}>{publicModel(item.name)}</option>)}</select><small>{modelDescription(model)}</small></label></section>}
+    {(config?.modes?.[mode] || []).filter((entry) => entry.available === false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)).map((entry) => <a className="video-tariff-locked" key={entry.id} href="/profile/tariffs"><strong>{publicModel(entry.name)}</strong><small>{studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)}</small></a>)}
     <div className="sv-host" ref={setStudioHost}/>
     {history.length > 0 && <section className="phone-video-history"><h2>История</h2><div>{history.map((item) => <button type="button" className={selected?.id === item.id ? 'active' : ''} key={item.id} onClick={() => {clip.clear();setSelected(item)}}><span style={{ aspectRatio: item.aspectRatio?.replace(':', '/') || '16/9' }}>{item.status === 'completed' ? <Play /> : <i>{Math.round(item.progress || 0)}%</i>}</span><b>{item.status === 'completed' ? 'Видео' : item.reviewRequired ? 'На проверке' : 'В работе'}</b><small>{item.completedAt ? elapsedLabel(Date.parse(item.createdAt), item.completedAt) : item.resolution || ''}</small></button>)}</div></section>}
   </div></section>

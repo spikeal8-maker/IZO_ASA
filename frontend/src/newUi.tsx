@@ -42,7 +42,7 @@ import { clearForeignFlow } from './studio/flowState'
 import TopBarV3, { type V3Mode, type V3Section } from './TopBarV3'
 import { accountInfo } from './topbarUtils'
 import ProfilePage, { type PublicProfileLink } from './ProfilePage'
-import { hasStudioUpgrade, studioUpgradePlanLabel, DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
+import { publicModel, studioMessage, hasStudioUpgrade, studioUpgradePlanLabel, DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
 import { imageTokenVisualKind, tokenVisualClass, tokenVisualLabel } from './tokenVisual'
 import { normalizeResolutionId } from './resolutionPolicy'
 import type { PaintDrawMode, PaintLine, PaintOutpaintPlacement, PaintSubMode, PaintTool } from './paintTypes'
@@ -2790,7 +2790,7 @@ export default function NewStudio(): ReactElement {
                     onClick={() => selectQualityPreset(qualityId)}
                   >
                     <span className="quality-label">{q.label}</span>
-                    <span className="quality-model-name">{qualityModel.label}</span>
+                    <span className="quality-model-name">{publicModel(qualityModel.label)}</span>
                     <span className={`quality-token-cost ${tokenVisualClass(qualityTokenKind)}`} title={tokenVisualLabel(qualityTokenKind)}>{qualityTokens} ток.</span>
                   </button>
                 )
@@ -2800,7 +2800,7 @@ export default function NewStudio(): ReactElement {
             <>
             <div className="studio-selected-model">
               <div className="studio-selected-head">
-                <strong>{inspectedStudioModel.label}</strong>
+                <strong>{publicModel(inspectedStudioModel.label)}</strong>
                 <span className="studio-selected-specs">
                   <b>{modelPublicInfo(inspectedStudioModel).company}</b>
                   <em>{modelPublicInfo(inspectedStudioModel).year}</em>
@@ -2838,7 +2838,7 @@ export default function NewStudio(): ReactElement {
                     title={available ? 'Выбрать модель' : 'Выбрать тариф'}
                     role="option"
                   >
-                    <span className="studio-model-main"><strong>{model.label}</strong><small>{info.strengths.slice(0, 2).join(' · ')}</small></span>
+                    <span className="studio-model-main"><strong>{publicModel(model.label)}</strong><small>{info.strengths.slice(0, 2).join(' · ')}</small></span>
                     <span className={`studio-model-cost ${available ? tokenVisualClass(imageTokenVisualKind(model)) : ''}`} title={available ? tokenVisualLabel(imageTokenVisualKind(model)) : undefined}><b>{available ? `${tokenCostForModel(model)} ток.` : studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</b><small>{formatSummaryForModel(model)}</small></span>
                   </button>
                 )
@@ -2848,7 +2848,7 @@ export default function NewStudio(): ReactElement {
           )}
         </section>
 
-        {notice && <div className="iv3-notice" role="alert">{notice}</div>}
+        {notice && <div className="iv3-notice" role="alert">{studioMessage(notice)}</div>}
 
         <button className={`generate-button${isSubmitting || jobActive ? ' is-generating' : ''}`} type="button" disabled={isSubmitting || jobActive} onClick={() => generate(studioMode)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -3499,7 +3499,7 @@ export default function NewStudio(): ReactElement {
                 Загруженные <span>{uploadedSources.length}</span>
               </button>
             </div>
-            {galleryPickerError && <p className="n2-gallery-picker-message error">{galleryPickerError}</p>}
+            {galleryPickerError && <p className="n2-gallery-picker-message error">{studioMessage(galleryPickerError)}</p>}
             {galleryPickerLoading ? (
               <p className="n2-gallery-picker-message">Загружаем изображения…</p>
             ) : galleryPickerTab === 'generated' ? (

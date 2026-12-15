@@ -7,6 +7,10 @@ import './videoPanel.css'
 export type StudioRoute = {
   host: HTMLElement | null
   hasNative: boolean
+  nativeLoading: boolean
+  nativeFailed: boolean
+  locked: boolean
+  retryNative: () => void
   nativeActive: boolean
   studio: boolean
   choose: (value: boolean) => void
@@ -21,6 +25,7 @@ type Props = {
   jobs: Job[]
   busy: boolean
   loaded: boolean
+  catalogFailed: boolean
   blocked: boolean
   pending: boolean
   error: string
@@ -51,37 +56,56 @@ function settings(offer: Offer) {
 
 export default function StudioVideoPanel(p: Props) {
   const { route, selected, active, busy, pending, offers } = p
-  const show = !route.hasNative || route.studio
+  const show = route.studio
+  const draftOnly = show && !offers.length
+  const unavailable = p.catalogFailed || (draftOnly && route.nativeFailed)
+  const loading = !unavailable && (!p.loaded || (draftOnly && route.nativeLoading))
+  const message = p.error || (unavailable ? 'Не удалось загрузить модели. Попробуйте ещё раз.' : '')
+  const retry = () => {
+    if (route.nativeFailed) route.retryNative()
+    p.reload()
+  }
+  const prompt = <div className="sv-editor">
+    <div className="sv-heading"><label htmlFor="sv-prompt">{p.textVideo ? 'Описание сцены' : 'Движение в кадре'}</label></div>
+    <div className="sv-prompt">
+      <textarea rows={4} id="sv-prompt" value={p.prompt} maxLength={selected?.limit || 3000} disabled={busy}
+        placeholder={p.textVideo ? 'Опишите сцену и движение камеры' : 'Как двигаются объекты и камера?'}
+        onChange={event => { route.choose(true); p.write(event.target.value) }}/>
+      <small>{p.prompt.length} / {selected?.limit || 3000}</small>
+    </div>
+  </div>
   const current = p.jobs.find(job => job.files.some(f => route.current === '/api/polza/studio/file/' + f))
   const status = active?.status === 'review' ? 'Платёж и результат на сверке. Не отправляйте запрос повторно.'
     : active ? 'Задание выполняется…' : pending && !busy ? 'Проверьте историю. Повторите только исходный запрос.' : ''
   const refresh = <button type="button" className="sv-refresh" disabled={busy} title="Обновить список и историю"
-    aria-label="Обновить список и историю" onClick={p.reload}><RefreshCw/></button>
+    aria-label="Обновить список и историю" onClick={retry}><RefreshCw/></button>
   return <>
-    {p.loaded && (offers.length > 0 || p.error || pending || status) && <section className="pzs-workspace sv-panel">
+    {(draftOnly || offers.length > 0 || message || pending || status) && <section className="pzs-workspace sv-panel">
       {route.hasNative && offers.length > 0 && <div className="sv-switch" role="group" aria-label="Настройки генерации">
         <button type="button" disabled={busy} aria-pressed={!show} onClick={() => route.choose(false)}>Ручные настройки</button>
-        <button type="button" disabled={busy} aria-pressed={show} onClick={() => route.choose(true)}>Модели Polza</button>
+        <button type="button" disabled={busy} aria-pressed={show} onClick={() => route.choose(true)}>Готовые настройки</button>
       </div>}
+      {draftOnly && <>
+        <div className="sv-heading"><label htmlFor="sv-model">Модель</label>{!message && refresh}</div>
+        <div className="sv-model phone-video-model"><select id="sv-model" value="" disabled>
+          <option value="">{unavailable ? 'Не загружена' : loading ? 'Загрузка…' : route.locked ? 'Требуется другой тариф' : 'Нет доступных моделей'}</option>
+        </select></div>
+        {prompt}
+        {!message && !loading && !route.locked && <small>Для этого режима пока нет доступных моделей.</small>}
+        <button type="button" className="sv-draft-action" disabled><Sparkles/>Создать видео</button>
+      </>}
       {show && !!offers.length && <>
-        <div className="sv-heading"><label htmlFor="sv-model">Модель</label><span>Polza AI</span>{refresh}</div>
+        <div className="sv-heading"><label htmlFor="sv-model">Модель</label>{!message && refresh}</div>
         <div className="sv-model"><select id="sv-model" value={selected?.model || ''} disabled={busy || (!!selected && offers.length === 1)}
           onChange={event => { route.choose(true); p.change(event.target.value) }}>
           {!selected && <option value="" disabled>Выберите доступную модель</option>}
           {offers.map(item => <option key={item.model} value={item.model}>{item.name}</option>)}
         </select>{(offers.length > 1 || !selected) && <ChevronDown/>}</div>
+        {!selected && prompt}
         {selected && <>
           <div className="sv-spec">{settings(selected)}</div>
           <PolzaInputs key={selected.model} fields={p.fields} disabled={busy} onChange={p.file}/>
-          {selected.promptRequired !== false && <>
-            <div className="sv-heading"><label htmlFor="sv-prompt">{p.textVideo ? 'Описание сцены' : 'Движение в кадре'}</label></div>
-            <div className="sv-prompt">
-              <textarea rows={4} id="sv-prompt" value={p.prompt} maxLength={selected.limit} disabled={busy}
-                placeholder={p.textVideo ? 'Опишите сцену, героев и движение камеры' : 'Как двигаются объекты и камера?'}
-                onChange={event => { route.choose(true); p.write(event.target.value) }}/>
-              <small>{p.prompt.length} / {selected.limit}</small>
-            </div>
-          </>}
+          {selected.promptRequired !== false && prompt}
           <button type="button" className="pzs-submit" disabled={p.blocked || route.nativeActive} onClick={p.submit}>
             <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Проверить этот запрос' : 'Создать видео'} · {selected.metered ? 'до ' : ''}{selected.tokens} ток.
           </button>
@@ -91,8 +115,10 @@ export default function StudioVideoPanel(p: Props) {
         </>}
       </>}
       {status && <p role="status">{status}</p>}
-      {p.error && <p role="alert">{p.error}</p>}
-      {(!offers.length || !show) && (p.error || status) && refresh}
+      {message && <div className="sv-retry"><span role="alert">{message}</span>
+        <button type="button" onClick={retry} disabled={busy}><RefreshCw/>Повторить</button>
+      </div>}
+      {!message && !show && status && refresh}
     </section>}
     {route.host && !!p.jobs.length && createPortal(<section className="sv-history" aria-label="Мои ролики">
       <header><History/>Мои ролики<span>{p.jobs.length}</span></header>
