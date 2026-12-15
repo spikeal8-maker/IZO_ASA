@@ -55,3 +55,8 @@
 .phone-video .sv-panel .pzs-submit:not(:disabled):hover { background:#903ae7; color:white }
 .phone-video .sv-panel textarea { height:104px; font-size:16px }
 .phone-video .sv-history { padding-inline:0 }
+.sv-editor { display:grid; gap:8px }
+.sv-retry { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:10px 12px; border:1px solid var(--sv-edge); border-radius:12px; background:var(--sv-base) }
+.sv-retry span { flex:1 1 155px; color:var(--sv-text); font-size:13px; overflow-wrap:anywhere }
+.sv-panel .sv-retry button { display:flex; gap:6px; align-items:center; min-height:40px; padding:0 12px; color:var(--sv-active); background:var(--sv-tint); border:0; border-radius:10px }
+.sv-panel .sv-draft-action { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; background:var(--sv-tint); color:var(--sv-soft); border:1px solid var(--sv-edge); border-radius:12px; cursor:not-allowed }

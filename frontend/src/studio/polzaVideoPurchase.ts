@@ -142,7 +142,7 @@ export function postPolzaVideoPurchase(body: string, headers: HeadersInit) {
 }
 
 export function polzaVideoModel(quote: Quote | null | undefined) {
-  return { id: MODEL, provider: 'polza', name: 'Grok \u00b7 \u041f\u043e\u043b\u044c\u0437\u0430 \u0418\u0418',
+  return { id: MODEL, provider: 'polza', name: 'Grok',
     description: '1 \u0441, 480p, 16:9', supportedDurations: [1], supportedResolutions: ['480p'],
     supportedAspectRatios: ['16:9'], generateAudio: false, available: true, publicPricing: { fromTokens: quote?.credits ?? null } }
 }

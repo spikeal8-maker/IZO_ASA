@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import './PolzaStudio.css'
+import { publicModel } from './profileSupport'
 import StudioVideoPanel, { type StudioRoute } from './studio/StudioVideoPanel'
 import { useFlowDraft, saveFlow } from './studio/flowState'
 import PolzaInputs from './PolzaInputs'
@@ -58,7 +59,14 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   const [version,setVersion]=useState(0)
   const [recovered,setRecovered]=useState(-1)
   const [loaded,setLoaded]=useState(false)
-  const [error,setError]=useState('')
+  const [catalogFailed,setCatalogFailed]=useState(false)
+  const [historyFailed,setHistoryFailed]=useState(false)
+  const [actionError,setError]=useState('')
+  const error=actionError || (catalogFailed ? 'Не удалось загрузить модели. Попробуйте ещё раз.'
+    : historyFailed ? 'Не удалось обновить историю. Повторите проверку перед запуском.' : '')
+  const reload=()=>{
+    setError('');setHistoryFailed(false);setCatalogFailed(false);setLoaded(false);setVersion(v=>v+1)
+  }
   const [busy,setBusy]=useState(false)
   const running=useRef(false)
   const mutation=useRef(0)
@@ -82,7 +90,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
 
   // Do not race a generation in flight with a second history read of the same key.
   const recoveryKey=creative&&busy?'':pending
-  const recovering=recovered!==version&&!recoveryKey
+  const recovering=historyFailed||catalogFailed||!loaded||(recovered!==version&&!recoveryKey)
   useEffect(()=>{
     if(!account||offline)return
     const controller=new AbortController()
@@ -95,17 +103,26 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
         throw Error()
       }
       const value=await response.json()
+      if(!Array.isArray(value?.items))throw Error()
+      // Validate before acknowledging a pending submission or rendering any server data.
+      for(const row of value.items){
+        if(!row||typeof row.kind!=='string'||typeof row.model!=='string')throw Error()
+        if(path==='offers'){
+          if(typeof row.name!=='string'||!Number.isFinite(row.tokens)||!Number.isFinite(row.limit)
+            ||(row.uploads!=null&&(!Array.isArray(row.uploads)||row.uploads.some((v:unknown)=>typeof v!=='string'))))throw Error()
+        }else if(typeof row.id!=='string'||typeof row.status!=='string'||!Array.isArray(row.files)||
+          row.files.some((v:unknown)=>typeof v!=='string')||typeof row.prompt!=='string')throw Error()
+      }
       if(path==='history'&&value.accepted===true&&recoveryKey&&!controller.signal.aborted&&epoch===mutation.current){
         if(sessionStorage.getItem(cacheKey)===recoveryKey)sessionStorage.removeItem(cacheKey)
         setPending('')
         if(creative){setError('');refreshLatest.current?.()}
       }
-      if(!Array.isArray(value.items))throw Error()
       return value.items
     }
     const timeout=window.setTimeout(()=>controller.abort(),15000)
     let mounted=true
-    const failed=()=>{if(mounted)setError('Сервис временно недоступен. Обновите список.')}
+
     const prices=read('offers').then(items=>{
       if(!mounted)return
       const list:Offer[]=items.filter((q:Offer)=>matches(kind,q.kind)&&(kind!=='video'||(textVideo
@@ -116,13 +133,15 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
         setChoice(current=>current||list[0]?.model||'')
       }
       if(kind==='video')setChoice(current=>current||list[0]?.model||'')
-      setOffers(list)
-    }).catch(()=>{if(mounted)setOffers([]);failed()}).finally(()=>{if(mounted)setLoaded(true)})
+      setCatalogFailed(false)
+      setOffers(list.map(item=>({...item,name:publicModel(item.name)})))
+    }).catch(()=>{if(mounted){setCatalogFailed(true);setOffers([])}}).finally(()=>{if(mounted)setLoaded(true)})
     const history=read('history').then(items=>{
       if(!mounted)return
       if(epoch===mutation.current)setJobs(items)
+      setHistoryFailed(false)
       setRecovered(version)
-    }).catch(failed)
+    }).catch(()=>{if(mounted&&epoch===mutation.current)setHistoryFailed(true)})
     void Promise.allSettled([prices,history]).then(()=>clearTimeout(timeout))
     return ()=>{mounted=false;clearTimeout(timeout);controller.abort()}
   },[account,kind,version,textVideo,recoveryKey,cacheKey,offline,creative])
@@ -189,7 +208,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
         refresh?.()
       }else if(data.detail==='POLZA_STUDIO_FRAME')setError('Выберите изображение PNG, WebP или JPEG до 3 МБ.')
       else if(data.detail?.code==='social_verification_required')setError('Сначала подтвердите аккаунт в профиле.')
-      else if(data.detail==='POLZA_STUDIO_OFFLINE')setError('Обработчик временно недоступен. Запуск отменён.')
+      else if(data.detail==='POLZA_STUDIO_OFFLINE')setError('Не удалось начать генерацию. Попробуйте позже.')
       else if(data.detail==='POLZA_STUDIO_ACCOUNT_CHANGED'){
         setError('Аккаунт изменился. Обновите страницу перед запуском.')
         refreshLatest.current?.()
@@ -228,23 +247,23 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
         if(!recovering&&!pending)setError('')
       }}
       upload={(field,data)=>setUploads(old=>({...old,[field]:data}))}
-      invalid={invalid} submit={()=>void submit()} reload={()=>{setError('');setVersion(v=>v+1)}}/>
+      invalid={invalid} submit={()=>void submit()} reload={reload}/>
   </Suspense>
   if(kind==='video' && route)return <StudioVideoPanel route={route} offers={offers} selected={selected}
     jobs={history} active={active} busy={busy} loaded={loaded} pending={!!pending} prompt={prompt} fields={fields}
-    needsImage={needsFrame&&!frame} error={error} textVideo={textVideo} preview={preview}
+    needsImage={needsFrame&&!frame} catalogFailed={catalogFailed} error={error} textVideo={textVideo} preview={preview}
     blocked={busy||recovering||!!active||invalid||!selected||promptTooLong}
     change={id=>{setUploads({});setChoice(id);if(!recovering&&!pending)setError('')}} write={setPrompt}
     file={(field,value,message)=>{setUploads(old=>({...old,[field]:value}));setError(message||'')}}
-    reload={()=>{setError('');setVersion(v=>v+1)}} submit={()=>void submit()}/>
+    reload={reload} submit={()=>void submit()}/>
   if(!offers.length&&!history.length&&!pending&&!error)return null
   const content=<>
     {!account ? <button type="button" onClick={signIn}>Войти по почте</button>
     : !loaded ? <p>Проверяем доступные модели…</p>
-    : !selected ? <p>Нет доступных моделей для этого аккаунта.</p>
+    : !selected ? (error ? null : <p>Сейчас нет доступных моделей.</p>)
     : <>
       {offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});if(kind!=='image')setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
-        {offers.map(o=><option key={o.model} value={o.model}>{o.name} · {o.model}</option>)}
+        {offers.map(o=><option key={o.model} value={o.model}>{o.name}</option>)}
       </select></label> : <strong>{selected.name}</strong>}
       {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
       <PolzaInputs key={selected.model} fields={fields} disabled={busy} onChange={(key,value,message)=>{
@@ -258,10 +277,10 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
     </>}
     {error && <p role="alert">{error}</p>}
     {active && <p role="status">{active.status==='review'?'Платёж и результат требуют сверки. Не повторяйте запуск.':'Задание выполняется…'}</p>}
-    {account && <button type="button" disabled={busy} onClick={()=>{setError('');setVersion(v=>v+1)}}>Обновить список и историю</button>}
+    {account && <button type="button" disabled={busy} onClick={reload}>Обновить список и историю</button>}
     {history.length>0&&<h3>История</h3>}
     {history.map(job=><article key={job.id}>
-      <strong>{job.prompt}</strong><small>{job.model} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>
+      <strong>{job.prompt}</strong><small>{offers.find(o=>o.model===job.model)?.name || 'Результат'} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>
       {job.answer&&<textarea readOnly aria-label="Результат" rows={5} value={job.answer}/>}
       {job.files.map(file=><div key={file}>
         {kind==='video'&&preview&&<button type="button" onClick={()=>preview(root+'file/'+file)}>Открыть в плеере</button>}
@@ -271,5 +290,5 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
       </div>)}
     </article>)}
   </>
-  return <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{error&&!offers.length?'Нет связи с сервисом':textVideo?'Видео по описанию':titles[kind]} · Polza AI</summary>{content}</details>
+  return <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{textVideo?'Видео по описанию':titles[kind]}</summary>{content}</details>
 }

@@ -1,3 +1,4 @@
+import { publicModel, studioMessage } from '../profileSupport'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCircle, Mic, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Send, Share2, Sparkles, Sun, Trash2, Video, Volume2, X } from 'lucide-react'
 
@@ -1002,7 +1003,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
           <div className={`dc-composer composer is-${voicePhase}`}>
             {(voicePhase === 'error' || error) && (
               <div className="dc-composer-status is-error" role="status">
-                {error || 'Не удалось записать голос.'}
+                {studioMessage(error, 'Не удалось выполнить действие.')}
                 <button
                   type="button"
                   aria-label="Закрыть сообщение"
@@ -1189,7 +1190,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                         setModelOpen(true)
                       }}
                     >
-                      <span>{selectedModel?.name || 'ИЗО Чат'}</span>
+                      <span>{publicModel(selectedModel?.name, 'ИЗО Чат')}</span>
                       <ChevronDown />
                     </button>
                   </span>
@@ -1224,7 +1225,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
             </div>
           </div>
           {authed && polzaEnabled && <label><input type="checkbox" checked={polzaSelected}
-              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать через Polza AI</label>}
+              onChange={(event) => setPolzaSelected(event.target.checked)} /> Распознавать речь во внешнем сервисе</label>}
           {text.length > 4000 && <p role="status">Черновик сохранён целиком. Разделите его на части до 4000 символов перед отправкой.</p>}
           {polzaVoice.transcribing && (
             <p role="status">
@@ -1291,7 +1292,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                         <Sparkles />
                       </span>
                       <span className="model-item-copy">
-                        <b>{model.name}</b>
+                        <b>{publicModel(model.name)}</b>
                         <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : 'Доступна'}</small>
                       </span>
                       {model.id === modelId && <Check />}
@@ -1308,7 +1309,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                         <ImagePlus />
                       </span>
                       <span className="model-item-copy">
-                        <b>{model.label}</b>
+                        <b>{publicModel(model.label)}</b>
                         <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.provider === 'comfyui' ? 'Базовая модель изображений' : 'Облачная модель изображений'}</small>
                       </span>
                       {current?.imageModelId === model.id && <Check />}
@@ -1325,8 +1326,8 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                         <Video />
                       </span>
                       <span className="model-item-copy">
-                        <b>{model.name}</b>
-                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : model.description}</small>
+                        <b>{publicModel(model.name)}</b>
+                        <small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : studioMessage(model.description, 'Доступна')}</small>
                       </span>
                       {current?.videoModelId === model.id && <Check />}
                     </button>

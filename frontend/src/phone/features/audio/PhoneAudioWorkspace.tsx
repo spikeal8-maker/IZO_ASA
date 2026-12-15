@@ -1,3 +1,4 @@
+import { publicModel, studioMessage } from '../../../profileSupport'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, FileAudio, Mic, Pause, Play, RotateCcw, Trash2, Upload } from 'lucide-react'
 
@@ -188,7 +189,7 @@ export default function PhoneAudioWorkspace({ offline, children }: { offline: bo
       <input ref={fileRef} hidden type="file" accept="audio/webm,audio/ogg,audio/mpeg,audio/mp4,audio/wav,.m4a" onChange={(event) => { const file = event.target.files?.[0]; if (file) void addFile(file); event.target.value = '' }} />
     </section>
 
-    {message && <div className={`phone-audio-message ${message.includes('распознана') ? 'ok' : ''}`} role="status">{message}</div>}
+    {message && <div className={`phone-audio-message ${message.includes('распознана') ? 'ok' : ''}`} role="status">{studioMessage(message)}</div>}
 
     {selected && <section className="phone-audio-result">
       <header><div><small>Текущая запись</small><b>{selected.name}</b></div><button type="button" aria-label="Удалить запись" onClick={() => removeEntry(selected)}><Trash2 /></button></header>
@@ -211,6 +212,6 @@ export default function PhoneAudioWorkspace({ offline, children }: { offline: bo
       {entries.length ? <div>{entries.map((entry) => <button type="button" key={entry.id} className={selected?.id === entry.id ? 'active' : ''} onClick={() => setSelected(entry)}><Play /><span><b>{entry.name}</b><small>{entry.text || 'Без расшифровки'}</small></span><time>{formatTime(entry.durationMs)}</time></button>)}</div> : <p>Здесь появятся записанные и загруженные файлы.</p>}
     </section>
 
-    {audioConfig?.speechPublished && <section className="phone-audio-soon"><b>Озвучивание текста</b><span>Локальные голоса сервера — без внешнего API.</span><textarea value={speechText} maxLength={audioConfig.speechMaxChars || 4000} placeholder="Введите текст для озвучивания" onChange={(event) => setSpeechText(event.target.value)} /><select value={speechVoice} onChange={(event) => setSpeechVoice(event.target.value as 'irina' | 'pavel')}>{audioConfig.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}</option>)}</select><button type="button" disabled={busy || offline || !speechText.trim()} onClick={() => void synthesize()}>Озвучить</button>{speechUrl && <><audio controls src={speechUrl} /><a href={speechUrl} download="izo-asa-voice.wav"><Download /> Скачать WAV</a></>}</section>}
+    {audioConfig?.speechPublished && <section className="phone-audio-soon"><b>Озвучивание текста</b><span>Локальные голоса сервера — без внешнего API.</span><textarea value={speechText} maxLength={audioConfig.speechMaxChars || 4000} placeholder="Введите текст для озвучивания" onChange={(event) => setSpeechText(event.target.value)} /><select value={speechVoice} onChange={(event) => setSpeechVoice(event.target.value as 'irina' | 'pavel')}>{audioConfig.voices.map((voice) => <option key={voice.id} value={voice.id}>{publicModel(voice.name)}</option>)}</select><button type="button" disabled={busy || offline || !speechText.trim()} onClick={() => void synthesize()}>Озвучить</button>{speechUrl && <><audio controls src={speechUrl} /><a href={speechUrl} download="izo-asa-voice.wav"><Download /> Скачать WAV</a></>}</section>}
   </main>
 }

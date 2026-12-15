@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-STUDIO-RESILIENCE-011"
+baseSha = "d2add6b2e293e3bbc25f1a6f1df6cfadbf4f0751"
+goal = "Keep the public studio usable when model discovery or history is unavailable."
+userOutcome = "Users edit drafts, add frames and retry from a neutral interface without seeing infrastructure names."
+beforeScenario = "A failed read shows a provider name, an empty tariff message and an unavailable service together. The prompt disappears."
+afterScenario = "An editable workspace with neutral model names survives timeouts. Generation waits for valid offers and job recovery."
+nonGoals = ["Change tariffs, accounts, provider settings, worker routes or billing", "Deploy"]
+declaredFiles = [
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/polzaVideoPurchase.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/e2e-studio-flow.mjs",
+  "frontend/e2e-studio-resilience.mjs",
+  "frontend/src/studio/videoPanel.css",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/src/phone/features/audio/PhoneAudioWorkspace.tsx",
+  "frontend/e2e-studio-availability.mjs",
+  "frontend/src/profileSupport.ts",
+  "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+  "frontend/src/phone/features/chat/PhoneChatWorkspace.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/DesktopAudioWorkspace.tsx",
+  "frontend/src/publicVoicePolza.ts",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = ["frontend/src/newUi.tsx"]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 18
+maxChangedLines = 1400
+acceptance = [
+  "Both video modes on desktop and phone keep the editor and source selection usable during failed discovery",
+  "A successful empty catalogue is distinct from a network failure",
+  "A retry restores the editor without losing drafts or submitting a job",
+  "No provider branding or technical errors in public generation controls",
+  "Audio and mesh prompts remain editable when discovery fails",
+]
+requiredEvidence = ["Focused browser tests with synthetic responses", "CI", "Automated review"]
+targetedTests = ["frontend/e2e-studio-resilience.mjs", "frontend/e2e-studio-availability.mjs", "frontend/e2e-studio-flow.mjs"]
+fileGrowthExpectations = ["No growth of protected hotspots"]
+forbiddenOperations = ["deployment", "paid-provider-call", "production-data"]
+rollbackBoundary = "Revert this frontend PR without a server or database change."

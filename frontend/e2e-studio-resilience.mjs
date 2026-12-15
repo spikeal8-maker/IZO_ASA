@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { verifyAvailability } from './e2e-studio-availability.mjs'
 
 const localPort = 5198
 const localOrigin = `http://127.0.0.1:${localPort}`
@@ -178,6 +179,7 @@ try {
   await verifyIsolatedFailure(browser, 'preview', '[data-studio-region="studio-form"]')
   await verifyIsolatedFailure(browser, 'history', '[data-studio-region="preview"]')
 
+  if (!process.env.IZO_E2E_BASE_URL) await verifyAvailability(browser, localOrigin)
   console.log(JSON.stringify({
     ok: true,
     beforeHover,

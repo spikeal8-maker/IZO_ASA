@@ -105,17 +105,17 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
     }
   }
 
-  const lockedRows = locked.length ? <section className={layout === 'phone' ? 'phone-image-options' : 'form-section'} aria-label="Изображения через Пользу ИИ: другой тариф">
+  const lockedRows = locked.length ? <section className={layout === 'phone' ? 'phone-image-options' : 'form-section'} aria-label="Модели изображений на других тарифах">
     {locked.map(({ id, offer }) => <a key={id} className={layout === 'phone' ? 'phone-image-locked-model' : 'studio-model-row locked'} href="/profile/tariffs">
-      <b>{POLZA_IMAGE_MODELS[id]} · Польза ИИ</b><small>Доступна на тарифе: {offer.requiredPlans.map((plan) => offer.requiredPlanLabels[plan]).join(', ')} · Выбрать тариф</small>
+      <b>{POLZA_IMAGE_MODELS[id]}</b><small>Доступна на тарифе: {offer.requiredPlans.map((plan) => offer.requiredPlanLabels[plan]).join(', ')} · Выбрать тариф</small>
     </a>)}
   </section> : null
   if (!offered.length && !pending && !notice) return lockedRows
   return (<>
     {lockedRows}
-    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label={pending ? "Проверка предыдущего запроса через Пользу ИИ" : "Генерация изображений через Пользу ИИ"}>
+    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label={pending ? "Проверка предыдущего запроса" : "Генерация изображений"}>
       <button className="pro-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        Изображения · Польза ИИ
+        Дополнительные модели
       </button>
       {open && <>
         {!pending && (offered.length > 1 || (!quote && offered.length > 0)) && <label>Модель изображения
@@ -128,7 +128,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
         {(pending || (quote && offered.length === 1)) && <p>Модель: {POLZA_IMAGE_MODELS[model]}</p>}
         {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
         <button className="pro-button" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
-          {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать через Пользу ИИ'}
+          {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать изображение'}
         </button>
         {!prompt.trim() && <p>Введите описание изображения выше.</p>}
         {notice && <p role="status">{notice}</p>}

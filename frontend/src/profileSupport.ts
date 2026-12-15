@@ -413,3 +413,33 @@ export function modelAccessOption(access: UserModelAccess | null | undefined, mo
   const presetId = chosen && models.some((item) => item.id === chosen) ? chosen : modeAccess?.presets?.[preset]
   return models.find((item) => item.id === presetId) || models[0] || SERVER_MODEL_OPTION
 }
+
+// Public copy is separate from route IDs, quotes and private diagnostics.
+const brand = /(?:polz[ae]|polsa|польз[ауые]|полза|open[\s_-]*router)(?:[\s._-]*(?:ai|ии))?/iu
+const diagnostic = /https?:|\/api\/|(?:upstream|provider|провайдер|traceback|stack trace|exception|webhook|api[_ -]?key)|\b[A-Z]+_[A-Z_]+\b|[<>{}]/iu
+
+export function publicModel(value: unknown, fallback = 'Модель') {
+  if (typeof value !== 'string' || diagnostic.test(value)) return fallback
+  const label = value.split(new RegExp(brand.source, 'giu')).join(' ')
+    .replace(/^[\s.:·/|—–_-]+|[\s.:·/|—–_-]+$/g, '').replace(/\s+/g, ' ')
+  return !label || label.length > 100 ? fallback : label
+}
+
+export function studioMessage(value: unknown, fallback = 'Не удалось выполнить действие. Попробуйте ещё раз.') {
+  if (typeof value !== 'string' || !/[а-яё]/i.test(value) || brand.test(value) ||
+      diagnostic.test(value) || value.length > 240) return fallback
+  return value.trim()
+}
+
+export function videoCatalogue<T extends { modes: object }>(value: T): T {
+  if (!value?.modes || typeof value.modes !== 'object' || Array.isArray(value.modes)) throw Error()
+  for (const list of Object.values(value.modes)) {
+    if (!Array.isArray(list)) throw Error()
+    for (const model of list) {
+      if (!model || typeof model.name !== 'string' || typeof model.id !== 'string') throw Error()
+      if (model.available === false) continue
+      if (![model.supportedDurations, model.supportedAspectRatios, model.supportedResolutions].every(Array.isArray)) throw Error()
+    }
+  }
+  return value
+}
