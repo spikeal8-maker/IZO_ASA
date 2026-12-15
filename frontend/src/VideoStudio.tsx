@@ -953,7 +953,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
 
   const sourceCard = (target: FrameKey, value: string, title: string, note: string, index = -1) => (
     <div key={`${target}-${index}-${title}`} className={`video-source${value ? ' filled' : ' clickable'}`} role={!value ? 'button' : undefined} tabIndex={!value ? 0 : undefined} onClick={!value ? () => openUpload(target) : undefined} onKeyDown={!value ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openUpload(target) } } : undefined} onDragOver={(event) => event.preventDefault()} onDrop={(event) => void handleDrop(target, event)}>
-      {value ? <img src={value} alt={title} /> : <ImagePlus aria-hidden="true" />}
+      {value ? <img key={value.startsWith('data:')?'upload':value} src={value} alt={title} onError={()=>{
+        if(target==='first'||target==='last')removeImage(target,index)
+        else setReferences(current=>current.filter(source=>source!==value))
+      }} /> : <ImagePlus aria-hidden="true" />}
       <div><strong>{title}</strong><span>{value ? 'Кадр добавлен' : note}</span></div>
       <div className="video-source-actions">
         <button type="button" onClick={(event) => { event.stopPropagation(); openUpload(target) }} title="Загрузить с устройства"><Upload /><span>Загрузить</span></button>

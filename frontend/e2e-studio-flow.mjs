@@ -28,7 +28,7 @@ for(const width of [1440,390]){
  page.setDefaultTimeout(10500)
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
- let actor='A',posts=0,available=offers,native=[]
+ let actor='A',posts=0,available=offers,native=[],delayProfile=false,deleted=false
  const nativeModel={id:'video/local',name:'Камера',supportedDurations:[4,6],supportedAspectRatios:['16:9','9:16'],
    supportedFrameImages:[],supportedResolutions:['720p'],generateAudio:true,publicPricing:{fromTokens:3,examples:[]}}
  await page.route('**/*',async r=>{
@@ -40,9 +40,11 @@ for(const width of [1440,390]){
    return r.fulfill({path:'../backend/static/gallery/'+file})
   if(!p.startsWith('/api/'))return r.continue()
   if(p.endsWith('bootstrap-v2'))return send({installation_id:'qa',anonymous_id:'qa'})
+  if(delayProfile&&p.endsWith('me-v2'))await new Promise(resolve=>setTimeout(resolve,2850))
+  if(deleted&&p==='/api/media/0.webp')return r.fulfill({status:404})
   if(p.endsWith('me-v2')||p.endsWith('refresh-v2'))return send({internal_user_id:actor,account:{role:'user',plan:'plus',token_balance:100},profile:{display_name:'QA'}})
   if(p.endsWith('/platform'))return send(platform)
-  if(p.endsWith('/video/config'))return send({modes:{...modes,text_to_video:native},plan:'plus',availability:{},videoSlots:9,economy:{tokenRub:2}})
+  if(p.endsWith('/video/config'))return send({modes:{...modes,text_to_video:native,image_to_video:native},plan:'plus',availability:{},videoSlots:9,economy:{tokenRub:2}})
   if(p.endsWith('/studio/offers'))return send({items:[...available,music]})
   if(p.startsWith('/api/media/'))return r.fulfill({body:previews[Number.parseInt(p.split('/').pop())%5]||png,contentType:'image/webp'})
   if(p.endsWith('/gallery/items')){
@@ -135,8 +137,10 @@ for(const width of [1440,390]){
   await page.locator('#galleryGrid.list .card').first().waitFor()
   await capture('list')
   await page.evaluate(()=>window.scrollTo(0,510))
-  await page.reload({waitUntil:'networkidle'})
+  delayProfile=true
+  await page.reload({waitUntil:'domcontentloaded'})
   await page.waitForFunction(()=>window.scrollY>470)
+  delayProfile=false
   assert.equal(await query.inputValue(),'Сад')
   assert.equal(await quick.getAttribute('aria-pressed'),'true')
   await page.locator('#galleryGrid.list .card').first().waitFor()
@@ -151,6 +155,8 @@ for(const width of [1440,390]){
   await page.reload({waitUntil:'networkidle'})
   await prompt.waitFor()
   assert.equal(await frames.count(),0)
+  const snapshots=await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('izo.flow.')||k.startsWith('izo.gallery.view.')).map(k=>sessionStorage.getItem(k)).join(' '))
+  assert.doesNotMatch(snapshots,/Повернуть голову|Туман над рекой|Сад|\/api\/media\/0\.webp|data:image/)
   assert.equal(await page.locator('img[src*="/api/media/0.webp"]').count(),0)
   assert.equal(await prompt.inputValue(),'')
   assert.equal(await select.inputValue(),'fixture/0')
@@ -185,12 +191,50 @@ for(const width of [1440,390]){
   await checkWidth()
   actor='A'
   await go('/gallery')
-  assert.equal(await query.inputValue(),'Сад')
-  await page.locator('#galleryGrid.list .card').first().waitFor()
+  assert.equal(await query.inputValue(),'')
   await page.locator('[data-studio=video]').click()
+  await page.getByText('Модели Polza',{exact:true}).click()
+  await page.getByText('Движение в кадре',{exact:true}).waitFor()
+  assert.equal(await frames.count(),0)
+  assert.equal(await prompt.inputValue(),'')
+  if(!mobile)await page.getByTitle('Выбрать из галереи').first().click()
+  await page.locator(mobile?'.phone-video-gallery-frames button':'.video-gallery-grid button').first().click()
+  await page.waitForFunction(()=>document.querySelector('.phone-video-source img, .video-source img')?.src.includes('/api/media/0.webp'))
+  await prompt.fill('Движение вдоль реки')
+  available=[offers[0],{...offers[1],limit:1,promptRequired:false,uploads:['videos']}]
+  await page.reload({waitUntil:'networkidle'})
+  await select.selectOption('fixture/1')
+  const file=page.locator('.sv-panel input[type=file]')
+  const submit=page.locator('.sv-panel .pzs-submit')
+  await file.setInputFiles({name:'motion.mp4',mimeType:'video/mp4',buffer:Buffer.from('fixture')})
+  await page.waitForFunction(()=>document.querySelector('.sv-panel .pzs-submit')?.disabled===false)
+  await page.getByText('Ручные настройки',{exact:true}).click()
+  await page.getByText('Модели Polza',{exact:true}).click()
+  assert.equal(await file.inputValue(),'')
+  assert.ok(await submit.isDisabled())
+  await select.selectOption('fixture/0')
+  deleted=true
+  await page.reload({waitUntil:'networkidle'})
+  assert.equal(await frames.count(),0)
+  assert.ok(await submit.isDisabled())
+  await page.getByText('Сначала добавьте исходный кадр.',{exact:true}).waitFor()
+  assert.equal(await prompt.inputValue(),'Движение вдоль реки')
+  const mediaKey = 'izo.flow.v1.'+(mobile?'phone-video':'video')
+  const secondFile=mobile?page.locator('.phone-video-sources input[type=file]').first():await Promise.all([
+    page.waitForEvent('filechooser'),page.getByTitle('Загрузить с устройства').first().click()
+  ]).then(([dialog])=>dialog.element())
+  await secondFile.setInputFiles({name:'second.png',mimeType:'image/png',buffer:png})
   await frames.first().waitFor()
-  assert.ok((await frames.first().getAttribute('src')).endsWith('/api/media/0.webp'))
-  assert.equal(await prompt.inputValue(),'Повернуть голову')
+  await page.waitForFunction(key=>JSON.parse(sessionStorage.getItem(key+'.media.A'))?.draft.firstFrame?.startsWith('data:'),mediaKey)
+  await page.evaluate(key=>{
+    const save=Storage.prototype.setItem
+    Storage.prototype.setItem=function(name,value){
+      if(name===key+'.A'&&sessionStorage.getItem(key+'.media.A'))throw new DOMException('Full','QuotaExceededError')
+      return save.call(this,name,value)
+    }
+  },mediaKey)
+  await page.getByText('Ручные настройки',{exact:true}).click()
+  await page.waitForFunction(key=>!sessionStorage.getItem(key+'.media.A')&&JSON.parse(sessionStorage.getItem(key+'.A'))?.draft.studio===false,mediaKey)
   assert.deepEqual(errors,[])
   assert.equal(posts,0)
   console.log(width,'tabs, prompt, frame, mode, gallery view, scroll, account isolation OK')

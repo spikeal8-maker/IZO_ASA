@@ -67,6 +67,11 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   useEffect(()=>{onVideo?.(offers.length>0,loaded)},[onVideo,offers.length,loaded])
   const creative=kind==='music'||kind==='3d'
   const selected=offers.find(item=>item.model===choice) ?? ((creative||kind==='video')&&choice?undefined:offers[0])
+  const promptTooLong=!!selected && selected.promptRequired!==false && prompt.length > selected.limit
+  const showingVideoInputs=kind==='video' && !!selected && (!route?.hasNative || route.studio)
+  useEffect(()=>{
+    if(kind==='video' && !showingVideoInputs)setUploads({})
+  },[kind,showingVideoInputs])
   const needsFrame=kind==='video'&&!textVideo
   const fields=(selected?.uploads||[]).filter(key=>key!=='images')
   const invalid=(!prompt.trim()&&selected?.promptRequired!==false)||fields.some(key=>!uploads[key])
@@ -152,7 +157,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   },[account,active,offline])
 
   async function submit(){
-    if(!account||offline||!selected||invalid||running.current||active||recovering||prompt.length>selected.limit)return
+    if(!account||offline||!selected||invalid||running.current||active||recovering||promptTooLong)return
     running.current=true
     const open=beginPreview?.()
     setBusy(true)
@@ -229,7 +234,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
   if(kind==='video' && route)return <StudioVideoPanel route={route} offers={offers} selected={selected}
     jobs={history} active={active} busy={busy} loaded={loaded} pending={!!pending} prompt={prompt} fields={fields}
     needsImage={needsFrame&&!frame} error={error} textVideo={textVideo} preview={preview}
-    blocked={busy||recovering||!!active||invalid||!selected||prompt.length>selected.limit}
+    blocked={busy||recovering||!!active||invalid||!selected||promptTooLong}
     change={id=>{setUploads({});setChoice(id);if(!recovering&&!pending)setError('')}} write={setPrompt}
     file={(field,value,message)=>{setUploads(old=>({...old,[field]:value}));setError(message||'')}}
     reload={()=>{setError('');setVersion(v=>v+1)}} submit={()=>void submit()}/>
@@ -248,7 +253,7 @@ function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refre
       }}/>
       {selected.kind==='classification'&&<label>Вопрос для оценки вероятности<input value={question} maxLength={240} disabled={busy} onChange={e=>setQuestion(e.target.value)}/></label>}
       {selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
-      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||prompt.length>selected.limit} onClick={()=>void submit()}>
+      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||promptTooLong} onClick={()=>void submit()}>
         {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
       </button>
     </>}

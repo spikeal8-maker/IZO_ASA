@@ -41,7 +41,7 @@ function modelDescription(model: PhoneVideoModel | undefined) {
 }
 
 function SourcePicker({ label, value, onPick, onClear }: { label: string; value?: string; onPick: () => void; onClear: () => void }) {
-  return <div className="phone-video-source">{value ? <><img src={value} alt={label} /><button type="button" onClick={onClear} aria-label={`Убрать: ${label}`}><X /></button></> : <button type="button" onClick={onPick}><ImagePlus /><b>{label}</b></button>}</div>
+  return <div className="phone-video-source">{value ? <><img key={value.startsWith('data:')?'upload':value} src={value} alt={label} onError={onClear} /><button type="button" onClick={onClear} aria-label={`Убрать: ${label}`}><X /></button></> : <button type="button" onClick={onPick}><ImagePlus /><b>{label}</b></button>}</div>
 }
 
 type VideoProps={offline:boolean;accountId:string;refresh?:()=>void}

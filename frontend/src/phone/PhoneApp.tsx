@@ -24,6 +24,7 @@ import { loadPhoneJobs, type PhoneJob } from './core/jobs.ts'
 import PhoneChatWorkspace from './features/chat/PhoneChatWorkspace.tsx'
 import PolzaStudio from '../PolzaStudio'
 import './phoneFlow.css'
+import { clearForeignFlow } from '../studio/flowState'
 import PhoneAudioWorkspace from './features/audio/PhoneAudioWorkspace.tsx'
 import PhoneImageWorkspace from './features/image/PhoneImageWorkspace.tsx'
 import PhoneVideoWorkspace from './features/video/PhoneVideoWorkspace.tsx'
@@ -197,6 +198,7 @@ export default function PhoneApp() {
       if (!nextOwner) throw new PhoneApiError(401, 'Нужно войти в аккаунт.')
       if (signal?.aborted || revision !== meRevision.current) return
       if (resolvedOwner.current !== nextOwner || imageOwnerScope.current?.signal.aborted) {
+        clearForeignFlow(nextOwner)
         imageOwnerScope.current?.abort()
         imageOwnerScope.current = new AbortController()
         setImageOwnerSignal(imageOwnerScope.current.signal)

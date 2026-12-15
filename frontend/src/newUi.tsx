@@ -35,12 +35,11 @@ import {
   type EditReferenceRole,
   type EditSlot,
 } from './editPrompt'
-import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel } from './stylePresets'
-import type { StylePreset } from './stylePresets'
+import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel, type StylePreset } from './stylePresets'
 import {rememberImageMode, restoreImageMode} from './studio/studioNavigation'
 import './studio/studioFlow.css'
-import TopBarV3 from './TopBarV3'
-import type { V3Mode, V3Section } from './TopBarV3'
+import { clearForeignFlow } from './studio/flowState'
+import TopBarV3, { type V3Mode, type V3Section } from './TopBarV3'
 import { accountInfo } from './topbarUtils'
 import ProfilePage, { type PublicProfileLink } from './ProfilePage'
 import { hasStudioUpgrade, studioUpgradePlanLabel, DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
@@ -218,6 +217,7 @@ export default function NewStudio(): ReactElement {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   const { status: authStatus, me } = useAuthV2()
+  useEffect(() => clearForeignFlow(me?.internal_user_id || undefined), [me?.internal_user_id])
   const isAdmin = authStatus === 'authed' && me?.account?.role === 'admin'
   const socialTrial = me?.account?.social_verification
   const trialPending = authStatus === 'authed' && !!socialTrial?.social_verification_pending

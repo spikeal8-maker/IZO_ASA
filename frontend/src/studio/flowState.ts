@@ -10,6 +10,23 @@ type Draft = {
 
 const key = (area: string, account: string) => 'izo.flow.v1.' + area + '.' + encodeURIComponent(account)
 
+export function clearForeignFlow(account?: string) {
+  if (!account) return
+  try {
+    for (const name of Object.keys(sessionStorage)) {
+      if (!name.startsWith('izo.flow.v1.') && !name.startsWith('izo.gallery.view.v1.')) continue
+      try {
+        const {owner, draft} = JSON.parse(sessionStorage.getItem(name) || 'null')
+        if (owner === account) continue
+        sessionStorage.removeItem(name)
+        // Keep only the non-sensitive workspace selection for a returning owner.
+        if (draft?.mode || draft?.tab)
+          sessionStorage.setItem(name, JSON.stringify({owner, draft:{mode:draft.mode, tab:draft.tab}}))
+      } catch { sessionStorage.removeItem(name) }
+    }
+  } catch { /* Storage is optional. */ }
+}
+
 // Drafts contain only editable values, never quotes, job commands or authorization.
 export function readFlow(area: string, account?: string): Draft {
   if (!account) return {}
@@ -29,10 +46,11 @@ export function saveFlow(area: string, account: string | undefined, draft: Draft
   if (!account) return
   const store = (value: Draft) => sessionStorage.setItem(key(area, account), JSON.stringify({owner:account, draft:value}))
   try { store(draft) } catch {
-    // Drop heavy media rather than resurrect a stale frame after a quota failure.
+    // Never delete valid settings before a retry. Media occupies a separate key.
     try {
-      sessionStorage.removeItem(key(area, account))
-      store({...draft, firstFrame:undefined, lastFrame:undefined, references:undefined})
+      const media = area.endsWith('.media') ? area : area + '.media'
+      sessionStorage.removeItem(key(media, account))
+      if (area !== media) store(draft)
     } catch { /* The in-memory form still works without storage. */ }
   }
 }

@@ -86,7 +86,7 @@ export default function StudioVideoPanel(p: Props) {
             <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Проверить этот запрос' : 'Создать видео'} · {selected.metered ? 'до ' : ''}{selected.tokens} ток.
           </button>
           <small>{p.needsImage ? 'Сначала добавьте исходный кадр.' : route.nativeActive ? 'Дождитесь завершения активного задания.'
-            : p.prompt.length > selected.limit ? 'Сократите описание до лимита модели.'
+            : selected.promptRequired !== false && p.prompt.length > selected.limit ? 'Сократите описание до лимита модели.'
             : selected.metered ? 'Резерв до ' + selected.tokens + ' ток. Спишем по факту генерации.' : 'Стоимость указана за один ролик.'}</small>
         </>}
       </>}

@@ -442,6 +442,7 @@ async function hydrateProfileLabel(){
   try{
     const me = await api('/api/me-v2');
     galleryOwner = String(me?.internal_user_id || '');
+    clearForeignFlow(galleryOwner);
     restoreGallery();
     const profile = me?.profile || {};
     const name = profile.display_name || [profile.first_name, profile.last_name].filter(Boolean).join(' ') || profile.username || 'Профиль';
@@ -939,8 +940,24 @@ function syncControls(){
   viewBtn.title = listMode ? 'Показать сеткой' : 'Показать списком';
   viewBtn.setAttribute('aria-label',viewBtn.title);
 }
+function clearForeignFlow(account){
+  if (!account) return
+  try {
+    for (const name of Object.keys(sessionStorage)) {
+      if (!name.startsWith('izo.flow.v1.') && !name.startsWith('izo.gallery.view.v1.')) continue
+      try {
+        const {owner, draft} = JSON.parse(sessionStorage.getItem(name) || 'null')
+        if (owner === account) continue
+        sessionStorage.removeItem(name)
+        // Keep only the non-sensitive workspace selection for a returning owner.
+        if (draft?.mode || draft?.tab)
+          sessionStorage.setItem(name, JSON.stringify({owner, draft:{mode:draft.mode, tab:draft.tab}}))
+      } catch { sessionStorage.removeItem(name) }
+    }
+  } catch { /* Storage is optional. */ }
+}
 function restoreGallery(){
-  if(!galleryOwner || interacted || primaryRequestVersion) return;
+  if(!galleryOwner || interacted) return;
   try{
     const saved = JSON.parse(sessionStorage.getItem(galleryStateKey()));
     if(!saved || saved.owner!==galleryOwner){
@@ -954,6 +971,7 @@ function restoreGallery(){
     restoreY = Math.max(0,Number(saved.y)||0);
     remainingPages = Math.min(5,Math.ceil(saved.count/galleryPageSize())-1);
     syncControls();
+    if(primaryRequestVersion) loadGallery();
   } catch { /* Malformed snapshots cannot block loading. */ }
 }
 function restoreScroll(version){
