@@ -93,7 +93,7 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
     @router.get("/history")
     def history(request: Request):
         owner=session(request)["legacy_user_id"]
-        items=jobs.history(connect,owner)
+        items=jobs.history(connect,owner,request.query_params.get("workspace"))
         key=request.headers.get("X-IZO-Pending")
         if key:
             with closing(connect()) as conn:

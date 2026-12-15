@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-POLZA-STUDIO-HISTORY-001"
+baseSha = "c4dfa62bdabd103f1921854e2ca1ba6657a2df4b"
+goal = "Keep settled Studio results visible in their own workspace after unrelated jobs."
+userOutcome = "Reopen old speech and GLB with the original receipt, without another debit."
+beforeScenario = "Twenty-five videos displace older unrelated items from all Studio histories."
+afterScenario = "Scoped owner history shows each workspace's results and preserves cross-workspace active recovery."
+nonGoals = [
+  "No purchase, policy, checkout, ledger, auth or schema changes.",
+]
+declaredFiles = [
+  "backend/app/services/polza_studio_jobs.py",
+  "backend/app/api/routers/polza_studio.py",
+  "backend/test_polza_studio.py",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/e2e-polza-creative.mjs",
+  "tasks/IZO-POLZA-STUDIO-HISTORY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "backend/main.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+]
+protectedFilesTouched = [
+]
+domain = "studio-history"
+riskClass = "standard"
+changeClass = "bounded-read"
+maxProductionFiles = 3
+maxChangedLines = 165
+acceptance = [
+  "Scope is owner-only; show old audio and GLB after 25 videos; preserve active and pending recovery; never duplicate charges.",
+]
+requiredEvidence = [
+  "Synthetic SQLite test, desktop/mobile browser, unchanged generated symbol map and protected mutation audit.",
+]
+targetedTests = [
+  "backend/test_polza_studio.py",
+  "backend/test_polza_video_studio.py",
+  "frontend/e2e-polza-creative.mjs",
+]
+fileGrowthExpectations = [
+  "Keep bounded indexed owner reads, reuse existing history interface.",
+]
+forbiddenOperations = [
+  "No production writes, no paid tests, no secret or tariff changes.",
+]
+rollbackBoundary = "Restore previous read-only history behavior without changing stored jobs or debits."
