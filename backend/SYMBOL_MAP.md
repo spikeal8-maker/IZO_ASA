@@ -294,11 +294,11 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | PUT | `/video-policy` | `put_video_policy` | 481 | public/optional/review |
 | GET | `/retail` | `get_retail` | 505 | public/optional/review |
 | PUT | `/retail` | `put_retail` | 516 | public/optional/review |
-| GET | `/offers` | `offers` | 69 | public/optional/review |
-| GET | `/history` | `history` | 94 | public/optional/review |
-| POST | `/generate` | `generate` | 140 | public/optional/review |
-| POST | `/poll/{ident}` | `poll` | 182 | public/optional/review |
-| GET | `/file/{name}` | `file` | 200 | public/optional/review |
+| GET | `/offers` | `offers` | 70 | public/optional/review |
+| GET | `/history` | `history` | 105 | public/optional/review |
+| POST | `/generate` | `generate` | 151 | public/optional/review |
+| POST | `/poll/{ident}` | `poll` | 193 | public/optional/review |
+| GET | `/file/{name}` | `file` | 211 | public/optional/review |
 | GET | `/offer` | `offer` | 62 | public/optional/review |
 | POST | `/generate` | `generate` | 76 | public/optional/review |
 | GET | `/options` | `polza_voice_options` | 123 | user |

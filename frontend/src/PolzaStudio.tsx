@@ -5,6 +5,7 @@ import StudioVideoPanel, { type StudioRoute } from './studio/StudioVideoPanel'
 import { useFlowDraft, saveFlow } from './studio/flowState'
 import PolzaInputs, { QualityPicker, type ModelPicker } from './PolzaInputs'
 import { ensureSessionRefreshedV2 } from './authV2'
+import LockedStudioModels, { lockedStudioModels, type LockedStudioModel } from './studio/LockedStudioModels'
 
 const CreativeWorkspace = lazy(()=>import('./creative/CreativeWorkspace'))
 
@@ -49,6 +50,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
   const [offers,setOffers]=useState<Offer[]>([])
+  const [locked,setLocked]=useState<LockedStudioModel[]>([])
   const [jobs,setJobs]=useState<Job[]>([])
   const requested=useRef<{id:string;open:(url:string)=>void}|null>(null)
   const newest=kind==='video'?jobs.find(j=>j.kind==='video'&&j.status==='completed'&&j.files.length)?.files[0]:undefined
@@ -106,6 +108,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     const controller=new AbortController()
     const epoch=mutation.current
     const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(recoveryKey?{'X-IZO-Pending':recoveryKey}:{})},cache:'no-store' as const}
+    let mounted=true
     const read=async (path:string)=>{
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(path==='offers'?40000:15000)])
       let response=await fetch(root+path,{...options,signal})
@@ -125,6 +128,11 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
           && Number.isFinite(row.tokens) && row.tokens>0 && Number.isFinite(row.limit) && row.limit>=0
           && (row.uploads==null || (Array.isArray(row.uploads) && row.uploads.every(v=>typeof v==='string'))))
         if(value.items.length && !valid.length)throw Error()
+        if(mounted && !controller.signal.aborted){
+          setLocked(lockedStudioModels(value.lockedItems).filter(row=>matches(kind,row.kind)
+            && (kind!=='video'||row.videoModes.includes(textVideo?'text':'frame'))))
+          setCatalogFailed(value.offersUnavailable===true)
+        }
         return valid
       }
       for(const row of value.items){
@@ -139,7 +147,6 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       }
       return value.items
     }
-    let mounted=true
 
     const prices=read('offers').then(items=>{
       if(!mounted)return
@@ -151,9 +158,8 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
         setChoice(current=>current||list[0]?.model||'')
       }
       if(kind==='video')setChoice(current=>current||list[0]?.model||'')
-      setCatalogFailed(false)
       setOffers(list.map(item=>({...item,name:publicModel(item.name)})))
-    }).catch(()=>{if(mounted){setCatalogFailed(true);setOffers([])}}).finally(()=>{if(mounted)setLoaded(true)})
+    }).catch(()=>{if(mounted){setCatalogFailed(true);setOffers([]);setLocked([])}}).finally(()=>{if(mounted)setLoaded(true)})
     const history=read('history').then(items=>{
       if(!mounted)return
       if(epoch===mutation.current)setJobs(items)
@@ -254,9 +260,10 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
   }
 
   const history=jobs.filter(item=>matches(kind,item.kind))
+  const lockedList=account&&!offline&&loaded&&locked.length>0?<LockedStudioModels rows={locked}/>:undefined
   if(kind==='3d'||kind==='music')return <Suspense fallback={<div role="status">Открываем студию…</div>}>
     <CreativeWorkspace kind={kind} account={account} signIn={signIn} local={children} offline={!!offline}
-      offers={offers} selected={selected} uploads={uploads} history={history} active={active} loaded={loaded} busy={busy}
+      offers={offers} lockedModelLinks={lockedList} selected={selected} uploads={uploads} history={history} active={active} loaded={loaded} busy={busy}
       error={error} pending={!!pending} recovering={recovering} prompt={prompt} setPrompt={setPrompt}
       choose={id=>{
         const next=offers.find(item=>item.model===id)
@@ -267,7 +274,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       upload={(field,data)=>setUploads(old=>({...old,[field]:data}))}
       invalid={invalid} submit={()=>void submit()} reload={reload}/>
   </Suspense>
-  if(kind==='video' && route)return <StudioVideoPanel route={route} offers={offers} selected={selected}
+  if(kind==='video' && route)return <StudioVideoPanel route={route} offers={offers} lockedModelLinks={lockedList} selected={selected}
     jobs={history} active={active} busy={busy} loaded={loaded} pending={!!pending} prompt={prompt} fields={fields}
     needsImage={needsFrame&&!frame} catalogFailed={catalogFailed} error={error} textVideo={textVideo} preview={preview}
     blocked={busy||recovering||!!active||invalid||!selected||promptTooLong}
@@ -275,6 +282,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     file={(field,value,message)=>{setUploads(old=>({...old,[field]:value}));setError(message||'')}}
     reload={reload} submit={()=>void submit()}/>
   const selector=picker && <QualityPicker {...picker} value={picker.external || picker.value}
+    extra={lockedList?<>{picker.extra}{lockedList}</>:picker.extra}
     disabled={picker.disabled || busy || (!!pending && !!standalone)}
     tools={<button className="sq-refresh" type="button" disabled={busy || !loaded || picker.disabled} onClick={()=>{picker.refreshQuotes?.();reload()}}
       title="Обновить модели" aria-label="Обновить модели">↻</button>}
@@ -298,7 +306,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       </article>)}
     </details>}
   </>
-  if(!picker&&!offers.length&&!history.length&&!pending&&!error)return null
+  if(!picker&&!offers.length&&!lockedList&&!history.length&&!pending&&!error)return null
   const content=<>
     {!account ? <button type="button" onClick={signIn}>Войти по почте</button>
     : !loaded ? <p>Проверяем доступные модели…</p>
@@ -334,5 +342,5 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     </article>)}
   </>
   if(picker)return <>{selector}<div className="pzs-workspace pzs-inline sq-action">{content}</div></>
-  return <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{textVideo?'Видео по описанию':titles[kind]}</summary>{content}</details>
+  return <details className="pzs-workspace pzs-inline" open={kind==='video'?true:undefined}><summary>{textVideo?'Видео по описанию':titles[kind]}</summary>{lockedList}{content}</details>
 }

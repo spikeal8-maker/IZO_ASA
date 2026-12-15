@@ -1,0 +1,68 @@
+manifestVersion = 1
+id = "IZO-STUDIO-LOCKED-TIERS-016"
+baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+goal = "Show verified, published Studio models on other tariffs without granting access."
+userOutcome = "Users see a dimmed model with the real tariff name and can open plan selection."
+beforeScenario = "A trusted user without the published tier sees no indication of healthy other-tier Studio models."
+afterScenario = "Other-tier models are display-only and link to tariffs; unavailable models remain absent."
+nonGoals = [
+  "Change model publication, credentials, consent, prices, spending, execution or tariff permissions",
+]
+declaredFiles = [
+  "backend/app/api/routers/polza_studio.py",
+  "backend/app/services/polza_studio.py",
+  "backend/test_polza_studio_availability.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/polza-publication.md",
+  "frontend/e2e-studio-locked-tiers.mjs",
+  "frontend/e2e-studio-resilience.mjs",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/LockedStudioModels.tsx",
+  "frontend/src/studio/lockedStudioModels.css",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+  "backend/main.py",
+  "docs/admin-mutation-audit.md",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 8
+maxChangedLines = 560
+acceptance = [
+  "Known lower tariff sees a verified named model and actual tariff without token quote",
+  "Eligible account keeps selectable quote; no lower-tariff admission or debit",
+  "Disable and health failure hide rows; cold single-flight and post-probe revocation remain covered",
+  "Desktop and phone display only disabled locked rows in all five Studio workspaces",
+]
+requiredEvidence = [
+  "Exact backend synthetic HTTP with two accounts",
+  "Desktop and phone browser scenarios",
+  "Generated maps",
+  "Exact CI and independent review",
+]
+targetedTests = [
+  "backend/test_polza_studio_availability.py",
+  "backend/test_polza_studio.py",
+  "frontend/e2e-studio-locked-tiers.mjs",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert the additive read and presentation work; existing admission, DB and billing are unchanged."

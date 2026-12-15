@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
 import { Clapperboard, Clock3, Film, History, Maximize, Play, RefreshCw, Sparkles } from 'lucide-react'
 import type { Job, Offer } from '../PolzaStudio'
 import PolzaInputs, { QualityPicker, type ModelPicker } from '../PolzaInputs'
@@ -24,6 +25,7 @@ type Props = {
   route: StudioRoute
   selected?: Offer
   offers: Offer[]
+  lockedModelLinks?: ReactNode
   active?: Job
   jobs: Job[]
   busy: boolean
@@ -85,6 +87,7 @@ export default function StudioVideoPanel(p: Props) {
   return <>
     <section className="pzs-workspace sv-panel">
       <QualityPicker {...route.picker}
+        extra={p.lockedModelLinks?<>{route.picker.extra}{p.lockedModelLinks}</>:route.picker.extra}
         tools={!message && refresh} disabled={busy || !!active || pending || route.nativeActive}
         value={show ? selected?.model || '' : route.picker.value}
         rows={[...route.picker.rows.map(row => ({...row, pick: (level?: ModelPicker['level']) => {

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { verifyQuality } from './e2e-studio-quality.mjs'
+import { verifyLockedTiers } from './e2e-studio-locked-tiers.mjs'
 import { platform, verifyAvailability } from './e2e-studio-availability.mjs'
 
 const localPort = 5198
@@ -268,6 +269,7 @@ try {
   if (!process.env.IZO_E2E_BASE_URL) {
     await verifyAvailability(browser, localOrigin)
     await verifyQuality(browser, localOrigin)
+    await verifyLockedTiers(browser, localOrigin)
     await verifyMediaPublication(browser, localOrigin)
   }
   console.log(JSON.stringify({

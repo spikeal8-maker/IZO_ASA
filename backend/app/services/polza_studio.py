@@ -225,6 +225,36 @@ def available(conn, owner, economy):
     return result
 
 
+def locked_catalogue(conn, owner, economy):
+    """Only for catalog display: never use this return value for admission."""
+    grants = audiences(conn, owner)
+    if not grants or grants == PLANS:
+        return {}
+    candidates = {}
+    for model, entry in admin_rows(conn, economy).items():
+        if entry["blockedBy"] or not entry["enabled"] or not entry["current"]:
+            continue
+        required = tuple(plan for plan in PLANS if plan in entry["plans"])
+        if required and not any(plan in required for plan in grants):
+            candidates[model] = (entry["quote"], required)
+    if not candidates:
+        return {}
+    try:
+        labels = setting(conn, "tariffs", {})
+    except HTTPException:
+        labels = {}
+    locked = {}
+    for model, (quote, required) in candidates.items():
+        titles = {}
+        for plan in required:
+            raw = labels.get(plan)
+            title = raw.get("title") if isinstance(raw, dict) else None
+            if isinstance(title, str) and title.strip():
+                titles[plan] = title.strip()[:80]
+        locked[model] = (quote, required, titles)
+    return locked
+
+
 def public(quote, owner):
     profile = quote["profile"]
     info={k:quote[k] for k in ("model","name","kind","tokens","retail")}
