@@ -1,0 +1,46 @@
+manifestVersion = 1
+id = "IZO-POLZA-RUNTIME-014"
+baseSha = "1dee5803e926e3a75ece277ecc7011aafacd4c13"
+goal = "Make saved media visibility actionable for trusted admin sessions and wire optional isolated transports."
+userOutcome = "A trusted operator can use published models without setting up a separate media tariff. A complete row saves directly from the checkbox."
+beforeScenario = "A trusted admin on Free cannot receive any paid media grant. The media controls and writers accept only four customer plans. The optional sidecars alone do not configure backend sockets."
+afterScenario = "The existing Show checkbox publishes for the chosen plans and the trusted administrator through the same admission checks. Optional compose links join backend and transports on named existing networks."
+nonGoals = ["Alter balances, prices, user roles or existing policies", "Open general video sales", "Deploy, provision networks or enable external services"]
+declaredFiles = [
+  "backend/app/services/polza_studio.py",
+  "backend/app/services/polza_video_runtime.py",
+  "backend/app/services/polza_image_runtime.py",
+  "frontend/src/PolzaStudioAdmin.tsx",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_image_quote.py",
+  "backend/app/services/polza_media_access.py",
+  "ops/docker/dev/compose.polza-studio-link.yml",
+  "ops/docker/dev/compose.polza-video-link.yml",
+  "backend/test_polza_media_access.py",
+  "frontend/e2e-polza-admin-load-recovery.mjs",
+  "ops/docker/dev/compose.polza-chat-link.yml",
+  "backend/test_polza_runtime_links.py",
+  "docs/polza-publication.md",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = []
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 16
+maxChangedLines = 740
+acceptance = [
+  "Previously saved customer grants remain usable, admin access requires actual publication and a trusted role",
+  "A Free admin can obtain and redeem the Seedream quote after publication with one debit and no free bypass",
+  "Studio and native video remain subject to release and availability fences",
+  "Complete media checkbox changes save once without an extra confirmation or a generation",
+  "Opt-in overlay contracts match the isolated transport socket directories and require existing external networks",
+]
+requiredEvidence = ["Temporary database and synthetic provider tests", "Browser checks", "CI and automated review"]
+targetedTests = ["backend/test_polza_image_runtime.py", "backend/test_polza_media_access.py", "backend/test_polza_runtime_links.py", "frontend/e2e-polza-admin-load-recovery.mjs"]
+fileGrowthExpectations = ["No growth of protected hotspots"]
+forbiddenOperations = ["deployment", "paid-provider-call", "production-data", "production-network"]
+rollbackBoundary = "Revert the PR and remove optional overlays. No changes to the saved policy schema."

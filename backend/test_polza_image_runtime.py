@@ -176,7 +176,8 @@ def test_wrong_owner_never_gets_a_provider_attempt(job):
     assert not fake.calls
 
 
-def test_application_quote_admission_restart_and_gallery(monkeypatch):
+@pytest.mark.parametrize("admin_session", [False, True], ids=["customer", "admin-on-free"])
+def test_application_quote_admission_restart_and_gallery(monkeypatch, admin_session):
     from datetime import datetime, timezone
     import stat
     from types import SimpleNamespace
@@ -191,6 +192,8 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
         conn.execute("INSERT INTO users (id,plan,language,role,token_balance,created_at,last_login_at) VALUES ('owner','plus','ru','user',100,datetime('now'),datetime('now'))")
         conn.execute("INSERT INTO admin_settings (key,value_json,updated_at) VALUES (?,?,datetime('now'))", (SETTINGS_KEY,json.dumps(BASE_POLICY)))
         conn.execute("INSERT INTO admin_settings (key,value_json,updated_at) VALUES (?,?,datetime('now'))", (CATALOG_SETTINGS_KEY,json.dumps(snap)))
+        if admin_session:
+            conn.execute("UPDATE users SET plan='free', role='admin' WHERE id='owner'")
 
     trusted = {"legacy_user_id": "owner", "internal_user_id": "owner", "platform": "web"}
     monkeypatch.setattr(main, "resolve_trusted_user", lambda _request: trusted)
@@ -233,6 +236,26 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     disabled = client.post("/api/generate", json=payload, headers=preview)
     assert disabled.status_code == 503 and disabled.json()["detail"] == "IMAGE_GENERATION_UNAVAILABLE"
     monkeypatch.setenv("IZO_POLZA_IMAGE_ADMISSION_ENABLED", "1")
+    if admin_session:
+        # Reproduce the four existing checkboxes. No admin-only grant is saved.
+        from fastapi import FastAPI
+        from app.api.routers.polza_admin import create_polza_admin_router
+        audit = []
+        ops = FastAPI()
+        ops.include_router(create_polza_admin_router(SimpleNamespace(
+            db=main.db, require_admin=lambda _: trusted, secret_get=lambda _: current_health["key"],
+            record_audit=lambda *args, **kw: audit.append(args[1]),
+        )), prefix="/api/admin")
+        endpoint = "/api/admin/polza/image-policy"
+        with TestClient(ops) as operator:
+            state = operator.get(endpoint).json()
+            assert state["runtimeState"] == "ready"
+            plans = ["mini", "plus", "pro", "business"]
+            put = operator.put(endpoint, json={"revision": state["revision"], "policy": BASE_POLICY | {"plans": plans}})
+            assert put.status_code == 200
+            assert operator.get(endpoint).json()["policy"]["plans"] == plans
+            assert audit == ["admin_polza_image_policy_saved"]
+            assert not fake.calls and main.polza_image_queue.empty()
     lack = client.post("/api/generate", json=payload, headers=preview)
     assert lack.status_code == 503 and current_health["reads"] == 1
     assert main.polza_image_queue.empty() and not fake.calls
@@ -243,11 +266,11 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     assert data["priceRub"] == "4.01" and data["tokens"] == 9
     assert not fake.calls
     with main.db() as conn:
-        conn.execute("UPDATE users SET plan='mini' WHERE id='owner'")
+        conn.execute("UPDATE users SET plan=?, role='user' WHERE id='owner'", ("free" if admin_session else "mini",))
     locked = client.post("/api/generate", json=payload, headers=preview)
     assert locked.status_code == 200 and locked.json() == {
-        "model": MODEL_ID, "availability": "plan_locked", "requiredPlans": ["plus"],
-        "requiredPlanLabels": {"plus": "ИЗО plus"}, "unit": "image",
+        "model": MODEL_ID, "availability": "plan_locked", "requiredPlans": plans if admin_session else ["plus"],
+        "requiredPlanLabels": {p: "ИЗО " + p for p in (plans if admin_session else ["plus"])}, "unit": "image",
     }
     reject = client.post("/api/generate", json=payload, headers={
         "Idempotency-Key": "tests-only-locked", "X-IZO-Image-Quote": data["quote"],
@@ -255,7 +278,8 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     assert reject.status_code == 503
     with main.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM token_ledger WHERE user_id='owner'").fetchone()[0] == 0
-        conn.execute("UPDATE users SET plan='plus' WHERE id='owner'")
+        conn.execute("UPDATE users SET plan=?, role=? WHERE id='owner'",
+                     ("free", "admin") if admin_session else ("plus", "user"))
     assert main.polza_image_queue.empty() and not fake.calls
     assert client.post("/api/generate", json=payload).status_code == 400
     headers = {"Idempotency-Key": "tests-only", "X-IZO-Image-Quote": data["quote"]}

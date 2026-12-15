@@ -78,7 +78,16 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   const readEpoch=useRef(0)
   const dirty=dirtyPolicy(state,draft)
   const refreshing=catalogue!==catalogRevision
-  function setDraft(next:Policy){setEditor(current=>({...current,draft:next}))}
+  function setDraft(next:Policy){
+    if (busy || saving || conflicted || refreshing || !state || running.current) return
+    if (state.policy.enabled && !next.plans.length) next={...next,enabled:false}
+    setEditor(current=>({...current,draft:next}))
+    setNotice('')
+    // Confirm only a complete access change. Repricing remains a separate action.
+    if (!dirtyPolicy(state,next) || (!state.policy.enabled && !next.enabled)) return
+    if (next.enabled && (!next.plans.length || state.routeReady===false || cost===null || !(current || suggested))) return
+    void save(next)
+  }
   useEffect(()=>onDirtyChange(model,dirty),[model,dirty,onDirtyChange])
   useEffect(()=>{
     const controller=new AbortController()
@@ -120,14 +129,15 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
     (currentCap!==null && cost>currentCap))
   const stop=busy || saving || conflicted || refreshing || !state || !draft || (!dirty && !reprice) ||
     (draft.enabled && (state.routeReady===false || !draft.plans.length || cost===null || !price))
-  async function save(){
-    if(stop || running.current || !state || !draft)return
+  async function save(change?:Policy){
+    const target=change??draft
+    if((!change&&stop) || running.current || !state || !target)return
     running.current=true;readEpoch.current++;setSaving(true);setNotice('')
     try{
       const quote=typeof supplier==='string' ? providerRubLabel(supplier) : null
-      const firstPrice=draft.enabled && !state.policy.supplierCapRub
-      const payload={enabled:draft.enabled,plans:draft.plans,retailRub:price??current,
-        ...(reprice && quote!==null ? {repriceSupplierRub:quote} :
+      const firstPrice=target.enabled && !state.policy.supplierCapRub
+      const payload={enabled:target.enabled,plans:target.plans,retailRub:change?(current||suggested||''):(price??current),
+        ...(!change && reprice && quote!==null ? {repriceSupplierRub:quote} :
           firstPrice && quote!==null ? {previewQuoteRub:quote} : {})}
       const res=await adminFetch(route,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:state.revision,policy:payload})})
       const reply=await res.json()
@@ -167,10 +177,10 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
   return <tr className="polza-media-policy-row" data-media={media} aria-busy={saving}>
     <td className="polza-cell-model">{picker}<strong>{row.name}</strong><small>{row.upstreamId}</small><small>{supplierDate}</small></td>
     <td className="api-enabled">{draft && <label className="polza-publish-toggle">
-      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||conflicted||policyLoad==='loading'||(state?.routeReady===false&&!draft.enabled)}
+      <input type="checkbox" aria-label={'На сайте: '+row.name} checked={draft.enabled} disabled={busy||saving||conflicted||refreshing||policyLoad==='loading'||(state?.routeReady===false&&!draft.enabled)}
         onChange={e=>setDraft({...draft,enabled:e.target.checked})}/></label>}</td>
     <td>{draft && <div className="tier-checks">{tiers.map(([key,label])=><label key={key}>
-      <input type="checkbox" aria-label={`Тариф ${key}: ${row.name}`} checked={draft.plans.includes(key)} disabled={busy||saving||conflicted||policyLoad==='loading'}
+      <input type="checkbox" aria-label={`Тариф ${key}: ${row.name}`} checked={draft.plans.includes(key)} disabled={busy||saving||conflicted||refreshing||policyLoad==='loading'}
         onChange={e=>setDraft({...draft,plans:e.target.checked?[...draft.plans,key]:draft.plans.filter(p=>p!==key)})}/><span>{label}</span>
     </label>)}</div>}</td>
     <td><div className="polza-retail-editor"><div className="polza-inline-actions">
@@ -180,7 +190,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
         : policyLoad==='failed'
         ? <button type="button" aria-label={`Повторить загрузку настроек: ${row.name}`}
             onClick={()=>{setPolicyLoad('loading');setPolicyAttempt(attempt=>attempt+1)}}>Повторить</button>
-        : <button type="button" className={!dirty&&!reprice&&state?.policy.enabled?'pz-saved':undefined} disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>{saving?'Сохраняем…':!dirty&&!reprice&&state?.policy.enabled?'Сохранено':'Применить'}</button>}
+        : <button type="button" className={!dirty&&!reprice&&state?.policy.enabled&&state.runtimeState==='ready'?'pz-saved':undefined} disabled={stop} aria-label={`Применить: ${row.name}`} onClick={()=>void save()}>{saving?'Сохраняем…':!dirty&&!reprice&&state?.policy.enabled?(state.runtimeState&&state.runtimeState!=='ready'?'Есть ограничение':'Сохранено'):'Применить'}</button>}
     </div><small className="polza-retail-status" title={hint} role="status">{hint||String.fromCharCode(160)}</small></div></td>
     <td className="polza-cell-buy"><small className="polza-phone-price-title">Покупаем</small>{buying ? <>{buying} <small>{unit}</small></> : !row.catalogSupplierRates?.length ? '—' : null}<CatalogSupplierRates row={row} /></td>
     <td className="polza-cell-sell"><small className="polza-phone-price-title">Продаём</small>{selling??'—'} <small>{unit}</small>

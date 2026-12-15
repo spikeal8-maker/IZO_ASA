@@ -16,6 +16,7 @@ from .application_lifespan import GenerationConsumerOwner
 from .polza_video_scheduler import run_worker
 from .polza_video_settlement import tick
 from .polza_video_sale import local_sale
+from .polza_media_access import audiences
 
 
 POLZA_VIDEO_CONSUMER = GenerationConsumerOwner()
@@ -38,8 +39,11 @@ def resolve_sale(conn,owner):
         return None
     if not _socket_ready():
         return None
-    row=conn.execute("SELECT plan FROM users WHERE id=?",(owner,)).fetchone()
-    return local_sale(conn,str(row[0] or "").lower(),runtime_allow=True) if row else None
+    for plan in audiences(conn, owner):
+        sale = local_sale(conn, plan, runtime_allow=True)
+        if sale is not None:
+            return sale
+    return None
 
 
 

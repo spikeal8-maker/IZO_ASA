@@ -10,12 +10,12 @@ from decimal import Decimal, ROUND_CEILING
 from fastapi import HTTPException
 
 from .polza_catalog import catalog_state
+from .polza_media_access import PLANS, audiences
 
 EXISTING = {"bytedance/seedream-4", "google/gemini-2.5-flash-image"}
 TRIPO = "tripo3d/h3.1"
 VIDEO = "grok-imagine-video-1-5"
 MEDIA_ID = re.compile(r"[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){0,3}", re.ASCII | re.I)
-PLANS = ("mini", "plus", "pro", "business")
 KEY = "polza_studio_policy_v1"
 MARGIN = "polza_target_margin_bps_v1"
 
@@ -206,12 +206,12 @@ def publish(conn, body, economy):
 
 
 def available(conn, owner, economy):
-    user = conn.execute("SELECT plan FROM users WHERE id=?", (owner,)).fetchone()
-    if not user or owner == "demo_user":
+    grants = audiences(conn, owner)
+    if not grants:
         return {}
-    plan = str(user[0] or "").lower()
     result = {model: entry["quote"] for model, entry in admin_rows(conn, economy).items()
-              if not entry["blockedBy"] and entry["enabled"] and entry["current"] and plan in entry["plans"]}
+              if not entry["blockedBy"] and entry["enabled"] and entry["current"]
+              and any(plan in entry["plans"] for plan in grants)}
 
     if os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1" and os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED")=="1":
         from .polza_video_runtime import resolve_sale

@@ -19,6 +19,7 @@ from ..integrations.polza_media import PolzaImagePrivateTransport, PolzaImageSta
 from . import generation_recovery, polza_image_dispatch as fence
 from .polza_image_artifact import PolzaImageFiles, save_verified_image
 from .polza_catalog import PolzaCatalogError
+from .polza_media_access import audiences
 from .polza_image_quote import MODEL_ID, NANO_BANANA_ID, ImageQuote, published_image_policy, quote_image
 
 LOG = logging.getLogger(__name__)
@@ -57,17 +58,24 @@ def _require_image_request(req, user_id: str, api_key: str) -> None:
         PolzaImagePrivateTransport(api_key=api_key, model=req.modelProfile.removeprefix("polza:"))
     except PolzaTransportError:
         raise PermissionError("POLZA_IMAGE_RELAY_OFFLINE") from None
-def _owner_plan(conn, user_id: str) -> str:
-    row = conn.execute("SELECT plan FROM users WHERE id=?", (user_id,)).fetchone()
-    if not row:
+
+
+def _owner_access(conn, user_id: str, model_id: str):
+    plans = tuple(dict.fromkeys(published_image_policy(conn, model_id=model_id)["plans"]))
+    grants = audiences(conn, user_id)
+    if not grants:
         raise PermissionError("POLZA_IMAGE_PLAN_UNAVAILABLE")
-    return str(row[0] or "").lower()
+    match = next((p for p in grants if p in plans), None)
+    return match, plans
 
 
 def admission_preflight(conn, *, req, user_id: str, expected_quote: str | None, api_key: str) -> ImageQuote:
     """Check user selection without network or financial side effects."""
     _require_image_request(req, user_id, api_key)
-    result = replace(quote_image(conn, plan=_owner_plan(conn, user_id), model_id=req.modelProfile), account_scope=user_id)
+    plan, _ = _owner_access(conn, user_id, req.modelProfile)
+    if not plan:
+        raise PermissionError("POLZA_IMAGE_PLAN_UNAVAILABLE")
+    result = replace(quote_image(conn, plan=plan, model_id=req.modelProfile), account_scope=user_id)
     if expected_quote is not None and expected_quote != result.fingerprint:
         raise PermissionError("POLZA_IMAGE_QUOTE_CHANGED")
     return result
@@ -208,13 +216,11 @@ async def app_ready_offer(error, key, connect, state, req, user_id: str, tariff_
         with closing(connect()) as conn:
             try:
                 _require_image_request(req, user_id, _key_or_empty(key))
-                plan = _owner_plan(conn, user_id)
-                plans = tuple(dict.fromkeys(published_image_policy(conn, model_id=req.modelProfile)["plans"]))
-                belongs = plan in plans
-                quote = quote_image(conn, plan=plan if belongs else plans[0], model_id=req.modelProfile)
+                plan, plans = _owner_access(conn, user_id, req.modelProfile)
+                quote = quote_image(conn, plan=plan or plans[0], model_id=req.modelProfile)
                 if use_health and not _available(state, key, quote.supplier_rub):
                     raise PermissionError("POLZA_IMAGE_FUNDS_UNVERIFIED")
-                if belongs:
+                if plan:
                     return public_quote(replace(quote, account_scope=user_id))
                 tariff_details = tariff_config(conn)
                 labels = {
