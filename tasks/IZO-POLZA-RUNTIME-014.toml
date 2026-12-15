@@ -7,6 +7,7 @@ beforeScenario = "A trusted admin on Free cannot receive any paid media grant. T
 afterScenario = "The existing Show checkbox publishes for the chosen plans and the trusted administrator through the same admission checks. Optional compose links join backend and transports on named existing networks."
 nonGoals = ["Alter balances, prices, user roles or existing policies", "Open general video sales", "Deploy, provision networks or enable external services"]
 declaredFiles = [
+  "frontend/e2e-studio-resilience.mjs",
   "backend/app/services/polza_studio.py",
   "backend/app/services/polza_video_runtime.py",
   "backend/app/services/polza_image_runtime.py",
@@ -40,7 +41,12 @@ acceptance = [
   "Opt-in overlay contracts match the isolated transport socket directories and require existing external networks",
 ]
 requiredEvidence = ["Temporary database and synthetic provider tests", "Browser checks", "CI and automated review"]
-targetedTests = ["backend/test_polza_image_runtime.py", "backend/test_polza_media_access.py", "backend/test_polza_runtime_links.py", "frontend/e2e-polza-admin-load-recovery.mjs"]
+targetedTests = ["frontend/e2e-studio-resilience.mjs", "backend/test_polza_image_runtime.py", "backend/test_polza_media_access.py", "backend/test_polza_runtime_links.py", "frontend/e2e-polza-admin-load-recovery.mjs"]
 fileGrowthExpectations = ["No growth of protected hotspots"]
 forbiddenOperations = ["deployment", "paid-provider-call", "production-data", "production-network"]
 rollbackBoundary = "Revert the PR and remove optional overlays. No changes to the saved policy schema."
+
+[[scopeExpansions]]
+path = "frontend/e2e-studio-resilience.mjs"
+reason = "Exercise the no-extra-button operator flow on both viewports in the existing browser CI gate."
+recordedAtUtc = "2026-12-15T11:44:38.550Z"
