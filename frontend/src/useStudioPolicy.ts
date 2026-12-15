@@ -29,7 +29,7 @@ export function useStudioPolicy(revision: number, margin?: number) {
   const key = [revision,margin,attempt].join('/')
   useEffect(() => {
     const controller = new AbortController()
-    const timer=window.setTimeout(()=>{controller.abort();setFailure(key)},15000)
+    const timer=window.setTimeout(()=>{controller.abort();setFailure(key)},40000)
     void adminFetch(endpoint, {signal: controller.signal, cache:'no-store'}).then(async response => {
       if (!response.ok) throw Error()
       const data = await response.json() as Data

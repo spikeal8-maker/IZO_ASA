@@ -219,6 +219,8 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch):
     current_health = {"key": "fixture-pza-image-1", "available": "2.99", "reads": 0}
     async def fake_health(_):
         current_health["reads"] += 1
+        if current_health["available"] == "3.00" and current_health["reads"] == 2:
+            await asyncio.sleep(2.15)  # Cold response after the former early cutoff.
         return {"verified": True, "keyUsageRub": {"limit_remaining": None},
                 "balanceRub": {"amount": "30", "available": current_health["available"]}}
     monkeypatch.setattr(media, "check_polza_key", fake_health)

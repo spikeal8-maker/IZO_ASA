@@ -93,13 +93,15 @@ def studio(tmp_path, monkeypatch):
     def economy():
         return {"tokenRub":2}
 
+    fake.probe = probe
+
     def client():
         app=FastAPI()
         deps=SimpleNamespace(require_admin=admin,db=main.db,record_audit=lambda *a,**k:None,
-                             openrouter_economy_settings=economy,secret_get=lambda _:None)
-        app.include_router(create_polza_admin_router(deps),prefix="/api/admin")
+                             openrouter_economy_settings=economy,secret_get=lambda _:"synthetic")
+        app.include_router(create_polza_admin_router(deps, probe=fake.probe),prefix="/api/admin")
         app.include_router(create_studio_router(main.db,trusted,lambda _:None,main.charge_generation_tokens,
-                           economy,lambda:"synthetic",lambda:tmp_path/"results",lambda _:fake,probe))
+                           economy,lambda:"synthetic",lambda:tmp_path/"results",lambda _:fake,fake.probe))
         return TestClient(app,headers=HEAD)
     return client,identity,fake
 

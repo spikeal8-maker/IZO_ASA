@@ -199,10 +199,9 @@ async def _refresh_image_health(error, key, state) -> None:
     async def current_key() -> str:
         return await asyncio.to_thread(_key_or_empty, key)
 
-    try:
-        await asyncio.wait_for(health.refresh(current_key, check_polza_key), 2)
-    except asyncio.TimeoutError:
-        pass
+    await health.refresh(current_key, check_polza_key)
+
+
 async def app_ready_offer(error, key, connect, state, req, user_id: str, tariff_config) -> dict[str, object]:
     """Read-only offer for the current trusted account; another plan never grants a quote."""
     def local_offer(use_health: bool):
