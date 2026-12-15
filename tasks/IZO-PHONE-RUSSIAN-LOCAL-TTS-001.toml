@@ -1,0 +1,60 @@
+manifestVersion = 1
+id = "IZO-PHONE-RUSSIAN-LOCAL-TTS-001"
+baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+goal = "Replace the production-silent phone and desktop speech route with an opt-in pinned local Russian Piper voice."
+userOutcome = "A local Russian phrase produces real speech without a cloud charge; unavailable speech is not advertised."
+beforeScenario = "The installed fake provider returns a silent WAV and the interface calls it local speech."
+afterScenario = "The authenticated route advertises a verified local provider only, refuses fake outside explicit tests, and returns bounded WAV from pinned local Russian assets."
+nonGoals = [
+  "Alter speech recognition, cloud Studio voice, other providers, billing, production configuration or credentials",
+  "Commit executable, voice files or artifact bundle",
+]
+declaredFiles = [
+  "backend/app/api/routers/phone_audio.py",
+  "backend/app/integrations/piper_speech.py",
+  "backend/test_phone_audio.py",
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+  "tasks/IZO-PHONE-RUSSIAN-LOCAL-TTS-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "ops/**",
+  ".github/**",
+  "frontend/**",
+]
+protectedFilesTouched = [
+  "backend/SYMBOL_MAP.md",
+  "docs/admin-mutation-audit.md",
+]
+domain = "audio"
+riskClass = "high-assurance"
+changeClass = "fix"
+maxProductionFiles = 2
+maxChangedLines = 360
+acceptance = [
+  "One isolated authenticated Russian speech request returns a non-silent, bounded WAV from the exact pinned offline voice; an unauthorized request is rejected.",
+  "Production refuses the fake voice and missing bundle; config does not advertise an unavailable local provider. Windows default remains supported and speech recognition is unchanged.",
+  "The generated symbol map and its inventory fingerprint update only the mechanically changed audio line references, with no change in audited handlers or protections.",
+]
+requiredEvidence = [
+  "Exact scope receipt and independent review",
+  "Offline actual Russian WAV and targeted route tests",
+  "Generated evidence and audited mutation test suite",
+]
+targetedTests = [
+  "backend/test_phone_audio.py",
+  "tools/test_admin_mutation_audit.py",
+  "tools/generate_backend_map.py --check",
+  "Exact-image network-none real WAV generation/auth/advertising checks",
+]
+fileGrowthExpectations = [
+]
+forbiddenOperations = [
+  "Deploying or restarting production from the source package",
+  "Touching account credentials or billing",
+  "Weakening audit protection or waiving scope/review",
+]
+rollbackBoundary = "Revert package files only; any later runtime provision is separate and must restore prior image and config without data rollback."

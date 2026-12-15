@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+from ...integrations import piper_speech
+
 
 class PhoneSpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
@@ -47,6 +49,7 @@ class PhoneSpeechProviderError(RuntimeError):
 class PhoneSpeechProvider:
     event_name: str
     synthesize: Callable[[str, str, int, str], None]
+    voices: tuple[tuple[str, str], ...] = (("irina", "Irina Desktop"), ("pavel", "Pavel"))
 
 
 def _remove_file(path: str) -> None:
@@ -112,7 +115,15 @@ def resolve_phone_speech_provider(
         if runtime_platform != "nt":
             raise PhoneSpeechProviderError("phone speech provider unavailable")
         return PhoneSpeechProvider("windows_speech", _synthesize_windows_speech)
-    if configured == "fake":
+    if configured == "piper" and runtime_platform == "posix":
+        try:
+            assets = piper_speech.voice_assets(source.get("IZO_PHONE_PIPER_BUNDLE", ""))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+            raise PhoneSpeechProviderError("phone speech provider unavailable") from exc
+        def synthesize_local(text: str, _voice: str, rate: int, output: str) -> None:
+            piper_speech.synthesize(assets, text, rate, output)
+        return PhoneSpeechProvider("piper_local_ru", synthesize_local, (("irina", "Денис (Piper)"),))
+    if configured == "fake" and source.get("APP_ENV") == "test":
         return PhoneSpeechProvider("fake_speech", _synthesize_fake_speech)
     raise PhoneSpeechProviderError("unsupported phone speech provider")
 
@@ -124,10 +135,16 @@ def create_phone_audio_router(dependencies: PhoneAudioDependencies) -> APIRouter
     async def audio_config(request: Request) -> dict[str, Any]:
         dependencies.require_user(request)
         config = dependencies.audio_config() if dependencies.audio_config is not None else {}
+        provider = None
+        if config.get("speechPublished", True):
+            try:
+                provider = await asyncio.to_thread(resolve_phone_speech_provider)
+            except PhoneSpeechProviderError:
+                pass
         return {
             "transcriptionPublished": bool(config.get("transcriptionPublished", True)),
-            "speechPublished": bool(config.get("speechPublished", True)),
-            "voices": [{"id": key, "name": value.replace("Microsoft ", "")} for key, value in _VOICE_NAMES.items()],
+            "speechPublished": provider is not None,
+            "voices": [{"id": key, "name": value} for key, value in provider.voices] if provider else [],
             "speechMaxChars": 4000,
             "transcriptionMaxBytes": 8 * 1024 * 1024,
         }
@@ -141,12 +158,17 @@ def create_phone_audio_router(dependencies: PhoneAudioDependencies) -> APIRouter
         text = body.text.strip()
         if not text:
             raise HTTPException(400, "Введите текст для озвучивания.")
+        try:
+            provider = await asyncio.to_thread(resolve_phone_speech_provider)
+        except PhoneSpeechProviderError:
+            raise HTTPException(503, "Озвучивание временно недоступно. Попробуйте позже.") from None
+        if body.voice not in {key for key, _ in provider.voices}:
+            raise HTTPException(400, "Выбранный голос недоступен.")
         handle, output_path = tempfile.mkstemp(prefix="izo-phone-speech-", suffix=".wav")
         os.close(handle)
         _remove_file(output_path)
         started = time.monotonic()
         try:
-            provider = resolve_phone_speech_provider()
             async with _speech_semaphore:
                 await asyncio.to_thread(provider.synthesize, text, body.voice, body.rate, output_path)
             if not Path(output_path).is_file():

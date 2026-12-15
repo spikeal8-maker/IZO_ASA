@@ -259,8 +259,8 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 | PUT | `/api/admin/openrouter/key` | `save` | 79 | admin |
 | GET | `/api/admin/openrouter/key` | `check` | 96 | admin |
 | DELETE | `/api/admin/openrouter/key` | `delete` | 101 | admin |
-| GET | `/config` | `audio_config` | 124 | public/optional/review |
-| POST | `/speech` | `generate_speech` | 136 | public/optional/review |
+| GET | `/config` | `audio_config` | 135 | public/optional/review |
+| POST | `/speech` | `generate_speech` | 153 | public/optional/review |
 | GET | `/api/phone/chat/threads` | `phone_chat_threads` | 1016 | public/optional/review |
 | POST | `/api/phone/chat/threads` | `phone_chat_thread_create` | 1024 | public/optional/review |
 | PATCH | `/api/phone/chat/threads/{thread_id}` | `phone_chat_thread_update` | 1038 | public/optional/review |
