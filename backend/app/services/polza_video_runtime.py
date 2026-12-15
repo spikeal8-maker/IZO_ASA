@@ -35,16 +35,12 @@ def _socket_ready() -> bool:
 
 def resolve_sale(conn,owner):
     """Last verified short-lived local readiness plus explicit independent release gates."""
-    if os.getenv(SALES) != "1" or not configured() or monotonic() >= _ready_until:
-        return None
-    if not _socket_ready():
+    if os.getenv(SALES) != "1" or not configured() or monotonic() >= _ready_until or not _socket_ready():
         return None
     for plan in audiences(conn, owner):
-        sale = local_sale(conn, plan, runtime_allow=True)
-        if sale is not None:
+        if (sale := local_sale(conn, plan, runtime_allow=True)) is not None:
             return sale
     return None
-
 
 
 def configured() -> bool:
