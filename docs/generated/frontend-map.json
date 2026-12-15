@@ -121,6 +121,8 @@
         "frontend/src/seo.ts",
         "frontend/src/studio/OfficialSocialLinks.tsx",
         "frontend/src/studio/PolzaImageOffer.tsx",
+        "frontend/src/studio/StudioVideoPanel.tsx",
+        "frontend/src/studio/flowState.ts",
         "frontend/src/studio/polzaImageOfferApi.ts",
         "frontend/src/studio/polzaVideoPurchase.ts",
         "frontend/src/studio/studioApi.ts",
@@ -147,6 +149,7 @@
         "useCallback",
         "useCurrentPreviewInPaint",
         "useEffect",
+        "useFlowDraft",
         "useImperativeHandle",
         "useLayoutEffect",
         "useMemo",
@@ -163,7 +166,8 @@
         "useStudioPreview",
         "useStudioState",
         "useStyle",
-        "useSyncExternalStore"
+        "useSyncExternalStore",
+        "useVideoDraft"
       ],
       "api": [
         "/api/account/apply-promo-v2",
@@ -220,6 +224,9 @@
         "frontend/src/paymentCheckout.css",
         "frontend/src/profileAccount.css",
         "frontend/src/profileChatRates.css",
+        "frontend/src/studio/studioFlow.css",
+        "frontend/src/studio/videoFlow.css",
+        "frontend/src/studio/videoPanel.css",
         "frontend/src/videoStudio.css"
       ],
       "tests": [
@@ -387,6 +394,8 @@
         "frontend/src/seo.ts",
         "frontend/src/studio/OfficialSocialLinks.tsx",
         "frontend/src/studio/PolzaImageOffer.tsx",
+        "frontend/src/studio/StudioVideoPanel.tsx",
+        "frontend/src/studio/flowState.ts",
         "frontend/src/studio/polzaImageOfferApi.ts",
         "frontend/src/studio/polzaVideoPurchase.ts",
         "frontend/src/studio/studioApi.ts",
@@ -425,6 +434,7 @@
         "useCallback",
         "useCurrentPreviewInPaint",
         "useEffect",
+        "useFlowDraft",
         "useImageAs",
         "useImperativeHandle",
         "useLast",
@@ -444,7 +454,8 @@
         "useStudioPreview",
         "useStudioState",
         "useStyle",
-        "useSyncExternalStore"
+        "useSyncExternalStore",
+        "useVideoDraft"
       ],
       "api": [
         "/api/account/apply-promo-v2",
@@ -523,6 +534,9 @@
         "frontend/src/paymentCheckout.css",
         "frontend/src/profileAccount.css",
         "frontend/src/profileChatRates.css",
+        "frontend/src/studio/studioFlow.css",
+        "frontend/src/studio/videoFlow.css",
+        "frontend/src/studio/videoPanel.css",
         "frontend/src/videoStudio.css"
       ],
       "tests": []

@@ -1,0 +1,57 @@
+.sv-panel, .sv-history {
+  --sv-edge: #303a34; --sv-base: #080d0a; --sv-text: #f0f5f2; --sv-soft: #a6b3ab;
+  --sv-active: #c9e429; --sv-tint: #252e18; --sv-fill: linear-gradient(110deg,#d6ed38,#b6d413);
+  color: var(--sv-text); font-size: 14px; line-height: 1.45; color-scheme: dark;
+}
+.phone-video :is(.sv-panel,.sv-history) {
+  --sv-edge:#34313e; --sv-base:#0f0f18; --sv-active:#dfa6ff; --sv-soft:#b6b2c3;
+  --sv-tint:#2f1e40; --sv-fill:linear-gradient(110deg,#b635ef,#7547f4);
+}
+.sv-panel { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; margin-block: 16px 8px }
+.sv-panel:empty, .sv-host:empty, .sv-spec:empty { display: none }
+.sv-panel *,.sv-history * { min-width: 0; box-sizing: border-box }
+.sv-heading,.sv-spec,.sv-spec span,.sv-switch,.sv-history header,.sv-history>div { display:flex; align-items:center; gap:8px }
+.sv-heading { justify-content: space-between; min-height: 26px; margin-top: 3px }
+.sv-panel label { display: block; color: var(--sv-text); font-size: 14px; font-weight: 630; letter-spacing: normal; text-transform: none }
+.sv-heading span { font-size: 12px; color: #ccafff; margin-left: auto }
+.sv-panel :is(button,input,textarea,select),.sv-host button { font: inherit; color: inherit; letter-spacing: normal; border: 1px solid var(--sv-edge); border-radius: 12px; background: var(--sv-base) }
+.sv-panel button,.sv-host button { cursor: pointer; display: flex; align-items: center; gap: 8px; justify-content: center }
+.sv-panel button:disabled,.sv-host button:disabled { cursor: default; opacity: .7 }
+.sv-panel :is(button,select,textarea):focus-visible,.sv-host button:focus-visible { outline:2px solid var(--sv-active); outline-offset:-2px }
+.sv-panel .sv-refresh { width:32px; height:32px; min-height:32px; border: 0; border-radius: 8px; background: transparent; padding: 6px; color: var(--sv-soft) }
+.sv-panel svg,.sv-history svg,.sv-now svg { width: 17px; height: 17px; flex:none; stroke-width:1.9 }
+.sv-model, .sv-prompt { position:relative }
+.sv-panel select { width: 100%; appearance:none; padding: 0 36px 0 14px; min-height: 47px; font-weight: 560; text-overflow: ellipsis; cursor: pointer }
+.sv-panel select:disabled { opacity:1; cursor:default; -webkit-text-fill-color: currentColor }
+.sv-model svg { pointer-events:none; position:absolute; right:14px; top:15px; color:var(--sv-soft) }
+.sv-panel .sv-spec { flex-wrap:wrap; gap: 6px; margin-bottom:5px }
+.sv-spec span { gap:6px; border-radius:8px; border:1px solid var(--sv-edge); padding:5px 10px; color:var(--sv-soft); font-size:12px; font-variant-numeric:tabular-nums }
+.sv-spec svg { width:14px; height:14px }
+.sv-prompt { border:1px solid var(--sv-edge); border-radius:13px; overflow:hidden; background:var(--sv-base) }
+.sv-prompt:focus-within { border-color:var(--sv-active) }
+.sv-panel .sv-prompt textarea { display:block; width:100%; min-height:100px; height:clamp(110px,16dvh,200px); resize:vertical; border:none; outline:none; padding:13px 14px 0; line-height:1.6 }
+.sv-prompt textarea::placeholder { color:var(--sv-soft); font-weight:400; opacity:.88 }
+.sv-panel small,.sv-history small { display:block; color:var(--sv-soft); font-weight:450; font-size:12px; line-height:1.5 }
+.sv-prompt small { text-align:right; padding:4px 13px 10px }
+.sv-panel>small { text-align:center }
+.sv-panel input[type=file] { display:block; width:100%; min-height:45px; font-size:13px; padding:10px; margin-top:6px }
+.sv-panel .pzs-submit { width:100%; min-height:52px; border:0; border-radius:13px; margin-top:8px; background:var(--sv-fill); color:#141a05; font-size:15px; font-weight:730 }
+.sv-panel .pzs-submit:not(:disabled):not(.disabled):hover { background:#dbfa2a; color:#0e1202; transform:none }
+.sv-panel p { margin:0; color:var(--sv-soft); overflow-wrap:anywhere; padding:12px; background:var(--sv-base); border-radius:10px }
+.sv-panel [role=alert] { color:#ffb79f }
+.sv-switch { padding:3px; border-radius:12px; border:1px solid var(--sv-edge); background:var(--sv-base); gap:3px }
+.sv-switch button { font-size:12px; min-height:40px; flex:1; color:var(--sv-soft); border:0; border-radius:9px; padding:5px }
+.sv-panel [aria-pressed=true],.sv-host [aria-pressed=true] { background:var(--sv-tint); color:var(--sv-active); border-color:var(--sv-active) }
+.sv-host { min-width:0; min-height:0 }
+.sv-history { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:14px 16px; height:100%; align-content:center }
+.sv-history header { font-size:15px; font-weight:650 }
+.sv-history header>span { color:var(--sv-soft); font-size:12px; font-weight:500; background:var(--sv-edge); padding:0 7px; border-radius:8px }
+.sv-history>div { overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:var(--sv-edge) transparent; padding-bottom:6px }
+.sv-history button { text-align:left; scroll-snap-align:start; flex:0 0 min(226px,95%); padding:11px; justify-content:flex-start; min-height:68px }
+.sv-history button svg { width:35px; height:35px; padding:9px; color:var(--sv-active); background:var(--sv-tint); border-radius:10px }
+.sv-history b { display:block; color:var(--sv-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; font-weight:570 }
+.sv-history small { margin-top:3px }
+.phone-video .sv-panel .pzs-submit { color:white }
+.phone-video .sv-panel .pzs-submit:not(:disabled):hover { background:#903ae7; color:white }
+.phone-video .sv-panel textarea { height:104px; font-size:16px }
+.phone-video .sv-history { padding-inline:0 }

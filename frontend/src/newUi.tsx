@@ -11,7 +11,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, TouchEvent as ReactTouchEvent, WheelEvent as ReactWheelEvent } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Brush, ChevronDown, Eraser, Film, Moon, PaintBucket, Palette, SlidersHorizontal, Slash, Sun, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Brush, ChevronDown, Eraser, Film, ImagePlus, Moon, PaintBucket, Palette, SlidersHorizontal, Slash, Sun, Trash2, Undo2, X } from 'lucide-react'
 import {
   AuthV2Modal,
   ensureSessionRefreshedV2,
@@ -37,6 +37,8 @@ import {
 } from './editPrompt'
 import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel } from './stylePresets'
 import type { StylePreset } from './stylePresets'
+import {rememberImageMode, restoreImageMode} from './studio/studioNavigation'
+import './studio/studioFlow.css'
 import TopBarV3 from './TopBarV3'
 import type { V3Mode, V3Section } from './TopBarV3'
 import { accountInfo } from './topbarUtils'
@@ -152,17 +154,13 @@ const IMAGE_MODE_TABS: Array<{ id: StudioMode; label: string; note: string }> = 
   { id: 'paint', label: 'Редактор', note: 'Маска и расширение' },
 ]
 export default function NewStudio(): ReactElement {
-  // Route: /paint — отдельная страница режима «Редактор»; остальные режимы генератора
-  // пока живут на /new. Это URL-изоляция, физический split компонента ниже в TODO.
   const initialRoute = initialViewFromPath()
   const [tab, setTabState] = useState<N2Tab>(initialRoute.tab)
   const [view, setView] = useState<N2View>(initialRoute.view)
 
-  // Навигация страниц нового UI с синхронизацией URL. Каноничные маршруты:
-  // Лента /feed, Галерея /gallery, Профиль /profile, Редактор /paint,
-  // остальные режимы генератора живут на главной странице.
+  useEffect(() => rememberImageMode(tab), [tab])
   const navTo = useCallback((path: string) => {
-    if (window.location.pathname !== path) window.history.pushState(null, '', path)
+    if (window.location.pathname + window.location.hash !== path) window.history.pushState(null, '', path)
   }, [])
   const setTab = useCallback(
     (next: N2Tab) => {
@@ -182,14 +180,14 @@ export default function NewStudio(): ReactElement {
               ? '/3d'
               : next === 'chat'
                 ? '/chat'
-                : '/'
+                : next === 'i2i' ? '/#image-to-image' : next === 'edit' ? '/#editor' : '/'
       navTo(route)
     },
     [navTo],
   )
   const selectStudioMode = useCallback(
     (next: V3Mode) => {
-      setTab(next === 'image' ? 'text' : next)
+      setTab(next === 'image' ? restoreImageMode() : next)
     },
     [setTab],
   )
@@ -2325,7 +2323,7 @@ export default function NewStudio(): ReactElement {
       <ResilientRegion region="studio-form" label="Панель настроек" fallbackClassName="sidebar" render={() => (
       <aside className="sidebar" data-studio-region="studio-form">
         <div className="sidebar-head">
-          <h1>{studioTitle}</h1>
+          <h1><ImagePlus aria-hidden="true"/>{studioTitle}</h1>
         </div>
 
         <div className="image-mode-tabs" role="tablist" aria-label="Способ работы с изображением">
@@ -2863,7 +2861,7 @@ export default function NewStudio(): ReactElement {
 
       <section className="preview-panel">
         <div className="mobile-title-row">
-          <h1>{studioTitle}</h1>
+          <h1><ImagePlus aria-hidden="true"/>{studioTitle}</h1>
           {isPaintStudio && paintWorkbenchVisible && (paintMode === 'sketch' || paintMode === 'mask') && (
             <div className="paint-mobile-history-actions" aria-label="Действия рисунка">
               <button type="button" onClick={() => setPaintLines((lines) => lines.slice(0, -1))}><Undo2 size={13} strokeWidth={2.2} />Назад</button>
@@ -3654,7 +3652,7 @@ export default function NewStudio(): ReactElement {
           ) : tab === 'text' || tab === 'i2i' || tab === 'edit' || tab === 'paint' ? (
             studio
           ) : tab === 'video' ? (
-            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio accountId={me?.internal_user_id || undefined} authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
+            <Suspense fallback={<div className="iv3-content"><div className="preview-empty">Загружаем видеостудию…</div></div>}><VideoStudio onStudioRefresh={() => void refreshAuthStateV2()} key={me?.internal_user_id || 'guest'} accountId={me?.internal_user_id || undefined} authStatus={authStatus} onTokenBalanceChange={() => { void refreshAuthStateV2() }} /></Suspense>
           ) : tab === 'audio' ? (
             mediaStudio('music')
           ) : tab === '3d' ? (

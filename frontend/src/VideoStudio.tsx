@@ -24,6 +24,8 @@ import { aspectPreviewWidth, aspectStyle, formatElapsed, secondsLabel, statusLab
 import previewPlaceholderUrl from './assets/preview-placeholder.jpg'
 import { browserVideoPurchases, fetchPolzaVideoOffer, postPolzaVideoPurchase, polzaVideoModel, MODEL as POLZA_VIDEO } from './studio/polzaVideoPurchase'
 import './videoStudio.css'
+import './studio/videoFlow.css'
+import { frameSource, useFlowDraft, useVideoDraft } from './studio/flowState'
 
 type VideoMode = 'text_to_video' | 'image_to_video' | 'first_last_frame' | 'reference_to_video'
 type VideoQuality = 'fast' | 'standard' | 'max'
@@ -106,6 +108,7 @@ type GalleryImage = {
 type VideoStudioProps = {
   accountId?: string
   authStatus?: 'loading' | 'anon' | 'authed'
+  onStudioRefresh?: () => void
   onTokenBalanceChange?: (balance: number) => void
 }
 
@@ -148,7 +151,6 @@ const EXAMPLE_PROMPTS: Record<VideoMode, string[]> = {
 }
 const PRIMARY_ASPECT_RATIOS = ['16:9', '9:16', '1:1', '4:3']
 const CORE_RESOLUTIONS = ['480p', '720p', '1080p', '4K']
-const DRAFT_KEY = 'izo-video-draft-v2'
 const VISIBILITY_KEY = 'izo:video-model-visibility'
 const QUALITY_MODELS_KEY = 'izo:video-quality-models'
 
@@ -213,10 +215,12 @@ function publicImageModelName(item: GalleryImage) {
 function formatTokenRate(value: number) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
 }
-export default function VideoStudio({ authStatus = 'loading', accountId, onTokenBalanceChange }: VideoStudioProps = {}): ReactElement {
-  const initialDraft = useMemo(() => readStorage<Record<string, unknown>>(DRAFT_KEY, {}), [])
+export default function VideoStudio({ authStatus = 'loading', accountId, onStudioRefresh, onTokenBalanceChange }: VideoStudioProps = {}): ReactElement {
+  const initialDraft = useFlowDraft('video',accountId)
+  const [studioHost, setStudioHost] = useState<HTMLDivElement | null>(null)
+  const [studio, setStudio] = useState(initialDraft.studio === true)
   const initialVideoSource = useMemo(() => readVideoSourceHandoff(), [])
-  const initialMode = initialVideoSource ? 'image_to_video' : (initialDraft.mode as VideoMode) || 'text_to_video'
+  const initialMode = initialVideoSource ? 'image_to_video' : MODE_META.find(item=>item.id===initialDraft.mode)?.id || 'text_to_video'
   const initialPrompt = String(initialDraft.prompt || '')
   const [mode, setMode] = useState<VideoMode>(initialMode)
   const [quality, setQuality] = useState<VideoQuality>((initialDraft.quality as VideoQuality) || 'fast')
@@ -252,9 +256,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   const [resolution, setResolution] = useState(String(initialDraft.resolution || ''))
   const [aspectRatio, setAspectRatio] = useState(String(initialDraft.aspectRatio || '16:9'))
   const [generateAudio, setGenerateAudio] = useState(Boolean(initialDraft.generateAudio))
-  const [firstFrame, setFirstFrame] = useState('')
-  const [lastFrame, setLastFrame] = useState('')
-  const [references, setReferences] = useState<string[]>([])
+  const [firstFrame, setFirstFrame] = useState(() => initialVideoSource ? '' : frameSource(initialDraft.firstFrame))
+  const [lastFrame, setLastFrame] = useState(() => frameSource(initialDraft.lastFrame))
+  const [references, setReferences] = useState<string[]>(() => Array.isArray(initialDraft.references) ? initialDraft.references.map(frameSource).filter(Boolean).slice(0,4) : [])
   const [history, setHistory] = useState<VideoJob[]>([])
   const [imageHistory, setImageHistory] = useState<GalleryImage[]>([])
   const [feedHistory, setFeedHistory] = useState<{ videos: VideoJob[]; images: GalleryImage[] }>({ videos: [], images: [] })
@@ -267,7 +271,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   const [qualityEstimates, setQualityEstimates] = useState<Partial<Record<VideoQuality, VideoEstimate>>>({})
   const clip=useStudioPreview(accountId)
   const [studioMode, setStudioMode] = useState('')
-  const studioAvailable=!!accountId && studioMode===accountId+'-'+mode
+  const studioEligible = !!accountId && (mode==='image_to_video'||mode==='text_to_video')
+  const studioAvailable = studioEligible && studioMode===mode
+  const studioLoading = studioEligible && !studioAvailable && studioMode!=='empty-'+mode
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -328,6 +334,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
     return allowPolza && config && polzaQuote ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
   }, [config, catalogForMode, mode, authStatus, accountId, polzaPurchases, polzaQuote])
+  const showStudio = studioAvailable && (!models.length || studio) && !polzaRecovering
   const sortedModels = useMemo(() => [...models].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999)), [models])
   const qualityModel = useCallback((nextQuality: VideoQuality, candidates = sortedModels) => {
     const stored = qualityModels[mode]?.[nextQuality]
@@ -424,7 +431,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
     return () => { cancelled = true }
   }, [initialVideoSource])
 
-  useEffect(() => { localStorage.setItem(DRAFT_KEY, JSON.stringify({ mode, quality, prompt, modelId, duration, resolution, aspectRatio, generateAudio })) }, [mode, quality, prompt, modelId, duration, resolution, aspectRatio, generateAudio])
+  useVideoDraft('video',accountId,{mode, quality, prompt, modelId, duration, resolution, aspectRatio, generateAudio, studio,
+    firstFrame: initialVideoSource && apiUrl(initialVideoSource.mediaUrl)===firstFrame ? '' : firstFrame, lastFrame, references})
 
   useEffect(() => {
     if (!notice) return undefined
@@ -666,9 +674,14 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
   }
   const openGallery = async (target: FrameKey) => {
     setGalleryOpen(target); setGalleryLoading(true)
-    const response = await apiFetch('/gallery/items?limit=60&filter=image')
-    if (response.ok) { const data = await response.json() as { items?: GalleryImage[] }; setGallery(data.items || []) }
-    setGalleryLoading(false)
+    try {
+      const response = await apiFetch('/gallery/items?limit=60&filter=image')
+      if (!response.ok) throw new Error()
+      const data = await response.json() as { items?: GalleryImage[] }
+      setGallery((data.items || []).filter(item=>item.mediaType!=='video'))
+    } catch {
+      setGallery([]); setGalleryOpen(null); setError('Не удалось открыть галерею. Повторите попытку или выберите файл.')
+    } finally { setGalleryLoading(false) }
   }
 
   const canSubmit = Boolean(config && !recovery && !polzaRecovering && !polzaRepricing && authStatus === 'authed' && prompt.trim() && selectedModel && !submitting && !activeJob && (mode === 'text_to_video' || (mode === 'image_to_video' && firstFrame) || (mode === 'first_last_frame' && firstFrame && lastFrame) || (mode === 'reference_to_video' && references.length)) && (!selectedIsPolza || Boolean(polzaQuote && polzaState !== 'accepted')))
@@ -1029,19 +1042,20 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       <aside className="video-composer" aria-label="Настройки видеогенерации">
         <div className="video-composer-scroll">
           <header className="video-composer-title">
-            <h1>Генерация видео</h1>
+            <h1><Film aria-hidden="true"/>Генерация видео</h1>
             {config?.videoStorage && <span title="Одновременно хранимые ролики в вашей галерее">{config.videoStorage.used} / {config.videoStorage.limit} в галерее</span>}
           </header>
           <div className="video-mode-tabs" role="tablist" aria-label="Способ создания">
             {MODE_META.map((item) => <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? 'active' : ''} onClick={() => selectMode(item.id)}><strong>{item.label}</strong><small>{item.note}</small></button>)}
           </div>
 
-          {(mode==='image_to_video'||mode==='text_to_video') && accountId && <PolzaStudio preview={clip.show} beginPreview={clip.begin} onVideo={ready=>setStudioMode(ready?accountId+'-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
-          {mode==='image_to_video' && !loading && !models.length && sourceInputs('desktop')}
+          {!loading && sourceInputs('desktop')}
+          {studioEligible && <PolzaStudio route={{
+            host:studioHost,hasNative:!!models.length,nativeActive:!!activeJob||submitting||polzaRecovering,studio:showStudio,
+            choose:setStudio,current:clip.url}} refresh={onStudioRefresh} preview={clip.show} beginPreview={clip.begin} onVideo={(ready,loaded)=>setStudioMode(ready?mode:loaded?'empty-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
           {!!models.length&&recovery&&<p role="status">{recovery}</p>}
           {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
-          {loading ? <div className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
-          {sourceInputs('desktop')}
+          {showStudio ? null : loading || (studioLoading && !models.length) ? <div role="status" className="video-loading"><LoaderCircle className="spin" /> Загружаем модели</div> : models.length ? <>
           <section className="video-prompt">
             <div className="video-prompt-heading">
               <b>Что происходит в кадре?</b>
@@ -1114,9 +1128,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
         </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? config.availability[mode].reason : '') || 'Для этого режима пока нет доступных моделей.'}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос Пользы ИИ. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
-        {selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
+        {!showStudio && selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
         {polzaState === 'accepted' && accountId && polzaPurchases && <div role="status"><button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
-              {!loading && (!studioAvailable || models.length>0 || polzaRecovering) && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Нет модели'}</b></button>}
+              {!loading && !showStudio && (!!models.length || authStatus==='anon') && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Нет модели'}</b></button>}
       </aside>
 
       <section className="video-result">
@@ -1149,7 +1163,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
             : shownJob && !['failed', 'cancelled', 'expired'].includes(shownJob.status) ? <div className="video-progress"><Film /><strong>{statusLabel(shownJob.status)}</strong><p>{shownElapsed || 'Только что'} · Можно продолжать работать — результат появится автоматически.</p><div><i style={{ width: `${Math.max(8, shownJob.progress || 10)}%` }} /></div><small>{shownJob.progress || 10}%</small></div>
             : shownJob?.error ? <div className="video-stage-message error"><RotateCcw /><strong>Видео не создано</strong><p>{shownJob.error}</p><button type="button" onClick={() => setSelectedJob(null)}>Попробовать снова</button></div>
             : <>
-              <img className="video-stage-placeholder-bg" src={previewPlaceholderUrl} alt="" aria-hidden="true" />
+              <img className="video-stage-placeholder-bg" src={mode==='image_to_video' && firstFrame ? firstFrame : previewPlaceholderUrl} alt="" aria-hidden="true" />
               <span className="video-stage-placeholder-vignette" aria-hidden="true" />
               <div className="video-stage-message"><Play /><strong>{mode === 'image_to_video' && firstFrame ? 'Кадр готов' : 'Видео появится здесь'}</strong><p>{mode === 'image_to_video' && firstFrame ? 'Опишите движение и нажмите «Создать видео».' : modeMeta.empty}</p></div>
             </>}
@@ -1157,6 +1171,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
       </section>
 
         <div className="video-result-shelf">
+          <div className="sv-host" ref={setStudioHost}/>
           <section className="video-history" aria-label="История изображений и видео">
             {mediaHistory.length ? <div className="video-history-list" ref={historyStripRef} onPointerDown={startHistoryDrag} onPointerMove={moveHistoryDrag} onPointerUp={finishHistoryDrag} onPointerCancel={finishHistoryDrag}>{mediaHistory.map((entry) => {
               if (entry.kind === 'image') {
@@ -1172,7 +1187,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onToken
               return <button key={job.id} type="button" data-media-kind="video" data-aspect-ratio={job.aspectRatio || '16:9'} className={`${!previewCleared && selectedJob?.id === job.id ? 'active' : ''}${activeJob?.id === job.id ? ' generating' : ''}`} onClick={(event) => selectHistoryVideo(job, event.currentTarget)} style={{ aspectRatio: aspectStyle(job.aspectRatio) }} title={`${jobModelLabel(job)} · ${secondsLabel(job.duration || 0)}${elapsed ? ` · готово за ${elapsed}` : ''}`} aria-label={`Видео ${job.aspectRatio || '16:9'}`}>{job.videoUrl ? <video src={job.videoUrl} autoPlay={autoPlayJobId === job.id} loop muted playsInline preload="metadata" draggable={false} /> : <span>{job.status === 'completed' ? <Play /> : <LoaderCircle className="spin" />}</span>}<span className="video-history-kind">{activeJob?.id === job.id ? `${Math.max(4, job.progress || 4)}%` : 'Видео'}</span></button>
             })}</div> : <p>Здесь появятся созданные изображения и видео.</p>}
           </section>
-          <aside className="video-context">{shownImage ? <>
+          <aside className="video-context">{clip.url ? <div className="sv-now"><Film/><b>Ролик в плеере</b><a href={clip.url} download><Download/>Скачать MP4</a></div> : shownImage ? <>
             <div className="video-context-prompt"><div><span>Изображение из истории</span></div><p>{shownImage.promptOriginal || 'Промпт изображения не сохранён.'}</p></div>
             <div className="video-context-details">
               <div className="video-context-tags"><span>{publicImageModelName(shownImage)}</span>{shownImage.width && shownImage.height && <span>{shownImage.width}×{shownImage.height}</span>}<span>Можно использовать как первый кадр</span></div>
