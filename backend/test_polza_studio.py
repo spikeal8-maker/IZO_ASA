@@ -256,3 +256,20 @@ def test_video_requires_access_and_exact_frame(studio,monkeypatch):
         assert c.post(BASE+"/generate",json=body).json()==first
     assert len(sent)==1 and sent[0]["input"]["images"]==[frame]
     assert counts()==(1,1,95)
+
+@pytest.mark.parametrize("pilot", ["fixture/other-model", ""])
+def test_studio_pilot_hides_and_refuses_outside_model(studio, monkeypatch, pilot):
+    client, who, fake = studio
+    monkeypatch.setenv(policy.PILOT_MODEL, MODEL)
+    with client() as c:
+        body = enable(c)
+        assert [x["model"] for x in c.get(BASE + "/offers").json()["items"]] == [MODEL]
+        monkeypatch.setenv(policy.PILOT_MODEL, pilot)
+        monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED", "1")
+        monkeypatch.setenv("IZO_POLZA_VIDEO_SALES_ENABLED", "1")
+        from app.services import polza_video_runtime
+        monkeypatch.setattr(polza_video_runtime, "resolve_sale", lambda *_: pytest.fail("video must stay outside the pilot"))
+        assert c.get(BASE + "/offers").json() == {"items": []}
+        assert c.post(BASE + "/generate", json=body).status_code == 403
+        assert c.get(ADMIN).json()["models"][MODEL]["enabled"] is True
+    assert counts() == (0, 0, 100) and not fake.sends

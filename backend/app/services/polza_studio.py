@@ -150,7 +150,17 @@ def independent_video():
     return os.getenv("IZO_POLZA_STUDIO_VIDEO_ENABLED") == "1"
 
 
+PILOT_MODEL = "IZO_POLZA_STUDIO_PILOT_MODEL"
+
+
+def pilot_model_allowed(model: str) -> bool:
+    configured = os.environ.get(PILOT_MODEL)
+    return configured is None or (bool(configured) and configured == model)
+
+
 def blocked(quote):
+    if quote and not pilot_model_allowed(quote["model"]):
+        return "Модель не входит в ограниченный запуск Studio"
     if quote and quote["kind"]=="video":
         from .polza_video_runtime import SALES, admin_runtime_state
         if os.getenv(SALES) != "1":
@@ -213,7 +223,8 @@ def available(conn, owner, economy):
               if not entry["blockedBy"] and entry["enabled"] and entry["current"]
               and any(plan in entry["plans"] for plan in grants)}
 
-    if os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1" and os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED")=="1":
+    if (pilot_model_allowed(VIDEO) and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1"
+            and os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED")=="1"):
         from .polza_video_runtime import resolve_sale
         sale = resolve_sale(conn,owner)
         if sale and any(row.get("upstreamId")==VIDEO and row.get("studioImageInput") is True
