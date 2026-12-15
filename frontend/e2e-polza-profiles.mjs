@@ -115,12 +115,12 @@ try{
             }
             await studio.locator('textarea').fill(image?'move':'sun')
             await submit.click()
-            await studio.locator('video').nth(image?1:0).waitFor()
+            await page.locator('.sv-history button:enabled').nth(image?1:0).waitFor()
           }
           await page.reload()
-          await studio.locator('video').nth(1).waitFor()
-          await studio.locator('video').first().evaluate(async video=>{video.muted=true;await video.play()})
-          await page.waitForFunction(()=>document.querySelector('.pzs-workspace video')?.currentTime>0)
+          await page.locator('.sv-history button:enabled').nth(1).waitFor()
+          await page.locator('.video-stage video,.phone-video-preview video').evaluate(async video=>{video.muted=true;await video.play()})
+          await page.waitForFunction(()=>document.querySelector('.video-stage video,.phone-video-preview video')?.currentTime>0)
           assert.equal(writes,4)
           console.log(mobile?'phone':'desktop','text and frame -> video -> reload and playback OK')
         }

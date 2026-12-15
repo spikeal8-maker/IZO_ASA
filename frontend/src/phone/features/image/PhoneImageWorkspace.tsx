@@ -14,6 +14,7 @@ import { studioUpgradePlanLabel } from '../../../profileSupport'
 import { fileToPhoneImage, loadFaceLora, loadImageModels, loadPhoneGallery, publishPhoneImage, startPhoneImage, type PhoneGalleryImage, type PhoneImageCatalogue, type PhoneImageMode, type PhoneImageModel } from './api.ts'
 import PhoneImageEditor, { type PhoneEditorTool, type PhoneOutpaint } from './PhoneImageEditor.tsx'
 import './phoneImage.css'
+import { frameSource, useFlowDraft, saveFlow } from '../../../studio/flowState'
 
 
 type Ratio = '1:1' | '9:16' | '16:9' | '3:2'
@@ -80,12 +81,14 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
 }
 
 export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }: { offline: boolean; accountId: string; ownerSignal?: AbortSignal }) {
-  const [tab, setTab] = useState<'describe' | 'edit' | 'draw'>('describe')
+  const saved = useFlowDraft('phone-image',accountId)
+  const [tab, setTab] = useState<'describe' | 'edit' | 'draw'>(saved.tab==='edit'||saved.tab==='draw'?saved.tab:'describe')
   const [prompt, setPrompt] = useState(() => readPhoneDraft('image.prompt', accountId))
-  const [ratio, setRatio] = useState<Ratio>('1:1')
-  const [tier, setTier] = useState<Tier>('HD')
-  const [styleId, setStyleId] = useState('')
-  const [sources, setSources] = useState<string[]>([])
+  const [ratio, setRatio] = useState<Ratio>(saved.ratio && Object.hasOwn(sizes,saved.ratio) ? saved.ratio as Ratio : '1:1')
+  const [tier, setTier] = useState<Tier>(saved.tier && Object.hasOwn(sizes[ratio],saved.tier) ? saved.tier as Tier : 'HD')
+  const [styleId, setStyleId] = useState(saved.styleId || '')
+  const [sources, setSources] = useState<string[]>(()=>Array.isArray(saved.references) ? saved.references.map(frameSource).filter(Boolean).slice(0,4) : [])
+  useEffect(()=>saveFlow('phone-image.media', accountId, {references:sources}), [sources, accountId])
   const [sketch, setSketch] = useState('')
   const [editorTool, setEditorTool] = useState<PhoneEditorTool>('compose')
   const [mask, setMask] = useState('')
@@ -93,7 +96,8 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
   const [faceLora, setFaceLora] = useState<{ id: string; triggerWord?: string } | null>(null)
   const [outpaint, setOutpaint] = useState<PhoneOutpaint>({ left: 0, right: 256, top: 0, bottom: 0 })
   const [catalog, setCatalog] = useState<{ mode: PhoneImageMode; models: PhoneImageModel[]; locked: PhoneImageModel[] } | null>(null)
-  const [modelId, setModelId] = useState('server:local_flux_klein')
+  const [modelId, setModelId] = useState(saved.modelId || 'server:local_flux_klein')
+  useEffect(()=>saveFlow('phone-image', accountId, {tab, ratio, tier, styleId, modelId}),[accountId, tab, ratio, tier, styleId, modelId])
   const [result, setResult] = useState('')
   const [resultId, setResultId] = useState('')
   const [progress, setProgress] = useState(0)
@@ -198,6 +202,7 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
   }
 
   return <section className="phone-image" data-phone-workspace="image">
+    <h1 className="flow-image-title"><ImagePlus/>Изображение</h1>
     <nav className="phone-image-tabs"><button className={tab === 'describe' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('describe') }}><Sparkles />По описанию</button><button className={tab === 'edit' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('edit') }}><Layers3 />Изменить</button><button className={tab === 'draw' ? 'active' : ''} type="button" disabled={paidBusy} onClick={() => { if (!activeRequest.current || activeRequest.current === 'local') setTab('draw') }}><Pencil />Нарисовать</button></nav>
     <div className="phone-image-scroll">
       <div className="phone-image-preview">

@@ -208,7 +208,12 @@ async function runGalleryFlow(browser, viewport, placement) {
   if (placement === 'desktop') await checkDesktopMedia(page)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.locator('.video-studio').waitFor({ state: 'visible' })
-  assert(await page.locator(`.video-${placement}-inputs .video-source.filled img`).count() === 0, `${placement}: consumed handoff was reapplied after reload`)
+  const restored = page.locator(`.video-${placement}-inputs .video-source.filled img`)
+  if(placement==='desktop' && process.env.IZO_VIDEO_SMOKE_MP4) {
+    await restored.first().waitFor()
+    assert((await restored.first().getAttribute('src')).startsWith('data:image/'), 'restored gallery handoff instead of latest local file')
+  } else assert(await restored.count() === 0, `${placement}: consumed handoff was reapplied after reload`)
+  assert(state.useAsRequests === 1,'Reload repeated the gallery handoff')
   assert(state.generateRequests === 0, `${placement}: reload started generation`)
   await context.close()
 }
@@ -250,7 +255,8 @@ async function runPreservedDraftPromptFlow(browser) {
   const savedPrompt = 'Медленное движение камеры вокруг героя'
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   await context.addInitScript((prompt) => {
-    localStorage.setItem('izo-video-draft-v2', JSON.stringify({ mode: 'text_to_video', prompt }))
+    localStorage.setItem('izo-video-draft-v2', JSON.stringify({ prompt:'UNOWNED' }))
+    sessionStorage.setItem('izo.flow.v1.video.product-video-user',JSON.stringify({owner:'product-video-user',draft:{mode:'text_to_video',prompt}}))
     sessionStorage.setItem('izo:video-source-v1', JSON.stringify({ version: 1, createdAt: Date.now(), galleryImageId: 'draft-source', mediaUrl: '/api/media/product-video/source.png', width: 900, height: 1600 }))
   }, savedPrompt)
   const state = await installFixtures(context)

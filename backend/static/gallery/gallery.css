@@ -278,3 +278,77 @@ h2{margin:0;font-size:22px;line-height:1.1;font-weight:950;letter-spacing:-.03em
 }
 @media (max-width:420px){h1{font-size:23px}.infoTiny{width:30px;height:30px}.countChip{height:31px;padding:4px 4px}.countChip strong{font-size:10.5px}.countChip span{font-size:7.8px}.toolbarBtns{grid-template-columns:1fr 1fr 1fr 40px}.toolbarBtns .btn{font-size:12px}.searchBox input{font-size:13px}.masonry{gap:7px}.cardDate{font-size:9px}.pill{font-size:9px}.sourceCard .cardDate{display:none}}
 
+
+/* Studio navigation and quick filters */
+.iv3.topbar-scope .feed-button { background:#21182c; color:#e7ccff; box-shadow:none; border-color:#674480 }
+.iv3.topbar-scope .feed-button::after { display:none }
+.iv3.topbar-scope .mode-tabs { padding:3px; gap:3px; border:1px solid #323a35; border-radius:14px; background:#080c09 }
+.iv3.topbar-scope .mode-tabs .tab { color:#c0cbc4; font-weight:580; background:transparent; border:0; border-radius:10px; margin:0 }
+.iv3.topbar-scope .mode-tabs .tab:hover { color:white; background:#202922 }
+.quickFilters { display:flex; gap:6px; overflow-x:auto; padding:2px 0; scrollbar-width:thin }
+.quickFilters button { background:transparent; border:1px solid #303933; color:#c2cec7; font:inherit; font-size:14px; font-weight:560; border-radius:11px; padding:0 16px; min-height:40px; cursor:pointer }
+.quickFilters button:hover { border-color:#829080 }
+.quickFilters button[aria-pressed=true], #filterBtn.filtered { background:#252e18; border-color:#5a6e17; color:#d5ee45 }
+#viewBtn svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; fill:none }
+.page :is(button,input,a):focus-visible { outline:2px solid #c9e429; outline-offset:-2px }
+.masonry:not(.list) .card { min-height:0; height:100%; max-height:100% }
+.masonry:not(.list) .card > :is(img,video) { display:block; height:100%; width:100%; object-fit:cover }
+@media(max-width:820px) {
+  .iv3.topbar-scope .topbar { grid-template-rows:34px 42px; height:auto }
+  .iv3.topbar-scope .mode-tabs { grid-template-columns:1.85fr 1fr 1fr .7fr .8fr; gap:0; padding:2px; background:#0a0a11; border-color:#34313e }
+  .iv3.topbar-scope .mode-tabs .tab { font-size:12px; height:36px; padding:0 2px; color:#d9d4e5; min-width:0 }
+  .compactBar { grid-template-columns:minmax(0,1fr) auto; gap:9px; margin-bottom:8px }
+  .compactBar .counts { grid-column:1/-1; grid-row:2; gap:6px; grid-template-columns:1.2fr 1fr 1fr 1fr }
+  .compactBar .countChip { height:47px; border-radius:10px; padding:6px 5px; gap:4px; background:#12131c; border-color:#34313e }
+  .compactBar .countChip strong { font-size:13px }
+  .compactBar .countChip span { font-size:11px; line-height:1.2 }
+  .compactBar .searchBox { grid-row:3; grid-column:1/-1; height:42px; background:#0f0f18; border-color:#34313e }
+  .searchBox input { font-size:16px }
+  .compactBar .toolbarBtns { grid-row:1; grid-column:2 }
+  .quickFilters { display:grid; grid-template-columns:auto 1.6fr 1fr 1.3fr; gap:4px }
+  .quickFilters button { font-size:12px; padding:0 9px; min-width:0; color:#d9d4e5; border-color:#34313e }
+  .quickFilters button[aria-pressed=true], #filterBtn.filtered { border-color:#78479b; background:#301f3e; color:#edceff }
+  .masonry.list .card { grid-template-columns:26% minmax(0,1fr) auto; min-height:90px }
+  .masonry.list .card :is(img,video) { width:100%; height:100%; max-height:110px }
+  .masonry.list .card .listContent { padding:10px 8px; overflow-wrap:anywhere }
+  .masonry.list .listPrompt { font-size:13px }
+  .masonry.list .listMeta { font-size:11px }
+  .masonry.list .cardBottom { margin-right:6px }
+}
+@media(max-width:365px) {
+  .quickFilters button { padding:0 4px; font-size:11px }
+  .compactBar .countChip span { font-size:10px }
+  .iv3.topbar-scope .mode-tabs .tab { font-size:11px }
+}
+
+.compactBar h1 { font-size:25px; font-weight:710; letter-spacing:-.03em; text-shadow:none }
+.compactBar .btn, .compactBar .infoTiny { font-weight:610; box-shadow:none }
+.compactBar .countChip { min-width:0; padding-inline:8px }
+.compactBar .countChip strong, .searchBox input { font-weight:560 }
+.masonry .card :is(.cardDate,.pill) { font-weight:580 }
+.iv3.topbar-scope .feed-button { animation:none; box-shadow:none }
+@media(min-width:821px) {
+  .iv3.topbar-scope .mode-tabs .tab { flex:0 1 auto; width:auto; padding-inline:clamp(8px,1vw,18px) }
+  .compactBar .counts { min-width:max-content }
+  .compactBar .countChip { min-width:70px }
+  .compactBar { grid-template-columns:max-content max-content minmax(140px,1fr) max-content }
+}
+@media(min-width:821px) and (max-width:1180px) {
+  .compactBar { grid-template-columns:max-content 1fr max-content }
+  .compactBar .counts { grid-column:2/4; grid-row:1; justify-self:end }
+  .compactBar .searchBox { grid-column:1/3; grid-row:2 }
+  .compactBar .toolbarBtns { grid-column:3; grid-row:2 }
+}
+@media(max-width:820px) {
+  body { background:#0b0b13 }
+  .iv3.topbar-scope .topbar { background:#0b0b13 }
+  .compactBar h1 { font-size:21px }
+  .compactBar .countChip { padding-inline:5px }
+  .compactBar .infoTiny { color:#e4b6ff; border-color:#634482; background:#251a35 }
+  .compactBar .toolbarBtns .btn { border-color:#34313e; background:#14141e }
+}
+#helpModal .smallDialog { max-height:100%; overflow:auto }
+#helpModal h4 { margin:18px 0 10px }
+.imageShortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.imageShortcuts .btn { padding:0 6px; color:#e7efe8; text-decoration:none; font-size:14px; font-weight:580 }
+.imageShortcuts .btn:is(:hover,:focus-visible) { border-color:#c9e429; color:#d5ee45 }

@@ -23,6 +23,8 @@ import { phoneWorkspaceFromPath } from './routes.ts'
 import { loadPhoneJobs, type PhoneJob } from './core/jobs.ts'
 import PhoneChatWorkspace from './features/chat/PhoneChatWorkspace.tsx'
 import PolzaStudio from '../PolzaStudio'
+import './phoneFlow.css'
+import { clearForeignFlow } from '../studio/flowState'
 import PhoneAudioWorkspace from './features/audio/PhoneAudioWorkspace.tsx'
 import PhoneImageWorkspace from './features/image/PhoneImageWorkspace.tsx'
 import PhoneVideoWorkspace from './features/video/PhoneVideoWorkspace.tsx'
@@ -196,6 +198,7 @@ export default function PhoneApp() {
       if (!nextOwner) throw new PhoneApiError(401, 'Нужно войти в аккаунт.')
       if (signal?.aborted || revision !== meRevision.current) return
       if (resolvedOwner.current !== nextOwner || imageOwnerScope.current?.signal.aborted) {
+        clearForeignFlow(nextOwner)
         imageOwnerScope.current?.abort()
         imageOwnerScope.current = new AbortController()
         setImageOwnerSignal(imageOwnerScope.current.signal)
@@ -308,8 +311,8 @@ export default function PhoneApp() {
       {offline && <div className="phone-offline" role="status"><WifiOff /> Нет сети — показываем сохранённое</div>}
       {error && manifest && !offline && <div className="phone-warning" role="status">Не удалось обновить настройки <button type="button" onClick={() => void refresh()}>Повторить</button></div>}
 
-      <div className="phone-content">
-        {current?.id === '3d' ? <PolzaStudio kind="3d" account={me.internal_user_id} offline={offline} refresh={()=>void refresh()} /> : current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} ownerSignal={imageOwnerSignal} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'video' ? <PhoneVideoWorkspace key={me.internal_user_id} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'chat' ? <PhoneChatWorkspace key={me.internal_user_id} accountId={me.internal_user_id} offline={offline} /> : current?.id === 'audio' ? <PolzaStudio kind="music" account={me.internal_user_id} offline={offline} refresh={()=>void refresh()}><PhoneAudioWorkspace offline={offline}/></PolzaStudio> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
+      <div className="phone-content" key={currentId}>
+        {current?.id === '3d' ? <PolzaStudio kind="3d" account={me.internal_user_id} offline={offline} refresh={()=>void refresh()} /> : current?.id === 'image' ? <PhoneImageWorkspace key={imageWorkspaceVersion} ownerSignal={imageOwnerSignal} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'video' ? <PhoneVideoWorkspace refresh={() => void refresh()} key={me.internal_user_id} offline={offline} accountId={me.internal_user_id} /> : current?.id === 'chat' ? <PhoneChatWorkspace key={me.internal_user_id} accountId={me.internal_user_id} offline={offline} /> : current?.id === 'audio' ? <PolzaStudio kind="music" account={me.internal_user_id} offline={offline} refresh={()=>void refresh()}><PhoneAudioWorkspace offline={offline}/></PolzaStudio> : current ? <PhoneWorkspacePanel workspace={current} offline={offline} /> : (
           <section className="phone-not-found"><h1>Такого раздела нет</h1><button type="button" onClick={() => navigate(manifest.defaultRoute, true)}>Открыть картинки</button></section>
         )}
       </div>

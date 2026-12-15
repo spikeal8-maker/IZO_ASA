@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import './PolzaStudio.css'
+import StudioVideoPanel, { type StudioRoute } from './studio/StudioVideoPanel'
+import { useFlowDraft, saveFlow } from './studio/flowState'
 import PolzaInputs from './PolzaInputs'
 
 const CreativeWorkspace = lazy(()=>import('./creative/CreativeWorkspace'))
@@ -7,7 +9,7 @@ const CreativeWorkspace = lazy(()=>import('./creative/CreativeWorkspace'))
 type Kind = 'image' | 'music' | '3d' | 'video' | 'tools'
 export type Offer = {kind:string; metered?:boolean; frameAllowed?:boolean; uploads?:string[]; promptRequired?:boolean; defaults?:Record<string,unknown>; model:string; name:string; limit:number; quote:string; retail:string; tokens:number}
 export type Job = {id:string; kind:string; answer?:string; settled?:boolean; model:string; status:string; prompt:string; files:string[]; tokens:number}
-type Props = {kind:Kind; children?:ReactNode; offline?:boolean; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
+type Props = {kind:Kind; route?:StudioRoute; children?:ReactNode; offline?:boolean; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean, loaded:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
 const root='/api/polza/studio/'
 const titles = {tools:'Разовый запрос, классификация и эмбеддинги', video:'Оживить кадр', image:'Ещё модели изображений', music:'Музыка, синтез и распознавание речи', '3d':'Создать 3D-модель'}
 const hints = {tools:'Введите текст', video:'Опишите движение в кадре', image:'Опишите изображение', music:'Например, дождь по крыше и тихие шаги', '3d':'Например, настольная лампа с керамическим основанием и льняным абажуром'}
@@ -35,7 +37,7 @@ async function localFrame(value:string){
 const matches=(kind:Kind,value:string)=>kind===value||(kind==='tools'&&['embedding','classification','chat'].includes(value))
     ||(kind==='music'&&['tts','stt'].includes(value))
 
-function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo,children,offline}:Props){
+function Workspace({kind,route,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo,children,offline}:Props){
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
   const [offers,setOffers]=useState<Offer[]>([])
@@ -45,8 +47,14 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
   useEffect(()=>{
     if(newest)preview?.(root+'file/'+newest,true)
   },[newest,preview])
-  const [choice,setChoice]=useState('')
-  const [prompt,setPrompt]=useState('')
+  const area='studio-'+kind+(kind==='video'?(textVideo?'-text':'-frame'):'')
+  const remember=kind!=='tools' ? account : undefined
+  const draft=useFlowDraft(area,remember)
+  const [choice,setChoice]=useState(typeof draft.model==='string'?draft.model:'')
+  const [prompt,setPrompt]=useState(typeof draft.prompt==='string'?draft.prompt:'')
+  useEffect(()=>{
+    saveFlow(area,remember,{model:choice,prompt})
+  },[area,remember,choice,prompt])
   const [version,setVersion]=useState(0)
   const [recovered,setRecovered]=useState(-1)
   const [loaded,setLoaded]=useState(false)
@@ -56,9 +64,13 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
   const mutation=useRef(0)
   const refreshLatest=useRef(refresh)
   useEffect(()=>{refreshLatest.current=refresh},[refresh])
-  useEffect(()=>{onVideo?.(offers.length>0)},[onVideo,offers.length])
+  useEffect(()=>{onVideo?.(offers.length>0,loaded)},[onVideo,offers.length,loaded])
   const creative=kind==='music'||kind==='3d'
-  const selected=offers.find(item=>item.model===choice) ?? (creative&&choice?undefined:offers[0])
+  const selected=offers.find(item=>item.model===choice) ?? ((creative||kind==='video')&&choice?undefined:offers[0])
+  const promptTooLong=!!selected && selected.promptRequired!==false && prompt.length > selected.limit
+  const showingVideoInputs=kind==='video' && !!selected && (!route?.hasNative || route.studio)
+  // Reset only a populated, hidden video form. The next render has no files.
+  if(kind==='video' && !showingVideoInputs && Object.keys(uploads).length>0)setUploads({})
   const needsFrame=kind==='video'&&!textVideo
   const fields=(selected?.uploads||[]).filter(key=>key!=='images')
   const invalid=(!prompt.trim()&&selected?.promptRequired!==false)||fields.some(key=>!uploads[key])
@@ -103,6 +115,7 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
         list.sort((a,b)=>rank(a)-rank(b))
         setChoice(current=>current||list[0]?.model||'')
       }
+      if(kind==='video')setChoice(current=>current||list[0]?.model||'')
       setOffers(list)
     }).catch(()=>{if(mounted)setOffers([]);failed()}).finally(()=>{if(mounted)setLoaded(true)})
     const history=read('history').then(items=>{
@@ -143,7 +156,7 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
   },[account,active,offline])
 
   async function submit(){
-    if(!account||offline||!selected||invalid||running.current||active||recovering||prompt.length>selected.limit)return
+    if(!account||offline||!selected||invalid||running.current||active||recovering||promptTooLong)return
     running.current=true
     const open=beginPreview?.()
     setBusy(true)
@@ -164,7 +177,7 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
         body:JSON.stringify({
           frame:files.images?undefined:input,uploads:selected.metered?files:undefined,
           question:selected.kind==='classification'?question.trim():undefined,
-          model:selected.model,prompt:selected.promptRequired===false?'':!creative?prompt.trim():prompt.trim().replace(/[\r\n\t]+/g,' '),quote:selected.quote})})
+          model:selected.model,prompt:selected.promptRequired===false?'':!creative&&kind!=='video'?prompt.trim():prompt.trim().replace(/[\r\n\t]+/g,' '),quote:selected.quote})})
       const data=await response.json()
       if(response.ok && data.id){
         mutation.current++
@@ -217,13 +230,20 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
       upload={(field,data)=>setUploads(old=>({...old,[field]:data}))}
       invalid={invalid} submit={()=>void submit()} reload={()=>{setError('');setVersion(v=>v+1)}}/>
   </Suspense>
+  if(kind==='video' && route)return <StudioVideoPanel route={route} offers={offers} selected={selected}
+    jobs={history} active={active} busy={busy} loaded={loaded} pending={!!pending} prompt={prompt} fields={fields}
+    needsImage={needsFrame&&!frame} error={error} textVideo={textVideo} preview={preview}
+    blocked={busy||recovering||!!active||invalid||!selected||promptTooLong}
+    change={id=>{setUploads({});setChoice(id);if(!recovering&&!pending)setError('')}} write={setPrompt}
+    file={(field,value,message)=>{setUploads(old=>({...old,[field]:value}));setError(message||'')}}
+    reload={()=>{setError('');setVersion(v=>v+1)}} submit={()=>void submit()}/>
   if(!offers.length&&!history.length&&!pending&&!error)return null
   const content=<>
     {!account ? <button type="button" onClick={signIn}>Войти по почте</button>
     : !loaded ? <p>Проверяем доступные модели…</p>
     : !selected ? <p>Нет доступных моделей для этого аккаунта.</p>
     : <>
-      {offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
+      {offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});if(kind!=='image')setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
         {offers.map(o=><option key={o.model} value={o.model}>{o.name} · {o.model}</option>)}
       </select></label> : <strong>{selected.name}</strong>}
       {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
@@ -232,7 +252,7 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
       }}/>
       {selected.kind==='classification'&&<label>Вопрос для оценки вероятности<input value={question} maxLength={240} disabled={busy} onChange={e=>setQuestion(e.target.value)}/></label>}
       {selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
-      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||prompt.length>selected.limit} onClick={()=>void submit()}>
+      <button className="pzs-submit" type="button" disabled={busy||recovering||!!active||invalid||promptTooLong} onClick={()=>void submit()}>
         {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
       </button>
     </>}

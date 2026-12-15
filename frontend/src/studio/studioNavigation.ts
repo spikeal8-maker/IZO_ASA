@@ -2,7 +2,25 @@
 // shell. Keeping navigation policy together prevents it from leaking into
 // rendering and general-purpose data helpers.
 import { currentSeoLocale, type SeoMeta } from '../seo'
+import { captureStudioDraftOwner } from './studioDraft'
 import type { N2Tab, N2View } from './studioTypes'
+
+export function rememberImageMode(tab: N2Tab) {
+  if (!['text', 'i2i', 'edit', 'paint'].includes(tab)) return
+  const owner = captureStudioDraftOwner()?.owner
+  if (owner) try { sessionStorage.setItem('izo.image.mode.' + encodeURIComponent(owner), JSON.stringify({owner, tab})) } catch { /* optional */ }
+}
+
+export function restoreImageMode(): N2Tab {
+  try {
+    const owner = captureStudioDraftOwner()?.owner
+    if (!owner) return 'text'
+    const saved = JSON.parse(sessionStorage.getItem('izo.image.mode.' + encodeURIComponent(owner)) || 'null')
+    if (saved?.owner === owner &&
+      ['text','i2i','edit','paint'].includes(saved.tab)) return saved.tab
+  } catch { /* optional */ }
+  return 'text'
+}
 
 // Начальное состояние из URL. Статические /feed и /gallery отдаются backend,
 // а hash-ссылки из этих страниц возвращают пользователя в нужный режим UI 2.0.
@@ -11,6 +29,7 @@ export function initialViewFromPath(): { view: N2View; tab: N2Tab } {
   const h = typeof window !== 'undefined' ? window.location.hash : ''
   if (p === '/gallery' || p.startsWith('/gallery') || p.startsWith('/new/gallery')) return { view: 'tabs', tab: 'text' }
   if (p === '/profile' || p.startsWith('/profile') || p.startsWith('/new/profile')) return { view: 'profile', tab: 'feed' }
+  if (h === '#resume-image') return { view: 'tabs', tab: restoreImageMode() }
   if (h === '#image-to-image') return { view: 'tabs', tab: 'i2i' }
   if (h === '#editor') return { view: 'tabs', tab: 'edit' }
   if (h === '#face' || h === '#face-to-image') return { view: 'tabs', tab: 'edit' }

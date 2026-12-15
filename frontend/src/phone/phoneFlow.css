@@ -1,0 +1,53 @@
+.phone-content :is(.phone-image,.phone-video) {
+  height:auto; overflow:visible; background:transparent; color:#f8f8fb; max-width:760px; margin:auto;
+}
+.phone-content :is(.phone-image-scroll,.phone-video-scroll) { height:auto; overflow:visible; padding:0 0 24px }
+.phone-content :is(.phone-image,.phone-video) h1 {
+  display:flex; align-items:center; gap:9px; font-size:21px; font-weight:690; letter-spacing:-.025em; margin:4px 0 14px;
+}
+.phone-content :is(.phone-image,.phone-video) h1 svg { width:23px; height:23px; color:#dfa6ff }
+.phone-content :is(.phone-image-tabs,.phone-video-modes) {
+  height:auto; gap:4px; background:#0a0a11; border:1px solid #34313e; padding:4px; border-radius:15px; margin:0 0 12px;
+}
+.phone-content :is(.phone-image-tabs,.phone-video-modes) button {
+  min-height:44px; height:auto; min-width:0; border:1px solid transparent; background:transparent; color:#c3becf;
+  padding:7px 3px; border-radius:11px; font-size:12px; font-weight:600; line-height:1.35;
+}
+.phone-content :is(.phone-image-tabs,.phone-video-modes) button.active { border-color:#78479b; background:#301f3e; color:#edceff }
+.phone-content .phone-video-modes button b { font-size:13px; color:inherit }
+.phone-content .phone-video-modes button span { font-size:11px; color:#b6b2c3 }
+.phone-content :is(.phone-image-preview,.phone-video-preview) {
+  border-radius:16px; border:1px solid #34313e; background:radial-gradient(ellipse at 50% 30%, #221931, #0c0c14 80%); min-height:160px;
+}
+.phone-content .phone-video-preview>div span { font-size:12px; line-height:1.5; color:#b6b2c3; padding-inline:8px }
+.phone-content .phone-video-preview>div:not(.actions) svg { color:#dfa6ff }
+.phone-content .phone-video-source b { font-size:11px }
+.phone-content :is(.phone-video-prompt,.phone-image-prompt) { background:#0f0f18; border:1px solid #34313e; padding:12px; border-radius:14px }
+.phone-content :is(.phone-video,.phone-image) textarea { font-size:16px; line-height:1.45 }
+.phone-content :is(.phone-image,.phone-video) h2 { font-size:15px; letter-spacing:normal; text-transform:none; color:#eeeaf6 }
+.phone-content .phone-video :is(.sv-panel,.sv-host) { min-width:0; max-width:100% }
+.phone-content .phone-video .sv-history { padding-inline:0 }
+.phone-content :is(.phone-video,.phone-image) :is(button,input,select):focus-visible { outline:2px solid #dfa6ff; outline-offset:-2px }
+@media(max-width:400px) {
+  .phone-content .phone-image-tabs svg { display:none }
+  .phone-content .phone-image-tabs { grid-template-columns:1.1fr 1fr 1fr }
+}
+
+.phone-content .phone-image-options :is(.phone-image-ratios,.phone-image-tiers) button.active { color:#edceff; background:#301f3e; border-color:#78479b }
+.phone-content .phone-image-options .phone-image-tiers button:disabled { opacity:.62 }
+.phone-content .phone-image-options .phone-image-tiers small { font-size:10px }
+.phone-content :is(.phone-image-prompt,.phone-video-prompt) button:disabled { opacity:.67 }
+.phone-content .phone-video :is(.sv-panel,.phone-video-settings) { margin-top:10px }
+.phone-content .phone-video .sv-panel { gap:8px }
+.phone-content .phone-video .sv-panel .sv-heading { min-height:22px; margin-top:0 }
+.phone-content .phone-video .sv-panel .sv-prompt textarea { height:82px; min-height:82px; font-size:16px }
+.phone-content .phone-video .sv-panel .pzs-submit { margin-top:4px; min-height:48px }
+.phone-content .phone-video .sv-panel .sv-spec { margin-bottom:0 }
+.phone-content .phone-video-preview:not(:has(video)) { height:clamp(128px,18dvh,204px); min-height:0; aspect-ratio:auto }
+.phone-content .phone-video-message { font-size:13px; line-height:1.5 }
+.phone-content .phone-video-message[role=status] { padding:0 }
+.phone-content .phone-video-model { font-size:13px; color:#d5cfe3; background:#15141f }
+.phone-content .phone-video-model select { font-size:15px; color:#eeeaf6; min-height:44px }
+.phone-content .phone-video-model select:disabled { color:#bdb9cb; opacity:1 }
+.phone-content .phone-video-settings>div button { font-size:13px; min-height:42px }
+.phone-content .phone-video-settings>div button.active { color:#edceff; background:#301f3e; border-color:#78479b }

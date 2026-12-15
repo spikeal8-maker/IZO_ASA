@@ -146,10 +146,10 @@ export function useStudioDraftAutosave(draft: StudioDraft): void {
   const owner = captureStudioDraftOwner()
   useEffect(() => {
     if (!owner) return
-    const timer = window.setTimeout(() => {
-      writeStudioDraft(draft, owner)
-    }, 120)
-    return () => window.clearTimeout(timer)
+    const flush = () => writeStudioDraft(draft, owner)
+    const timer = window.setTimeout(flush, 120)
+    window.addEventListener('pagehide', flush)
+    return () => { window.clearTimeout(timer); window.removeEventListener('pagehide', flush) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner?.owner, owner?.generation, draft.editFaceStrengthPct, draft.editSlots, draft.prompts, draft.quality, draft.resolutionId, draft.seed, draft.sourceImage, draft.strengthPct, draft.styleId])
 }

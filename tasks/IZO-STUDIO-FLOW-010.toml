@@ -1,0 +1,102 @@
+manifestVersion = 1
+id = "IZO-STUDIO-FLOW-010"
+baseSha = "c4dfa62bdabd103f1921854e2ca1ba6657a2df4b"
+goal = "Unify media studio and gallery presentation with dependable account-bound continuity."
+userOutcome = "Move between image, video, audio, 3D and gallery, see one clear creation path and resume safely."
+beforeScenario = "Video controls and histories compete, drafts are lost or shared across users and gallery resets."
+afterScenario = "Responsive coherent controls with user-owned drafts, source handoff, results and gallery restoration."
+nonGoals = [
+  "Deploy",
+  "Server or provider configuration",
+  "Change billing or tariffs",
+  "Paid calls",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/newUi.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/PolzaStudio.css",
+  "frontend/src/TopBarV3.tsx",
+  "frontend/src/studio/videoSourceHandoff.ts",
+  "frontend/src/studio/studioNavigation.ts",
+  "frontend/src/studio/studioDraft.ts",
+  "frontend/src/studio/useStudioState.ts",
+  "frontend/src/studio/flowState.ts",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/studioFlow.css",
+  "frontend/src/studio/videoFlow.css",
+  "frontend/src/studio/videoPanel.css",
+  "frontend/src/phone/PhoneApp.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/src/phone/core/accountDraft.ts",
+  "frontend/src/phone/phoneFlow.css",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/creative/WorkspaceInputs.tsx",
+  "frontend/src/creative/creative.css",
+  "backend/static/gallery/index.html",
+  "backend/static/gallery/gallery.js",
+  "backend/static/gallery/gallery.css",
+  "frontend/e2e-studio-flow.mjs",
+  "frontend/e2e-polza-batch.mjs",
+  "frontend/e2e-video-studio-layout.mjs",
+  "frontend/e2e-video-image-handoff.mjs",
+  "frontend/e2e-polza-profiles.mjs",
+  "docs/studio-flow.md",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+]
+allowedPatterns = [
+  "docs/polza-creative.md",
+  "frontend/src/phone/features/video/api.ts",
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 27
+maxChangedLines = 3100
+acceptance = [
+  "Desktop and phone real user navigation",
+  "Account isolation",
+  "Real offers and cost gates preserved",
+  "No automatic generation",
+]
+requiredEvidence = [
+  "Browser acceptance with synthetic accounts and provider",
+  "CI",
+  "Independent review",
+]
+targetedTests = [
+  "frontend/e2e-studio-flow.mjs",
+  "frontend/e2e-video-studio-layout.mjs",
+  "frontend/e2e-polza-profiles.mjs",
+  "backend/test_polza_profiles.py",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert UI package without database changes."
+
+[[scopeExpansions]]
+path = "docs/polza-creative.md"
+reason = "Document account-bound prompt continuity across creative workspaces."
+recordedAtUtc = "2026-12-15T05:58:16.600134Z"
+
+[[scopeExpansions]]
+path = "frontend/src/phone/features/video/api.ts"
+reason = "Restore the Node video request tests by resolving the existing catalogue import like phone image."
+recordedAtUtc = "2026-12-15T06:00:02.523143Z"
