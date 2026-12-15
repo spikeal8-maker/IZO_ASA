@@ -1,4 +1,5 @@
 """Synthetic Polza studio, temporary DB, real IZO accounting, no external traffic."""
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
@@ -254,3 +255,56 @@ def test_video_requires_access_and_exact_frame(studio,monkeypatch):
         assert c.post(BASE+"/generate",json=body).json()==first
     assert len(sent)==1 and sent[0]["input"]["images"]==[frame]
     assert counts()==(1,1,95)
+
+
+def test_mixed_studio_history_has_per_workspace_results_and_global_recovery(studio,tmp_path):
+    client, identity, fake = studio
+    from app.services import polza_studio_jobs as jobs
+
+    settled = {
+        "tts": ("pzs_" + "a"*40, "mp3", -3),
+        "3d": ("pzs_" + "b"*40, "glb", -5),
+    }
+    results=tmp_path/"results"
+    results.mkdir()
+    payloads={"tts":b"ID3"+bytes(100),"3d":asyncio.run(fake.download("synthetic",0))}
+    for kind,(ident,ext,_) in settled.items():
+        (results/f"{ident}-0.{ext}").write_bytes(payloads[kind])
+    pending_key = "mixed-history-pending-key"
+    active = jobs.job_id("A", pending_key)
+    with closing(main.db()) as conn, conn:
+        def add(ident, kind, user, status, created, names=()):
+            record = dict(kind=kind, model="synthetic/"+kind, tokens=3, files=list(names), settled=status=="completed")
+            conn.execute("INSERT INTO jobs(id,user_id,mode,provider,status,progress,prompt_original,settings_json,created_at) "
+                         "VALUES(?,?,?,'polza',?,0,'synthetic',?,?)",
+                         (ident, user, jobs.MODES[kind], status, json.dumps(record), created))
+        for kind, (ident, ext, debit) in settled.items():
+            add(ident, kind, "A", "completed", "2026-01-01", [f"{ident}-0.{ext}"])
+            conn.execute("INSERT INTO token_ledger(id,user_id,delta,reason,meta_json,created_at) VALUES(?,?,?,'generation',?,?)",
+                         (kind+"-receipt", "A", debit, json.dumps({"jobId":ident}), "2026-01-01"))
+        for n in range(25):
+            add("pzs_"+format(n,"040x"), "video", "A", "completed", "2026-01-02")
+        add(active, "video", "A", "review", "2026-01-03")
+        add("pzs_"+"c"*40, "tts", "B", "completed", "2026-01-04")
+
+    with client() as c:
+        assert not {row["kind"] for row in c.get(BASE+"/history").json()["items"]} & settled.keys()
+        for group, kind in (("music","tts"), ("3d","3d")):
+            r=c.get(BASE+"/history",params={"workspace":group},headers={"X-IZO-Pending":pending_key})
+            assert r.status_code==200 and r.json()["accepted"] is True
+            locked, finished = r.json()["items"]
+            assert locked["id"]==active and locked["status"]=="review", locked
+            assert finished["id"]==settled[kind][0] and finished["settled"] and len(finished["files"])==1
+            path=BASE+"/file/"+finished["files"][0]
+            download=c.get(path)
+            assert download.status_code==200 and download.content==payloads[kind]
+            assert "private" in download.headers["Cache-Control"]
+            identity.update(legacy_user_id="B",internal_user_id="B")
+            assert c.get(path).status_code==404
+            identity.update(legacy_user_id="A",internal_user_id="A")
+        assert c.get(BASE+"/history",params={"workspace":"anything"}).status_code==422
+        assert c.get(BASE+"/history",params={"workspace":"music"},headers={"X-IZO-Studio-Owner":"B"}).status_code==409
+
+    with closing(main.db()) as conn:
+        assert [row[0] for row in conn.execute("SELECT delta FROM token_ledger WHERE user_id='A' ORDER BY delta")]==[-5,-3]
+    assert fake.sends==0 and identity["legacy_user_id"]=="A"

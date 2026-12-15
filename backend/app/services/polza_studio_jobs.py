@@ -153,8 +153,33 @@ def checkpoint(connect, owner, ident, state, *, debit=None, **changes):
         return read(conn, owner, ident)
 
 
-def history(connect, owner):
+HISTORY_GROUPS = {
+    "image": ("image",), "video": ("video",), "3d": ("3d",),
+    "music": ("music", "tts", "stt"), "tools": ("embedding", "classification", "chat"),
+}
+
+
+def history(connect, owner, group=None):
+    """Bound finished results per workspace, while retaining a global active job."""
+    if group is not None and group not in HISTORY_GROUPS:
+        raise HTTPException(422, "POLZA_STUDIO_HISTORY_GROUP")
+    base = "SELECT id FROM jobs WHERE user_id=? AND provider='polza' AND id GLOB 'pzs_*'"
+    order = " ORDER BY created_at DESC,id DESC"
     with closing(connect()) as conn:
-        keys = conn.execute("SELECT id FROM jobs WHERE user_id=? AND provider='polza' AND id GLOB 'pzs_*' "
-                            "ORDER BY created_at DESC LIMIT 25", (owner,)).fetchall()
+        if group is None:
+            keys = conn.execute(base + order + " LIMIT 25", (owner,)).fetchall()
+        else:
+            kinds = HISTORY_GROUPS[group]
+            markers = ",".join("?" for _ in kinds)
+            kind_sql = "CASE WHEN json_valid(settings_json) THEN json_extract(settings_json,'$.kind') END"
+            keys = conn.execute(
+                base + f" AND {kind_sql} IN ({markers})" + order + " LIMIT 25",
+                (owner, *kinds),
+            ).fetchall()
+            active = conn.execute(
+                base + " AND status IN ('processing','submitting','review')" + order + " LIMIT 1",
+                (owner,),
+            ).fetchone()
+            if active and active not in keys:
+                keys.insert(0, active)
         return [visible(read(conn, owner, key[0])) for key in keys]

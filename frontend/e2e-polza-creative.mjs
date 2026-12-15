@@ -29,8 +29,9 @@ await page.route('**/*', async route => {
       commands++
     }
     if (path.includes('/poll/')) polls++
+    if (path.endsWith('/history')) assert.ok(['music','3d'].includes(url.searchParams.get('workspace')))
     if (path.endsWith('-1.mp3') && commands === 1) await slowTrack.promise
-    const response = await route.fetch({url:'http://127.0.0.1:'+port+path, headers:{...req.headers(),'x-test-actor':actor}})
+    const response = await route.fetch({url:'http://127.0.0.1:'+port+path+url.search, headers:{...req.headers(),'x-test-actor':actor}})
     if (!response.ok()) errors.push([path,response.status()])
     // Lose the response after admission. Only a history lookup may recover the receipt.
     if (path.endsWith('/generate') && commands === 6) return route.abort()

@@ -77,7 +77,8 @@ function Workspace({kind,beginPreview,preview,onVideo,account,signIn,refresh,fra
     const epoch=mutation.current
     const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(recoveryKey?{'X-IZO-Pending':recoveryKey}:{})},cache:'no-store' as const}
     const read=async (path:string)=>{
-      const response=await fetch(root+path,options)
+      const suffix=path==='history'?'?workspace='+encodeURIComponent(kind):''
+      const response=await fetch(root+path+suffix,options)
       if(!response.ok){
         if(response.status===409||response.status===401)refreshLatest.current?.()
         throw Error()
