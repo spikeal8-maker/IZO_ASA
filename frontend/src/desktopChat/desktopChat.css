@@ -1,21 +1,21 @@
 .desktop-chat {
   --dc-sidebar-width: 292px;
   --dc-artifact-width: clamp(520px, 38vw, 720px);
-  --bg-app: #0e1116;
-  --bg-sidebar: #12171e;
-  --bg-chat: #10141a;
-  --surface: #181d25;
-  --surface-soft: #1d232d;
-  --surface-hover: #232a35;
-  --surface-selected: #222933;
-  --border: #2b3441;
-  --border-strong: #414c5c;
-  --text: #f3f5f7;
-  --text-secondary: #b5beca;
-  --text-muted: #87929f;
-  --brand: #c7f000;
-  --brand-2: #9fd400;
-  --brand-soft: rgba(199,240,0,.10);
+  --bg-app: #080d0a;
+  --bg-sidebar: #101612;
+  --bg-chat: #080d0a;
+  --surface: #111713;
+  --surface-soft: #172019;
+  --surface-hover: #202b23;
+  --surface-selected: #252e18;
+  --border: #303a34;
+  --border-strong: #48594c;
+  --text: #f0f5f2;
+  --text-secondary: #bcc9c0;
+  --text-muted: #a6b3ab;
+  --brand: #c9e429;
+  --brand-2: #b6d413;
+  --brand-soft: rgba(201,228,41,.10);
   --danger: #ff7787;
   --shadow: 0 20px 58px rgba(0,0,0,.38);
   --shadow-soft: 0 10px 30px rgba(0,0,0,.22);
@@ -338,3 +338,11 @@
   .dc-message-head > button { opacity: 1; }
 }
 @media(prefers-reduced-motion:reduce) { .desktop-chat * { scroll-behavior: auto !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
+
+.desktop-chat .dc-composer-area { max-height: 65dvh; overflow-y: auto }
+.desktop-chat .dc-composer-area > :is(.studio-quality,.pzs-inline,.sq-back) { width: min(860px,100%); margin: 0 auto 8px }
+.desktop-chat.theme-light .studio-quality {
+  --sq-accent: var(--brand); --sq-panel: var(--surface); --sq-edge: var(--border);
+  --sq-ink: var(--text); --sq-dim: var(--text-secondary); --sq-on: white;
+  color-scheme: light;
+}

@@ -1,12 +1,15 @@
 import { createPortal } from 'react-dom'
-import { ChevronDown, Clapperboard, Clock3, Film, History, Maximize, Play, RefreshCw, Sparkles } from 'lucide-react'
+import { Clapperboard, Clock3, Film, History, Maximize, Play, RefreshCw, Sparkles } from 'lucide-react'
 import type { Job, Offer } from '../PolzaStudio'
-import PolzaInputs from '../PolzaInputs'
+import PolzaInputs, { QualityPicker, type ModelPicker } from '../PolzaInputs'
 import './videoPanel.css'
 
 export type StudioRoute = {
   host: HTMLElement | null
   hasNative: boolean
+  picker: ModelPicker
+  prompt: string
+  write: (value: string) => void
   nativeLoading: boolean
   nativeFailed: boolean
   locked: boolean
@@ -80,27 +83,33 @@ export default function StudioVideoPanel(p: Props) {
   const refresh = <button type="button" className="sv-refresh" disabled={busy} title="Обновить список и историю"
     aria-label="Обновить список и историю" onClick={retry}><RefreshCw/></button>
   return <>
-    {(draftOnly || offers.length > 0 || message || pending || status) && <section className="pzs-workspace sv-panel">
-      {route.hasNative && offers.length > 0 && <div className="sv-switch" role="group" aria-label="Настройки генерации">
-        <button type="button" disabled={busy} aria-pressed={!show} onClick={() => route.choose(false)}>Ручные настройки</button>
-        <button type="button" disabled={busy} aria-pressed={show} onClick={() => route.choose(true)}>Готовые настройки</button>
-      </div>}
+    <section className="pzs-workspace sv-panel">
+      <QualityPicker {...route.picker}
+        tools={!message && refresh} disabled={busy || !!active || pending || route.nativeActive}
+        value={show ? selected?.model || '' : route.picker.value}
+        rows={[...route.picker.rows.map(row => ({...row, pick: (level?: ModelPicker['level']) => {
+          if (show) route.write(p.prompt)
+          route.choose(false)
+          row.pick(level)
+        }})), ...offers.map(item => ({
+          id: item.model, name: item.name, tokens: item.tokens,
+          price: (item.metered ? 'до ' : '') + item.tokens + ' ток.',
+          pick: () => {
+            if (!show) p.write(route.prompt)
+            route.choose(true)
+            if (item.model !== selected?.model) p.change(item.model)
+          },
+        }))]}/>
       {draftOnly && <>
-        <div className="sv-heading"><label htmlFor="sv-model">Модель</label>{!message && refresh}</div>
+        {!route.hasNative && <><div className="sv-heading"><label htmlFor="sv-model">Модель</label></div>
         <div className="sv-model phone-video-model"><select id="sv-model" value="" disabled>
           <option value="">{unavailable ? 'Не загружена' : loading ? 'Загрузка…' : route.locked ? 'Требуется другой тариф' : 'Нет доступных моделей'}</option>
-        </select></div>
+        </select></div></>}
         {prompt}
-        {!message && !loading && !route.locked && <small>Для этого режима пока нет доступных моделей.</small>}
+        {!message && !loading && !route.locked && !route.hasNative && <small>Для этого режима пока нет доступных моделей.</small>}
         <button type="button" className="sv-draft-action" disabled><Sparkles/>Создать видео</button>
       </>}
       {show && !!offers.length && <>
-        <div className="sv-heading"><label htmlFor="sv-model">Модель</label>{!message && refresh}</div>
-        <div className="sv-model"><select id="sv-model" value={selected?.model || ''} disabled={busy || (!!selected && offers.length === 1)}
-          onChange={event => { route.choose(true); p.change(event.target.value) }}>
-          {!selected && <option value="" disabled>Выберите доступную модель</option>}
-          {offers.map(item => <option key={item.model} value={item.model}>{item.name}</option>)}
-        </select>{(offers.length > 1 || !selected) && <ChevronDown/>}</div>
         {!selected && prompt}
         {selected && <>
           <div className="sv-spec">{settings(selected)}</div>
@@ -118,8 +127,7 @@ export default function StudioVideoPanel(p: Props) {
       {message && <div className="sv-retry"><span role="alert">{message}</span>
         <button type="button" onClick={retry} disabled={busy}><RefreshCw/>Повторить</button>
       </div>}
-      {!message && !show && status && refresh}
-    </section>}
+    </section>
     {route.host && !!p.jobs.length && createPortal(<section className="sv-history" aria-label="Мои ролики">
       <header><History/>Мои ролики<span>{p.jobs.length}</span></header>
       <div>{p.jobs.map(job => {

@@ -398,6 +398,7 @@ export default function NewStudio(): ReactElement {
   const formatRef = useRef<HTMLDivElement>(null)
   const [quality, setQuality] = useState(initialStudioDraft.quality || 'fast')
   const [proMode, setProMode] = useState(false)
+  const [pickedImage, setPickedImage] = useState({ owner: '', id: '' })
   const [proModelChoices, setProModelChoices] = useState<Partial<Record<ModelModeKey, string>>>({})
   const [proModelDetails, setProModelDetails] = useState<Partial<Record<ModelModeKey, string>>>({})
   const [studioModelSort, setStudioModelSort] = useState<StudioModelSort>('tokens-asc')
@@ -1068,7 +1069,7 @@ export default function NewStudio(): ReactElement {
   }
 
   async function generate(mode: StudioMode) {
-    if (inFlightRef.current || isSubmitting || jobActive) return
+    if (externalImage || inFlightRef.current || isSubmitting || jobActive) return
     const textPrompt = prompts.text.trim()
     const i2iPrompt = prompts.i2i.trim()
     const editPrompt = prompts.edit.trim()
@@ -1461,6 +1462,8 @@ export default function NewStudio(): ReactElement {
   const historyIsFeed = ownHistory.length === 0 && feedFallback.length > 0
   const selectedResolution = RESOLUTION_PRESETS.find((p) => p.id === resolutionId) || RESOLUTION_PRESETS[0]
   const studioMode: StudioMode = tab === 'i2i' ? 'i2i' : tab === 'edit' ? 'edit' : tab === 'paint' ? 'paint' : 'text'
+  const pickerOwner = studioMode === 'text' && authStatus === 'authed' ? me?.internal_user_id || '' : ''
+  const externalImage = pickerOwner && pickedImage.owner === pickerOwner ? pickedImage.id : ''
   const isI2IStudio = studioMode === 'i2i'
   const isEditStudio = studioMode === 'edit'
   const isPaintStudio = studioMode === 'paint'
@@ -2668,7 +2671,7 @@ export default function NewStudio(): ReactElement {
           </div>
         </section>
 
-        {!isEditStudio && !isPaintStudio && <section className="form-section style-section">
+        {!externalImage && !isEditStudio && !isPaintStudio && <section className="form-section style-section">
           <div className="section-title">
             <h2>Стиль</h2>
             <span>{I2I_STYLES.length} стилей</span>
@@ -2701,7 +2704,7 @@ export default function NewStudio(): ReactElement {
           </div>
         </section>}
 
-        <section className="form-section format-section">
+        {!externalImage && <section className="form-section format-section">
           <div className="section-title">
             <h2>Формат</h2>
           </div>
@@ -2754,21 +2757,28 @@ export default function NewStudio(): ReactElement {
             </button>
           </div>
           {formatAutoNotice && <div className="format-auto-note">{formatAutoNotice}</div>}
-        </section>
-        {studioMode === 'text' && authStatus === 'authed' && mediaStudio('image')}
-        {studioMode === 'text' && authStatus === 'authed' && me?.internal_user_id && <PolzaImageOffer key={me.internal_user_id} account={me.internal_user_id} prompt={prompts.text} disabled={isSubmitting || jobActive} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }} onAccepted={(created) => { setJobMode('text'); setHistoryVideoPreview(null); setResultUrl(undefined); setResultSource(undefined); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />}
-        <section className="form-section quality-section">
+        </section>}
+        {pickerOwner ? <section className="form-section quality-section">
+          <PolzaImageOffer key={pickerOwner} account={pickerOwner} prompt={prompts.text} disabled={isSubmitting || jobActive}
+            picker={{ id:'image-model', value:currentStudioModel.id, level:selectedQuality, external:externalImage,
+              switchTo:id=>setPickedImage({owner:pickerOwner,id}),
+              preferred:userModelChoices[currentModelMode],
+              extra:selectableStudioModels.filter(m=>!accessibleStudioModelIds.has(m.id)).map(m=>
+                <a className="studio-model-row locked" key={m.id} href="/profile/tariffs">{publicModel(m.label)} · {studioUpgradePlanLabel(m.requiredPlans,m.requiredPlanLabels)}</a>),
+              rows:selectableStudioModels.filter(m=>accessibleStudioModelIds.has(m.id) && m.available!==false && userModelVisibility[currentModelMode]?.[m.id]!==false).map(m=>({
+                id:m.id, name:publicModel(m.label), tokens:tokenCostForModel(m), description:formatSummaryForModel(m),
+                pick:level=>{setPickedImage({owner:pickerOwner,id:''}); setProMode(true); if(level)setQuality(level); selectStudioModel(m)},
+              })) }}
+            refresh={()=>void refreshAuthStateV2()} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }}
+            onAccepted={(created) => { setJobMode('text'); setHistoryVideoPreview(null); setResultUrl(undefined); setResultSource(undefined); setJob({ ...created, status: 'queued' }); setPreviewByMode((current) => ({ ...current, text: { kind: 'empty' } })); setNotice(''); setInspectPreview(null) }} />
+        </section> : <section className="form-section quality-section">
           <div className="section-title studio-model-title">
             <div className="studio-model-heading">
               <h2>Качество</h2>
               {effectiveProMode && <span>{currentModeAccess?.label || studioTitle}</span>}
             </div>
-            <button
-              className={`pro-button quality-pro-toggle${effectiveProMode ? ' active' : ''}`}
-              type="button"
-              aria-pressed={effectiveProMode}
-              onClick={() => setProMode((value) => !value)}
-            >
+            <button type="button" className={`pro-button quality-pro-toggle${effectiveProMode ? ' active' : ''}`}
+              aria-pressed={effectiveProMode} onClick={() => setProMode((value) => !value)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="m4 19 1.4-11 4.4 4.4L12 5l2.2 7.4L18.6 8 20 19H4Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
               </svg>
@@ -2783,12 +2793,7 @@ export default function NewStudio(): ReactElement {
                 const qualityTokens = tokenCostForModel(qualityModel)
                 const qualityTokenKind = imageTokenVisualKind(qualityModel)
                 return (
-                  <button
-                    key={q.id}
-                    className={`quality-button${quality === q.id ? ' active' : ''}`}
-                    type="button"
-                    onClick={() => selectQualityPreset(qualityId)}
-                  >
+                  <button type="button" key={q.id} className={`quality-button${quality === q.id ? ' active' : ''}`} onClick={() => selectQualityPreset(qualityId)}>
                     <span className="quality-label">{q.label}</span>
                     <span className="quality-model-name">{publicModel(qualityModel.label)}</span>
                     <span className={`quality-token-cost ${tokenVisualClass(qualityTokenKind)}`} title={tokenVisualLabel(qualityTokenKind)}>{qualityTokens} ток.</span>
@@ -2829,15 +2834,10 @@ export default function NewStudio(): ReactElement {
                 const available = accessibleStudioModelIds.has(model.id)
                 const info = modelPublicInfo(model)
                 return (
-                  <button
-                    type="button"
-                    key={`${currentModelMode}-${model.id}`}
+                  <button type="button" role="option" key={`${currentModelMode}-${model.id}`}
                     className={`studio-model-row${active ? ' active' : ''}${available ? '' : ' unavailable'}`}
                     onClick={() => available ? selectStudioModel(model) : window.location.assign('/profile/tariffs')}
-                    aria-selected={active && available}
-                    title={available ? 'Выбрать модель' : 'Выбрать тариф'}
-                    role="option"
-                  >
+                    aria-selected={active && available} title={available ? 'Выбрать модель' : 'Выбрать тариф'}>
                     <span className="studio-model-main"><strong>{publicModel(model.label)}</strong><small>{info.strengths.slice(0, 2).join(' · ')}</small></span>
                     <span className={`studio-model-cost ${available ? tokenVisualClass(imageTokenVisualKind(model)) : ''}`} title={available ? tokenVisualLabel(imageTokenVisualKind(model)) : undefined}><b>{available ? `${tokenCostForModel(model)} ток.` : studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</b><small>{formatSummaryForModel(model)}</small></span>
                   </button>
@@ -2846,16 +2846,16 @@ export default function NewStudio(): ReactElement {
             </div>
             </>
           )}
-        </section>
+        </section>}
 
         {notice && <div className="iv3-notice" role="alert">{studioMessage(notice)}</div>}
 
-        <button className={`generate-button${isSubmitting || jobActive ? ' is-generating' : ''}`} type="button" disabled={isSubmitting || jobActive} onClick={() => generate(studioMode)}>
+        {!externalImage && <button className={`generate-button${isSubmitting || jobActive ? ' is-generating' : ''}`} type="button" disabled={isSubmitting || jobActive} onClick={() => generate(studioMode)}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9-1.9 4.9-1.9-4.9-4.8-1.9 4.8-1.9L12 3.5Z" fill="currentColor" />
           </svg>
           {jobActive || isSubmitting ? generatingLabel : <>{generateLabel}<span className={`generate-token-cost ${tokenVisualClass(imageTokenVisualKind(currentStudioModel))}`} title={tokenVisualLabel(imageTokenVisualKind(currentStudioModel))}>{currentStudioTokenCost} ток.</span></>}
-        </button>
+        </button>}
       </aside>
       )} />
 
@@ -3663,7 +3663,7 @@ export default function NewStudio(): ReactElement {
             <p>Выберите способ работы с изображением.</p>
           )}
         </div>
-        {view === 'tabs' && (tab === 'text' || tab === 'i2i' || tab === 'edit' || tab === 'paint') && (
+        {!externalImage && view === 'tabs' && (tab === 'text' || tab === 'i2i' || tab === 'edit' || tab === 'paint') && (
           <button className={`mobile-bottom-cta${isSubmitting || jobActive ? ' is-generating' : ''}`} type="button" disabled={isSubmitting || jobActive} onClick={() => generate(studioMode)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9-1.9 4.9-1.9-4.9-4.8-1.9 4.8-1.9L12 3.5Z" fill="currentColor" />

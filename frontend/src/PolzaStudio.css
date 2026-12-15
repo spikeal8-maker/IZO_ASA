@@ -12,3 +12,56 @@
 .pzs-inline article{border-top:1px solid #434450;padding:8px 0}
 .pzs-inline [role=alert]{color:#ffbfa8}
 @media(max-width:600px){.pzs-inline textarea{font-size:16px}.pzs-inline{max-height:70dvh}}
+
+.studio-quality {
+  --sq-accent:#c9e429; --sq-panel:#101612; --sq-edge:#35413a; --sq-ink:#f0f5f2; --sq-dim:#adbbb1; --sq-on:#111608;
+  display:grid; grid-template-columns:minmax(0,1fr); gap:9px; width:100%; min-width:0;
+  color:var(--sq-ink); color-scheme:dark; line-height:1.35; font-size:14px; margin-block:8px;
+}
+.phone-content .studio-quality {
+  --sq-accent:#dfa6ff; --sq-panel:#15131e; --sq-edge:#3c3748; --sq-ink:#f7f5ff; --sq-dim:#c1bace; --sq-on:#241032;
+}
+.studio-quality,.studio-quality * { box-sizing:border-box; min-width:0 }
+.studio-quality .sq-title,.studio-quality .sq-current { display:flex; align-items:center; gap:8px }
+.studio-quality .sq-title strong { margin-right:auto; font-size:15px; font-weight:650 }
+.studio-quality .sq-title button,.studio-quality .sq-levels button,.studio-quality .sq-list :is(select,input),button.sq-back {
+  font:inherit; border:1px solid var(--sq-edge,#484451); background:var(--sq-panel,#15151a); border-radius:11px;
+  color:var(--sq-ink,#fff); cursor:pointer; padding:8px 11px; height:auto; min-height:36px;
+}
+.studio-quality .sq-title button.sq-pro { font-size:13px; font-weight:650; color:var(--sq-accent); padding-inline:13px }
+.studio-quality .sq-title .sq-refresh { font-size:20px; line-height:1; padding:4px; width:36px; border:0; background:transparent }
+.studio-quality .sq-levels { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+.studio-quality .sq-levels button {
+  display:grid; grid-template-columns:minmax(0,1fr); align-content:center; gap:5px;
+  padding:12px 4px; text-align:center; font-size:13px; letter-spacing:normal; line-height:1.3;
+}
+.studio-quality .sq-levels :is(span,em) {
+  display:block; font-size:12px; font-weight:500; line-height:1.35; font-style:normal;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--sq-dim);
+}
+.studio-quality .sq-levels button[aria-pressed=true] { border-color:var(--sq-accent); background:var(--sq-accent); color:var(--sq-on) }
+.studio-quality .sq-levels button[aria-pressed=true] :is(span,em,b) { color:inherit }
+.studio-quality .sq-title button[aria-expanded=true],.studio-quality button:enabled:hover { border-color:var(--sq-accent) }
+.studio-quality :is(button,input,select):focus-visible { outline:2px solid var(--sq-accent); outline-offset:1px }
+.studio-quality button:disabled { opacity:.64; cursor:default }
+.studio-quality .sq-current { flex-wrap:wrap; justify-content:space-between; font-size:13px; overflow-wrap:anywhere }
+.studio-quality .sq-current span { flex:1 1 50%; font-weight:600 }
+.studio-quality .sq-current b { color:var(--sq-accent); font-variant-numeric:tabular-nums }
+.studio-quality .sq-current small { flex:1 1 100%; color:var(--sq-dim); line-height:1.45 }
+.studio-quality .sq-list:not([hidden]) { display:grid; gap:6px; grid-template-columns:minmax(0,1fr) }
+.studio-quality .sq-list[hidden] { display:none }
+.studio-quality .sq-list :is(select,input) { width:100%; padding:6px; text-overflow:ellipsis; outline-offset:1px }
+.studio-quality .sq-list option { padding:9px; border-radius:6px; white-space:normal; overflow-wrap:anywhere }
+.studio-quality .sq-list option:checked { color:var(--sq-on); background:var(--sq-accent) }
+.studio-quality .sq-list select:disabled { opacity:1; color:var(--sq-ink) }
+.studio-quality .sq-list input { cursor:text; padding:10px 12px }
+.studio-quality.sq-compact { gap:6px }
+.studio-quality.sq-compact .sq-levels button { padding:7px 4px }
+.pzs-inline.sq-action { border:none; margin:4px auto; padding:4px 0; background:transparent; color:inherit }
+.sq-action .pzs-submit { width:100%; background:#c9e429; color:#111608; margin:8px 0; min-height:46px }
+.phone-content .sq-action .pzs-submit { color:white; background:linear-gradient(110deg,#b635ef,#7547f4) }
+button.sq-back { display:block }
+@media(max-width:600px) {
+  .studio-quality .sq-list :is(select,input) { font-size:16px }
+  .studio-quality .sq-levels button { min-height:42px; font-size:12px }
+}

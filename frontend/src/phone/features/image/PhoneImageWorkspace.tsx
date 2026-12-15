@@ -1,6 +1,6 @@
 import { readPhoneDraft, writePhoneDraft } from '../../core/accountDraft.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import PolzaStudio from '../../../PolzaStudio'
+import { QualityPicker } from '../../../PolzaInputs'
 import PolzaImageOffer from '../../../studio/PolzaImageOffer'
 import type { GenerationContract } from '../../../runtimeContracts'
 import { waitForPhoneJob } from '../../core/jobs.ts'
@@ -97,6 +97,8 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
   const [outpaint, setOutpaint] = useState<PhoneOutpaint>({ left: 0, right: 256, top: 0, bottom: 0 })
   const [catalog, setCatalog] = useState<{ mode: PhoneImageMode; models: PhoneImageModel[]; locked: PhoneImageModel[] } | null>(null)
   const [modelId, setModelId] = useState(saved.modelId || 'server:local_flux_klein')
+  const [picked, setPicked] = useState({ account: accountId, id: '' })
+  const external = picked.account === accountId && tab === 'describe' && !offline ? picked.id : ''
   useEffect(()=>saveFlow('phone-image', accountId, {tab, ratio, tier, styleId, modelId}),[accountId, tab, ratio, tier, styleId, modelId])
   const [result, setResult] = useState('')
   const [resultId, setResultId] = useState('')
@@ -127,7 +129,7 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
     const apply = (access: PhoneImageCatalogue) => {
       if (controller.signal.aborted) return
       const row = access.modes?.[activeMode]
-      const values = Array.isArray(row?.models) ? row.models : []
+      const values = Array.isArray(row?.models) ? row.models.filter(item=>item && item.available !== false) : []
       const locked = (Array.isArray(row?.publishedModels) ? row.publishedModels : []).filter((entry) => entry.available === false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels))
       setCatalog({ mode: activeMode, models: values, locked })
       const preferred = values.find((item) => item.id === row?.presets?.fast)
@@ -155,6 +157,12 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
 
   const models = catalog?.mode === activeMode ? catalog.models : []
   const model = models.find((item) => item.id === modelId) || models[0]
+  const switchTo = (id: string) => setPicked({ account: accountId, id })
+  const picker = {
+    id: 'image-model', external, switchTo, value: model?.id || '', disabled: busy || paidBusy || offline,
+    rows: models.map(item => ({id:item.id, name:publicModel(item.label), tokens:item.tokenHint,
+      pick:()=>{switchTo('');setModelId(item.id)}})),
+  }
   const selectedSize = sizes[ratio][tier]
   const tierAvailable = (value: Tier) => !!model && (!model.supportedResolutionIds?.length || model.supportedResolutionIds.includes(sizes[ratio][value][0]))
   const style = I2I_STYLES.find((item) => item.id === styleId)
@@ -175,7 +183,7 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
   }
 
   const generate = async () => {
-    if (!model || activeRequest.current) return
+    if (external || !model || activeRequest.current) return
     const mode = editorMode()
     const promptRequired = mode !== 'remove_background' && mode !== 'outpaint'
     if ((promptRequired && !prompt.trim()) || busy || offline) { if (promptRequired && !prompt.trim()) setError('Опишите, что нужно создать или изменить.'); return }
@@ -212,12 +220,12 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
 
       <input ref={fileRef} hidden multiple type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { try { const added = await Promise.all(Array.from(event.target.files || []).slice(0, 4 - sources.length).map(fileToPhoneImage)); setSources((value) => [...value, ...added].slice(0, 4)); setTab('edit') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } event.target.value = '' }} />
       {tab === 'edit' && <PhoneImageEditor tool={editorTool} setTool={setEditorTool} source={sources[0]} faceStrength={faceStrength} setFaceStrength={setFaceStrength} mask={mask} setMask={setMask} outpaint={outpaint} setOutpaint={setOutpaint} />}
-      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('image.prompt', accountId, event.target.value) }} /><button type="button" disabled={!model || busy || paidBusy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button></div>
+      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('image.prompt', accountId, event.target.value) }} />{!external && <button type="button" disabled={!model || busy || paidBusy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button>}</div>
       {error && <div className="phone-image-error">{studioMessage(error)}<button type="button" aria-label="Закрыть" onClick={() => setError('')}><X /></button></div>}
       {notice && <div className="phone-image-notice">{notice}<button type="button" aria-label="Закрыть уведомление" onClick={() => setNotice('')}><X /></button></div>}
 
-      {tab === 'describe' && !offline && <PolzaStudio kind="image" account={accountId} />}
-      {tab === 'describe' && (!offline || paidBusy) && accountId && <PolzaImageOffer
+      {tab === 'describe' && (!offline || paidBusy) && accountId ? <PolzaImageOffer
+        picker={picker}
         key={accountId}
         account={accountId}
         layout="phone"
@@ -234,13 +242,12 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
           if (!lifetime.current?.signal.aborted) setPaidBusy(value)
         }}
         onAccepted={acceptPaidImage}
-      />}
-      <section className="phone-image-options"><h2>Формат и качество</h2><div className="phone-image-ratios">{(['1:1', '9:16', '16:9', '3:2'] as Ratio[]).map((value) => <button className={ratio === value ? 'active' : ''} type="button" key={value} onClick={() => setRatio(value)}>{value}</button>)}</div><div className="phone-image-tiers">{(['SD', 'HD', 'Full HD', '4K'] as Tier[]).map((value) => <button className={tier === value ? 'active' : ''} disabled={!tierAvailable(value)} type="button" key={value} onClick={() => setTier(value)}><b>{value === 'Full HD' ? 'FHD' : value}</b><small>{sizes[ratio][value][1]}×{sizes[ratio][value][2]}</small></button>)}</div>
-        <label>Модель<select disabled={!model} value={model?.id || ''} onChange={(event) => setModelId(event.target.value)}>{models.length ? models.map((item) => <option value={item.id} key={item.id}>{publicModel(item.label)}</option>) : <option value="">Нет моделей</option>}</select><small>{!model ? '' : model.provider === 'comfyui' ? 'Базовая модель ИЗО АСА на этом сервере' : 'Расширенная модель для особых задач'}</small></label>
+      /> : <QualityPicker {...picker}/>}
+      <section className="phone-image-options">{!external && <><h2>Формат и разрешение</h2><div className="phone-image-ratios">{(['1:1', '9:16', '16:9', '3:2'] as Ratio[]).map((value) => <button className={ratio === value ? 'active' : ''} type="button" key={value} onClick={() => setRatio(value)}>{value}</button>)}</div><div className="phone-image-tiers">{(['SD', 'HD', 'Full HD', '4K'] as Tier[]).map((value) => <button className={tier === value ? 'active' : ''} disabled={!tierAvailable(value)} type="button" key={value} onClick={() => setTier(value)}><b>{value === 'Full HD' ? 'FHD' : value}</b><small>{sizes[ratio][value][1]}×{sizes[ratio][value][2]}</small></button>)}</div></>}
         {catalog?.mode === activeMode && catalog.locked.map((entry) => <a className="phone-image-locked-model" key={entry.id} href="/profile/tariffs"><b>{publicModel(entry.label)}</b><small>{studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)}</small></a>)}
       </section>
 
-      <section className="phone-image-styles"><h2>Стиль</h2><div><button className={!styleId ? 'active none' : 'none'} type="button" onClick={() => setStyleId('')}><Check /><span>Нет</span></button>{I2I_STYLES.map((item) => <button className={styleId === item.id ? 'active' : ''} type="button" key={item.id} onClick={() => setStyleId(item.id)}><img src={item.preview.female} alt="" /><span>{styleShortLabel(item, 'ru')}</span></button>)}</div></section>
+      {!external && <section className="phone-image-styles"><h2>Стиль</h2><div><button className={!styleId ? 'active none' : 'none'} type="button" onClick={() => setStyleId('')}><Check /><span>Нет</span></button>{I2I_STYLES.map((item) => <button className={styleId === item.id ? 'active' : ''} type="button" key={item.id} onClick={() => setStyleId(item.id)}><img src={item.preview.female} alt="" /><span>{styleShortLabel(item, 'ru')}</span></button>)}</div></section>}
       {tab === 'describe' && <section className="phone-image-templates"><h2>Шаблоны</h2><div>{T2I_TEMPLATES.slice(0, 12).map((item) => <button type="button" key={item.id} onClick={() => setPrompt(item.prompt)}><b>{item.name}</b><span>{item.prompt.slice(0, 90)}…</span></button>)}</div></section>}
       {history.length > 0 && <section className="phone-image-history"><h2>История</h2><div>{history.map((item) => <button type="button" key={item.id} style={{ aspectRatio: item.width > 0 && item.height > 0 ? `${item.width}/${item.height}` : '1' }} onClick={() => { setResult(item.url); setResultId(item.id); setViewer(false); document.querySelector('.phone-image-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }) }}><img src={item.thumbnailUrl} alt="Открыть изображение из истории" /></button>)}</div></section>}
     </div>

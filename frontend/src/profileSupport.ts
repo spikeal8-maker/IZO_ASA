@@ -433,13 +433,16 @@ export function studioMessage(value: unknown, fallback = 'Не удалось в
 
 export function videoCatalogue<T extends { modes: object }>(value: T): T {
   if (!value?.modes || typeof value.modes !== 'object' || Array.isArray(value.modes)) throw Error()
-  for (const list of Object.values(value.modes)) {
-    if (!Array.isArray(list)) throw Error()
-    for (const model of list) {
-      if (!model || typeof model.name !== 'string' || typeof model.id !== 'string') throw Error()
-      if (model.available === false) continue
-      if (![model.supportedDurations, model.supportedAspectRatios, model.supportedResolutions].every(Array.isArray)) throw Error()
-    }
-  }
-  return value
+  let invalid = false
+  let count = 0
+  const modes = Object.fromEntries(Object.entries(value.modes).map(([key, list]) => {
+    if (!Array.isArray(list)) { invalid = true; return [key, []] }
+    const rows = list.filter(model => model && typeof model.name === 'string' && typeof model.id === 'string'
+      && (model.available === false || [model.supportedDurations, model.supportedAspectRatios, model.supportedResolutions].every(Array.isArray)))
+    if (rows.length !== list.length) invalid = true
+    count += rows.length
+    return [key, rows]
+  }))
+  if (invalid && !count) throw Error()
+  return { ...value, modes }
 }

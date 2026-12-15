@@ -127,6 +127,8 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
   const submitting = useRef(false)
   const [error, setError] = useState('')
   const [modelOpen, setModelOpen] = useState(false)
+  const [single, setSingle] = useState<{owner?: string; id: string}>({id:''})
+  const singleId = !offline && accountId && single.owner === accountId ? single.id : ''
   const [recording, setRecording] = useState(false)
   const [polzaEnabled, setPolzaEnabled] = useState(false)
   const [polzaModel, setPolzaModel] = useState('')
@@ -389,7 +391,18 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
 
     {error && <div className="phone-chat-error" role="status">{studioMessage(error)}<button type="button" aria-label="Закрыть сообщение" onClick={() => setError('')}><X /></button></div>}
     <footer className="phone-chat-composer">
-      {!offline && <PolzaStudio kind="tools" account={accountId}/>}
+      {!offline && <PolzaStudio kind="tools" account={accountId} picker={{
+        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}),
+        disabled:busy || recording || polzaVoice.busy,
+        rows:models.filter(item=>item.available!==false).map(item=>({
+          id:item.id, name:publicModel(item.name),
+          tokens:item.usageBased ? item.retailPerMillionProductTokens : item.tokenCost,
+          price:item.usageBased ? 'По расходу' : item.tokenKind==='free' ? 'Бесплатно' : undefined,
+          description:item.contextChars ? 'Контекст · ' + item.contextChars.toLocaleString('ru') + ' знаков' : '',
+          pick:()=>{setSingle({id:''}); if (item.id !== modelId) void selectModel(item)},
+        })),
+      }}/>}
+      {singleId ? <button className="sq-back" type="button" onClick={()=>setSingle({id:''})}>Вернуться в диалог</button> : <>
       {images.length > 0 && <div className="phone-chat-attachments">{images.map((src, index) => <span key={`${src.slice(-20)}-${index}`}><img src={src} alt="Вложение" /><button type="button" aria-label="Убрать изображение" onClick={() => setImages((value) => value.filter((_, itemIndex) => itemIndex !== index))}><X /></button></span>)}</div>}
       <textarea ref={inputRef} value={text} rows={1} maxLength={4000} placeholder="Сообщение…" onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void submit() } }} />
       <div className="phone-chat-composer-row">
@@ -421,6 +434,7 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
           </div>
         </div>
       )}
+    </>}
     </footer>
 
     {modelOpen && <div className="phone-chat-sheet-backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget) setModelOpen(false) }}><section className="phone-chat-model-sheet" role="dialog" aria-modal="true" aria-label="Модель чата"><header><div><small>Доступность и контекст</small><b>Модель чата</b></div><button type="button" aria-label="Закрыть" onClick={() => setModelOpen(false)}><X /></button></header>{models.filter((model) => model.available !== false || chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)).map((model) => <button className={`${model.id === modelId ? 'active ' : ''}${model.available === false ? 'unavailable' : ''}`.trim()} type="button" key={model.id} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void selectModel(model)}><span><b>{publicModel(model.name)}</b><small>{model.available === false ? chatUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels) : 'Доступна'} · контекст {Math.round(model.contextChars / 1000)} тыс.</small></span>{model.id === modelId && <Check />}</button>)}</section></div>}

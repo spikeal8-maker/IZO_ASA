@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import PolzaStudio, { type StudioPicker } from '../PolzaStudio'
 import type { GenerationContract } from '../runtimeContracts'
 import { DEFAULT_POLZA_IMAGE, POLZA_IMAGE_MODELS, fetchPolzaQuote, forgetPolzaAttempt, isPolzaImageModel,
   readPolzaAttempt, reservePolzaAttempt, submitPolzaImage, type LockedPolzaOffer, type PolzaImageModel, type PolzaQuote } from './polzaImageOfferApi'
 
 type Props = {
+  picker: StudioPicker
+  refresh?: () => void
   account: string
   prompt: string
   disabled: boolean
@@ -14,9 +17,10 @@ type Props = {
   ownerSignal?: AbortSignal
 }
 
-export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout, ownerSignal }: Props): ReactElement | null {
+export default function PolzaImageOffer({ picker, refresh, account, prompt, disabled, onBusy, onAccepted, tryAcquire, layout, ownerSignal }: Props): ReactElement | null {
   const [offers, setOffers] = useState<Partial<Record<PolzaImageModel, PolzaQuote | LockedPolzaOffer>>>({})
-  const [chosen, setChosen] = useState<PolzaImageModel | null>(null)
+  const switchTo = useRef(picker.switchTo)
+  useLayoutEffect(() => { switchTo.current = picker.switchTo }, [picker.switchTo])
   const [pendingModel, setPendingModel] = useState<PolzaImageModel | null>(null)
   const modelIds = Object.keys(POLZA_IMAGE_MODELS) as PolzaImageModel[]
   const offered = modelIds.filter(id => 'quote' in (offers[id] ?? {}))
@@ -24,11 +28,10 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
     const offer = offers[id]
     return offer && 'requiredPlanLabels' in offer ? [{ id, offer }] : []
   })
-  const model = pendingModel ?? chosen ?? offered[0] ?? DEFAULT_POLZA_IMAGE
+  const model = pendingModel ?? (isPolzaImageModel(picker.external) ? picker.external : DEFAULT_POLZA_IMAGE)
   const offer = offers[model]
   const quote = offer && 'quote' in offer ? offer : null
   const pending = pendingModel !== null
-  const [open, setOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
@@ -49,6 +52,7 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
       if (!controller.signal.aborted && !ownerSignal?.aborted) {
         const previous = readPolzaAttempt(account)
         setPendingModel(previous ? previous.model ?? DEFAULT_POLZA_IMAGE : null)
+        if (previous) switchTo.current(previous.model ?? DEFAULT_POLZA_IMAGE)
       }
     }).catch(() => undefined)
     const models = Object.keys(POLZA_IMAGE_MODELS) as PolzaImageModel[]
@@ -58,7 +62,6 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
       void fetchPolzaQuote(signal, id).catch(() => null).then(value => {
         if (controller.signal.aborted || ownerSignal?.aborted) return
         setOffers(previous => ({ ...previous, [id]: value ?? undefined }))
-        if (value && 'quote' in value) setChosen(previous => previous ?? id)
       })
     }
     return () => controller.abort()
@@ -110,29 +113,24 @@ export default function PolzaImageOffer({ account, prompt, disabled, onBusy, onA
       <b>{POLZA_IMAGE_MODELS[id]}</b><small>Доступна на тарифе: {offer.requiredPlans.map((plan) => offer.requiredPlanLabels[plan]).join(', ')} · Выбрать тариф</small>
     </a>)}
   </section> : null
-  if (!offered.length && !pending && !notice) return lockedRows
-  return (<>
-    {lockedRows}
-    <section className={layout === 'phone' ? 'phone-image-prompt phone-image-paid' : 'form-section'} aria-label={pending ? "Проверка предыдущего запроса" : "Генерация изображений"}>
-      <button className="pro-button" type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        Дополнительные модели
+  const quoted = isPolzaImageModel(picker.external)
+  return <PolzaStudio kind="image" account={account} refresh={refresh} picker={{
+    ...picker, disabled: disabled || busy || pending, imagePrompt: prompt,
+    refreshQuotes: () => setRun(value => value + 1),
+    extra: <>{picker.extra}{lockedRows}</>,
+    rows: [...picker.rows, ...offered.map(id => {
+      const current = offers[id]
+      return { id, name: POLZA_IMAGE_MODELS[id], tokens: current && 'quote' in current ? current.tokens : undefined,
+        description: '1024 × 1024 · до 1200 символов', pick: () => { setNotice(''); picker.switchTo(id) } }
+    })],
+  }}>
+    {quoted && <div className="pzs-inline sq-action" aria-label={pending ? 'Проверка предыдущего запроса' : 'Генерация изображений'}>
+      <small>{POLZA_IMAGE_MODELS[model]} · 1024 × 1024 · одна строка до 1200 символов</small>
+      {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
+      <button className="pzs-submit" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
+        {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : quote ? 'Создать изображение · ' + quote.tokens + ' ток.' : 'Обновите модели'}
       </button>
-      {open && <>
-        {!pending && (offered.length > 1 || (!quote && offered.length > 0)) && <label>Модель изображения
-          <select aria-label="Модель изображения" value={quote ? model : ""} disabled={disabled || busy}
-            onChange={(event) => { if (isPolzaImageModel(event.target.value) && offered.includes(event.target.value)) setChosen(event.target.value) }}>
-            {!quote && <option value="" disabled>Выберите доступную модель</option>}
-            {offered.map(id => <option key={id} value={id}>{POLZA_IMAGE_MODELS[id]}</option>)}
-          </select>
-        </label>}
-        {(pending || (quote && offered.length === 1)) && <p>Модель: {POLZA_IMAGE_MODELS[model]}</p>}
-        {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
-        <button className="pro-button" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
-          {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : 'Создать изображение'}
-        </button>
-        {!prompt.trim() && <p>Введите описание изображения выше.</p>}
-        {notice && <p role="status">{notice}</p>}
-      </>}
-    </section>
-  </>)
+      {notice && <p role="status">{notice}</p>}
+    </div>}
+  </PolzaStudio>
 }

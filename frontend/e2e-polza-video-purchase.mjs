@@ -51,6 +51,7 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
     if(p==='/api/auth/capabilities-v2') return route.fulfill({json:{password_login_available:true,email_otp_available:true,bot_login:{}}})
     if(p==='/api/me-v2'||p==='/api/auth/session/refresh-v2') return guest
       ? route.fulfill({status:401,json:{detail:'guest'}}):route.fulfill({json:me})
+    if(p.startsWith('/api/polza/studio/')) return route.fulfill({json:{items:[]}})
     if(p==='/api/phone/v1/platform') return route.fulfill({json:platform})
     if(p==='/api/video/config' && state.configBroken) return route.fulfill({status:500,json:{detail:'fixture'}})
     if(p==='/api/video/config') return route.fulfill({json:{modes:{text_to_video:mixed?(lockedMix?[locked,legacy,planLocked]:[legacy]):[],image_to_video:lockedImageMode?(verifiedLockedOnly?[lockedImage,planLockedImage]:[lockedImage]):[],first_last_frame:[],reference_to_video:[]},plan:'business',videoSlots:9,economy:{tokenRub:1,minMarginPercent:0},availability:{}}})
@@ -73,20 +74,14 @@ async function setup(ctx, {off=false, guest=false, mixed=false, stale=false, rev
   return state
 }
 
-async function selectPolza(p,phone) {
-  if(phone) await p.locator('.phone-video-model select').selectOption(model)
-  else {
-    const chooser = p.getByRole('button',{name:/Выбрать модель/})
-    const priceHint = /ток\.\/с|расчёт после выбора/
-    assert.doesNotMatch(await chooser.innerText(),priceHint)
-    await chooser.click()
-    const rows = p.locator('.video-model-list')
-    const option = rows.getByRole('button',{name:/Grok/})
-    await option.waitFor()
-    assert.doesNotMatch(await rows.innerText(),priceHint)
-    await option.click()
-    assert.doesNotMatch(await chooser.innerText(),priceHint)
-  }
+async function selectPolza(p) {
+  const pro=p.locator('.sq-pro')
+  await pro.click()
+  const rows=p.locator('#sv-model')
+  await rows.locator('option').filter({hasText:'Grok'}).waitFor({state:'attached'})
+  assert.doesNotMatch(await rows.textContent(), /ток\.\/с|расчёт после выбора/)
+  if (await rows.inputValue()!=='native:'+model) await rows.selectOption('native:'+model)
+  assert.equal(await rows.inputValue(),'native:'+model)
 }
 async function scenario(browser, phone) {
   const ctx=await browser.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1440,height:930}})
@@ -104,11 +99,9 @@ async function scenario(browser, phone) {
   await p.reload({waitUntil:'domcontentloaded'})
   const recovery=p.getByRole('button',{name:'Проверить исходный запрос'})
   await recovery.waitFor()
-  if(phone) await p.locator('.phone-video-model select').selectOption(legacy.id)
-  else {
-    await p.getByRole('button',{name:/Выбрать модель/}).click()
-    await p.locator('.video-model-list button').filter({hasText:legacy.name}).click()
-  }
+  await p.locator('.sq-pro').click()
+  assert.equal(await p.locator('#sv-model').inputValue(),'native:'+legacy.id)
+  assert.ok(await p.locator('#sv-model').isDisabled())
   await prompt.fill('wrong draft')
   await p.waitForFunction(phone=>Boolean(document.querySelector(phone?'.phone-video-prompt button':'.video-studio button.video-generate')?.disabled),phone)
   await recovery.click()
@@ -124,14 +117,10 @@ async function scenario(browser, phone) {
   state.configBroken=true
   await p.reload({waitUntil:'domcontentloaded'})
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.includes('video_fixture_polza')&&v.videoWidth===64))
-  await p.getByText('Список моделей временно недоступен. Сохранённые видео можно открыть.',{exact:true}).waitFor()
-  if(phone) await prompt.fill('another scene')
-  else {
-    assert.equal(await p.locator('.video-model-list button').count(),0)
-    await p.locator('.video-empty-models').waitFor()
-    assert.equal(await prompt.count(),0)
-  }
-  assert.equal(await buy.isDisabled(),true)
+  await p.locator('.sv-retry').waitFor()
+  await p.locator('#sv-prompt').fill('another scene')
+  assert.equal(await p.locator('.sq-list option').count(),0)
+  assert.ok(await p.locator('.sv-draft-action').isDisabled())
   assert.equal(state.requests.length,2)
   assert.equal(state.oldRouteCalls,0)
   await ctx.close()
@@ -176,19 +165,19 @@ async function visibilityScenario(browser) {
   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   const state=await setup(ctx,{mixed:true,lockedMix:true,lockedImageMode:true,off:true})
   const p=await ctx.newPage()
-  const prompt=p.locator('.phone-video-prompt textarea').first()
-  const buy=p.locator('.phone-video-prompt button')
-  const select=p.locator('.phone-video-model select')
+  const prompt=p.locator('.phone-video-prompt textarea, #sv-prompt').first()
+  const buy=p.locator('.phone-video-prompt button, .sv-draft-action').first()
+  const select=p.locator('#sv-model')
   const attemptKey='izo:video-purchase:v1:qa-polza-owner'
   await p.goto(base+'/phone/video',{waitUntil:'domcontentloaded'})
   // locked first + allowed: only the allowed model is rendered and auto-selected; a failed quote hides Polza entirely
-  await p.waitForFunction(()=>document.querySelector('.phone-video-model select')?.value==='legacy-fixture-video')
-  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name])
-  assert.equal(await select.inputValue(),legacy.id)
+  await p.waitForFunction(()=>document.querySelector('#sv-model')?.value==='native:legacy-fixture-video')
+  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name+' · от 2 ток.'])
+  assert.equal(await select.inputValue(),'native:'+legacy.id)
   assert.equal(await p.getByText('Скрытая').count(),0)
   // locked-only on mode change: no selection, generic empty state, disabled CTA, no dispatch
   await p.locator('.phone-video-modes button').filter({hasText:'Изображение'}).click()
-  await p.waitForFunction(()=>document.querySelector('.phone-video-model select')?.value==='')
+  await p.waitForFunction(()=>document.querySelector('#sv-model')?.value==='')
   assert.deepEqual(await select.locator('option').allTextContents(),['Нет доступных моделей'])
   assert.equal(await p.getByText('Скрытая').count(),0)
   await prompt.fill('locked scene')
@@ -197,9 +186,9 @@ async function visibilityScenario(browser) {
   assert.equal(state.oldRouteCalls,0);assert.equal(state.requests.length,0)
   // restored allowed without selection leak
   await p.locator('.phone-video-modes button').filter({hasText:'Текст'}).click()
-  await p.waitForFunction(()=>document.querySelector('.phone-video-model select')?.value==='legacy-fixture-video')
-  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name])
-  assert.equal(await select.inputValue(),legacy.id)
+  await p.waitForFunction(()=>document.querySelector('#sv-model')?.value==='native:legacy-fixture-video')
+  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name+' · от 2 ток.'])
+  assert.equal(await select.inputValue(),'native:'+legacy.id)
   assert.equal(await p.getByText('Скрытая').count(),0)
   // pending control stays reachable with a failed quote: recovery runs without a new dispatch
   await p.evaluate(k=>localStorage.setItem(k,JSON.stringify({id:'pzv-12345678-1234-4123-8123-123456789abc',requestHash:'a'.repeat(64),quote:'b'.repeat(64),state:'pending'})),attemptKey)
@@ -216,7 +205,7 @@ async function visibilityScenario(browser) {
   const fresh=p.getByRole('button',{name:'Новый запуск'})
   await fresh.waitFor()
   assert.equal(await fresh.isDisabled(),false)
-  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name])
+  assert.deepEqual(await select.locator('option').allTextContents(),[legacy.name+' · от 2 ток.'])
   await fresh.click()
   await fresh.waitFor({state:'detached'})
   assert.equal(await p.evaluate(k=>localStorage.getItem(k),attemptKey),null)
@@ -230,11 +219,11 @@ async function actualTariffLink(browser, mobile) {
     const state=await setup(ctx,{mixed:true,lockedMix:true,off:true})
     const p=await ctx.newPage()
     await p.goto(base+(mobile?'/phone/video':'/video'),{waitUntil:'domcontentloaded'})
-    if(!mobile) await p.locator('button.video-pro').click()
+    if(!mobile) await p.locator('button.sq-pro').click()
     const locked=p.getByRole('link',{name:/Видео для Pro.*Creator Pro/})
     await locked.waitFor()
     assert.equal(await p.getByText('Скрытая тестовая модель').count(),0)
-    if(mobile) assert.equal(await p.locator('.phone-video-model select').inputValue(),legacy.id)
+    if(mobile) assert.equal(await p.locator('#sv-model').inputValue(),'native:'+legacy.id)
     await p.route('**/profile/tariffs', route=>route.fulfill({contentType:'text/html',body:'<h1>Тарифы</h1>'}))
     await Promise.all([p.waitForURL('**/profile/tariffs'),locked.click()])
     assert.equal(state.oldRouteCalls+state.requests.length+state.debits.size,0)
@@ -246,18 +235,18 @@ async function desktopVisibilityScenario(browser) {
   try {
     const state=await setup(ctx,{mixed:true,lockedMix:true,lockedImageMode:true,verifiedLockedOnly:true,off:true})
     const p=await ctx.newPage()
-    const advanced=p.locator('button.video-pro')
-    const choices=p.locator('.video-model-list button')
+    const advanced=p.locator('button.sq-pro')
+    const choices=p.locator('.sq-list option')
     const tabs=p.locator('.video-mode-tabs button')
-    const buy=p.locator('button.video-generate')
+    const buy=p.locator('button.video-generate, .sv-draft-action')
     const key='izo:video-purchase:v1:qa-polza-owner'
     await p.goto(base+'/video',{waitUntil:'domcontentloaded'})
     await advanced.click()
-    await choices.filter({hasText:legacy.name}).waitFor()
+    await choices.filter({hasText:legacy.name}).waitFor({state:'attached'})
     assert.equal(await choices.count(),1)
     assert.equal(await choices.filter({hasText:locked.name}).count(),0)
     await tabs.nth(1).click()
-    const lockedOnly = p.locator('.video-empty-models')
+    const lockedOnly = p.locator('.video-model-list')
     await lockedOnly.waitFor()
     const upgrade = lockedOnly.getByRole('link').filter({ hasText: planLockedImage.name })
     assert.equal(await upgrade.count(), 1, 'a mode with only locked models must expose the tariff upgrade')
@@ -267,8 +256,8 @@ async function desktopVisibilityScenario(browser) {
     assert.equal(await buy.isDisabled(),true)
     await tabs.first().click()
     await advanced.waitFor()
-    if (!(await choices.count())) await advanced.click()
-    await choices.filter({hasText:legacy.name}).waitFor()
+    if (await advanced.getAttribute('aria-expanded')==='false') await advanced.click()
+    await choices.filter({hasText:legacy.name}).waitFor({state:'attached'})
     assert.equal(await choices.count(),1)
     const attempt={id:'pzv-12345678-1234-4123-8123-123456789abc',requestHash:'a'.repeat(64),quote:'b'.repeat(64),state:'accepted',jobId:id}
     await p.evaluate(([key,attempt])=>localStorage.setItem(key,JSON.stringify(attempt)),[key,attempt])
@@ -276,7 +265,7 @@ async function desktopVisibilityScenario(browser) {
     const reset=p.getByRole('button',{name:'Новый запуск'})
     await reset.waitFor()
     await advanced.click()
-    await choices.filter({hasText:legacy.name}).waitFor()
+    await choices.filter({hasText:legacy.name}).waitFor({state:'attached'})
     assert.equal(await choices.count(),1)
     await reset.click()
     await reset.waitFor({state:'detached'})

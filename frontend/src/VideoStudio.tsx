@@ -1,11 +1,12 @@
 import { useStudioPreview, useNativeHistory } from './studio/videoCatalogLoad'
+import { QualityPicker, type ModelPicker } from './PolzaInputs'
 import PolzaStudio from './PolzaStudio'
 import { publicModel, studioMessage, videoCatalogue, recoverProviderCatalogue, studioUpgradePlanLabel } from './profileSupport'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import {
   AlertTriangle, CheckCircle2, ChevronDown, CircleHelp, Clock3, Copy, Download, Film, ImagePlus, Images,
-  LoaderCircle, Mic2, MoreVertical, Play, RotateCcw, Settings2,
+  LoaderCircle, Mic2, MoreVertical, Play, RotateCcw,
   Share2, Sparkles, Trash2, Upload, Volume2, VolumeX, WandSparkles, X,
 } from 'lucide-react'
 import { ensureSessionRefreshedV2 } from './authV2'
@@ -281,7 +282,6 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const [gallery, setGallery] = useState<GalleryImage[]>([])
   const [galleryLoading, setGalleryLoading] = useState(false)
   const [uploadTarget, setUploadTarget] = useState<FrameKey>('first')
-  const [proOpen, setProOpen] = useState(false)
   const [formatExpanded, setFormatExpanded] = useState(false)
   const [durationOpen, setDurationOpen] = useState(false)
   const [mobileModeOpen, setMobileModeOpen] = useState(false)
@@ -334,7 +334,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
     const allowPolza = authStatus === 'authed' && accountId && polzaPurchases && mode === 'text_to_video'
     return allowPolza && config && polzaQuote ? [...regular, { ...polzaVideoModel(polzaQuote), supportedFrameImages: [] }] : regular
   }, [config, catalogForMode, mode, authStatus, accountId, polzaPurchases, polzaQuote])
-  const showStudio = studioEligible && (!models.length || (studioAvailable && studio)) && !polzaRecovering
+  const showStudio = studioEligible && (!models.length || studio) && !polzaRecovering
   const sortedModels = useMemo(() => [...models].sort((a, b) => Number(a.publicPricing?.fromTokens ?? 999999) - Number(b.publicPricing?.fromTokens ?? 999999)), [models])
   const qualityModel = useCallback((nextQuality: VideoQuality, candidates = sortedModels) => {
     const stored = qualityModels[mode]?.[nextQuality]
@@ -475,7 +475,6 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
     const stored = qualityModels[nextMode]?.[quality]
     syncModelDefaults(candidates.find((item) => item.id === stored) || (quality === 'max' ? sorted[sorted.length - 1] : quality === 'standard' ? sorted[Math.floor((sorted.length - 1) / 2)] : sorted[0]))
   }
-  const selectQuality = (next: VideoQuality) => { setQuality(next); syncModelDefaults(qualityModel(next)) }
   const selectDuration = (value: number) => {
     setDuration(value)
     setDurationOpen(false)
@@ -1004,6 +1003,17 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const visibleEstimate = estimateKey === estimateRequestKey ? estimate : null
   const visibleEstimateLoading = Boolean(estimateRequest && (estimateLoading || estimateKey !== estimateRequestKey))
   const currentRate = visibleEstimate && duration > 0 ? visibleEstimate.chargedTokens / duration : null
+  const picker: ModelPicker = {id:'sv-model', value:selectedModel ? 'native:' + selectedModel.id : '', level:quality,
+      preferred:Object.fromEntries(Object.entries(qualityModels[mode] || {}).map(([tier,id])=>[tier, 'native:' + id])),
+      extra:lockedVideoLinks, rows:models.map(item=>{
+        const preset = QUALITY_META.find(q=>qualityChoices[q.id]?.id === item.id)
+        const estimate = preset && qualityEstimates[preset.id]
+        const cost = item.id === POLZA_VIDEO ? polzaQuote?.credits : item.publicPricing?.fromTokens
+        return {id:'native:' + item.id, name:publicModel(item.name), tokens:cost,
+          price:item.id === POLZA_VIDEO ? undefined : estimate ? estimate.chargedTokens + ' ток.' : cost ? 'от ' + cost + ' ток.' : 'Цена уточняется',
+          description:publicVideoDescription(item) + ' ' + publicVideoSpecs(item),
+          pick:level=>{ if(level)setQuality(level); syncModelDefaults(item) }}
+      })}
   const selectedTokenKind = videoTokenVisualKind(selectedModel)
   const shownElapsed = formatElapsed(shownJob?.createdAt, shownJob?.completedAt, clockNow)
   const viewingActiveJob = Boolean(activeJob && shownJob?.id === activeJob.id)
@@ -1054,6 +1064,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
 
           {sourceInputs('desktop')}
           {studioEligible && <PolzaStudio route={{
+            prompt, write:setPrompt,
+            picker,
             host:studioHost,hasNative:!!models.length,nativeActive:!!activeJob||submitting||polzaRecovering,studio:showStudio,
             nativeLoading:loading, nativeFailed:!loading && (!config || !!config.providerCataloguePending),
             locked:lockedVideoLinks.length>0 || (!!config?.availability?.[mode]?.enabled && config?.availability?.[mode]?.tariff===0),
@@ -1113,23 +1125,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
           </section>
 
           <section className="video-params">
-            <div className="video-setting-label"><span>Качество</span></div>
+            <div className="video-setting-label"><span>Разрешение</span></div>
             <div className="video-resolution-tabs">{resolutionOptions.map((option) => <button key={option.label} type="button" disabled={!option.supported} className={resolution.toLowerCase() === option.value.toLowerCase() ? 'active' : ''} onClick={() => option.supported && setResolution(option.value)} title={option.supported ? `Качество ${option.label} · формат ${aspectRatio}` : `${shortModelName(selectedModel)} не поддерживает ${option.label}`}>{option.label}</button>)}</div>
-            <h2>Модель</h2>
-            <div className="video-quality-tabs">{QUALITY_META.map((item) => {
-              const presetModel = qualityChoices[item.id]
-              const presetEstimate = qualityEstimates[item.id]
-              const presetDuration = presetModel?.supportedDurations.includes(duration) ? duration : (presetModel?.supportedDurations[0] || duration)
-              const presetRate = presetEstimate && presetDuration > 0 ? presetEstimate.chargedTokens / presetDuration : null
-              const presetTokenKind = videoTokenVisualKind(presetModel)
-              return <button type="button" key={item.id} className={quality === item.id && selectedModel?.id === presetModel?.id ? 'active' : ''} onClick={() => selectQuality(item.id)}>
-                <span><strong>{item.label}</strong><b className={tokenVisualClass(presetTokenKind)} title={tokenVisualLabel(presetTokenKind)}>{presetRate ? `≈ ${formatTokenRate(presetRate)} ток./с` : 'Считаем…'}</b></span>
-                <small>{shortModelName(presetModel)}</small>
-                <em className={tokenVisualClass(presetTokenKind)}>{presetEstimate ? `${presetEstimate.chargedTokens} ток. за ${secondsLabel(presetDuration)}` : 'Цена уточняется'}</em>
-              </button>
-            })}</div>
-            <button type="button" className="video-pro" onClick={() => setProOpen((value) => !value)}><Settings2 /><span><b>Выбрать модель</b><small>{shortModelName(selectedModel)}</small></span><ChevronDown className={proOpen ? 'open' : ''} /></button>
-            {proOpen && <div className="video-model-list">{models.map((model) => <button key={model.id} type="button" className={selectedModel?.id === model.id ? 'active' : ''} onClick={() => syncModelDefaults(model)}><span><strong>{publicModel(model.name)}</strong></span><p>{publicVideoDescription(model)}</p><small>{publicVideoSpecs(model)}</small></button>)}{lockedVideoLinks}</div>}
+            {!studioEligible && <QualityPicker {...picker} disabled={submitting || !!activeJob}/>}
           </section>
         </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? 'Для этого режима нужен другой тариф.' : '') || (!config ? 'Не удалось загрузить модели.' : 'Для этого режима пока нет доступных моделей.')}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>

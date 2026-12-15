@@ -1,0 +1,145 @@
+// End-to-end selection, quote and request binding on the same preview as the outage suite.
+import assert from 'node:assert/strict'
+import { checkPublic, platform } from './e2e-studio-availability.mjs'
+
+const seed = 'polza:bytedance/seedream-4'
+const quote = 'b'.repeat(64)
+const local = {id:'server:local_flux_klein',name:'Flux2',label:'Flux2',provider:'comfyui',modelProfile:'local_flux_klein',tokenHint:1}
+const native = {id:'camera',name:'Камера',supportedDurations:[4],supportedAspectRatios:['16:9'],
+  supportedFrameImages:[],supportedResolutions:['720p'],generateAudio:true,publicPricing:{fromTokens:2}}
+const chat = {id:'local:qa',name:'Собеседник',tokenCost:0,tokenKind:'free',contextChars:5000,provider:'local'}
+const offer = (kind,i)=>({kind,name:'Polza AI · Мастер '+i,model:'fixture/'+kind+i,quote:String(i).repeat(64),
+  limit:800,metered:true,promptRequired:true,uploads:[],tokens:i*10})
+const items = [
+  null, {kind:'image',model:'invalid',tokens:'bad'},
+  ...['video','image','music','3d','chat'].flatMap(kind=>[offer(kind,2),offer(kind,1),offer(kind,3)]),
+  {...offer('video',4),uploads:['images']},
+  {...offer('3d',4),uploads:['front_image_url']},
+  {...offer('tts',4),name:'Голос'},
+  ...[4,5,6,7].map(i=>offer('image',i)),
+]
+export async function verifyQuality(browser, origin){
+  for(const mobile of [false,true]){
+    const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:920},isMobile:mobile,hasTouch:mobile})
+    page.setDefaultTimeout(12000)
+    const posts=[],errors=[]
+    page.on('pageerror',err=>errors.push(err.message))
+    await page.route('**/*',async r=>{
+      const req=r.request(),url=new URL(req.url()),p=url.pathname
+      if(url.origin!==origin)return r.abort()
+      if(!p.startsWith('/api/'))return r.continue()
+      const send=json=>r.fulfill({json})
+      if(p.endsWith('bootstrap-v2'))return send({installation_id:'qa',anonymous_id:'qa'})
+      if(p.endsWith('me-v2')||p.endsWith('refresh-v2'))return send({internal_user_id:'test',account:{role:'user',plan:'plus',token_balance:100},profile:{display_name:'QA'}})
+      if(p.endsWith('/platform'))return send(platform)
+      if(p.endsWith('/model-access'))return send({plan:'plus',modes:{text_to_image:{models:[local],publishedModels:[local],presets:{fast:local.id}}}})
+      if(p.endsWith('/video/config'))return send({modes:{text_to_video:[null,native],image_to_video:[],first_last_frame:[],reference_to_video:[]},plan:'plus',availability:{},videoSlots:9,economy:{tokenRub:2}})
+      if(p.endsWith('/video/estimate'))return send({chargedTokens:2})
+      if(p.endsWith('/chat/models'))return send({models:[chat,{...chat,id:'locked',available:false,name:'Нельзя'}],defaultModel:chat.id})
+      if(p.endsWith('/chat/threads'))return send({threads:[]})
+      if(p.endsWith('/studio/offers'))return send({items})
+      if(p.endsWith('/generate')&&req.method()==='POST'){
+        const data=req.postDataJSON()
+        if(req.headers()['x-izo-image-quote-only']==='1'){
+          return data.modelProfile===seed ? send({model:seed,unit:'image',quote,priceRub:'2.00',tokens:5}) : send({})
+        }
+        posts.push({data,headers:req.headers(),p})
+        return r.fulfill({status:402,json:{detail:'Not enough tokens.'}})
+      }
+      return send({ok:true,items:[]})
+    })
+    const picker=page.locator('.studio-quality')
+    const pro=picker.locator('.sq-pro')
+    const current=picker.locator('.sq-current')
+    const list=picker.locator('select')
+    const level=label=>picker.locator('.sq-levels button').filter({hasText:label})
+    const open=async path=>{
+      await page.goto(origin+(mobile?'/phone'+path:path==='/image'?'/':path),{waitUntil:'networkidle'})
+      await pro.waitFor()
+      assert.equal(await picker.count(),1,path)
+      assert.equal(await picker.locator('.sq-levels b').allTextContents().then(labels=>labels.join('/')),'Быстро/Стандарт/Максимум')
+      assert.equal(await list.isVisible(),false)
+      await checkPublic(page)
+    }
+    const inspect=async count=>{
+      await pro.click()
+      await list.waitFor()
+      assert.equal(await list.locator('option:not(:disabled)').count(),count)
+      assert.doesNotMatch(await list.textContent(),/Нельзя|invalid|Polza/i)
+      assert.ok(await picker.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1))
+      await checkPublic(page)
+    }
+    const submit=async(kind,i)=>{
+      const before=posts.length
+      await page.locator('.pzs-submit:visible').first().click()
+      await page.getByText(/Недостаточно токенов на основном балансе/).first().waitFor()
+      assert.equal(posts.length,before+1)
+      const {p,data,headers}=posts.at(-1)
+      assert.ok(headers['idempotency-key'])
+      assert.equal(headers['x-izo-studio-owner'],'test')
+      assert.equal(p,'/api/polza/studio/generate')
+      assert.equal(data.model,offer(kind,i).model)
+      assert.equal(data.quote,offer(kind,i).quote)
+      assert.equal(data.prompt,'Тест выбора')
+    }
+    try{
+      await open('/video')
+      const nativePrompt=page.locator(mobile?'.phone-video-prompt textarea':'.video-prompt textarea').first()
+      await nativePrompt.fill('Тест выбора')
+      await level('Максимум').click()
+      assert.equal(await page.locator('#sv-prompt').inputValue(),'Тест выбора')
+      assert.match(await current.innerText(),/Мастер 3/)
+      await inspect(4)
+      await list.selectOption('native:camera')
+      assert.equal(await nativePrompt.inputValue(),'Тест выбора')
+      await list.selectOption('fixture/video2')
+      assert.equal(posts.length,0)
+      await submit('video',2)
+      await open('/image')
+      await inspect(9)
+      const search=picker.getByRole('searchbox')
+      await search.fill('seed')
+      assert.equal(await list.locator('option:not(:disabled)').count(),1)
+      await list.selectOption(seed)
+      assert.match(await current.innerText(),/Seedream 4/)
+      assert.match(await current.innerText(),/5 ток/)
+      await page.locator(mobile?'.phone-image-prompt textarea':'.prompt-section textarea').first().fill('Тест выбора')
+      assert.equal(posts.length,1)
+      await page.locator('.sq-action .pzs-submit').click()
+      await page.getByText(/Недостаточно токенов на основном балансе/).first().waitFor()
+      assert.equal(posts.at(-1).data.modelProfile,seed)
+      assert.equal(posts.at(-1).headers['x-izo-image-quote'],quote)
+      assert.equal(posts.at(-1).data.prompt,'Тест выбора')
+      await list.selectOption('studio:fixture/image3')
+      await submit('image',3)
+      await list.selectOption(local.id)
+      assert.equal(await page.locator('.sq-action .pzs-submit').count(),0)
+      for(const [path,kind] of [['/audio','music'],['/3d','3d']]){
+        await open(path)
+        await level('Быстро').click()
+        assert.match(await current.innerText(),/Мастер 1/)
+        await level('Стандарт').click()
+        assert.match(await current.innerText(),/Мастер 2/)
+        await level('Максимум').click()
+        assert.match(await current.innerText(),/Мастер 3/)
+        await inspect(3)
+        await list.selectOption('fixture/'+kind+'1')
+        await page.locator('#cr-prompt').fill('Тест выбора')
+        await submit(kind,1)
+      }
+      await open('/chat')
+      await inspect(4)
+      await list.selectOption('studio:fixture/chat2')
+      await page.locator('.sq-action textarea').first().fill('Тест выбора')
+      await submit('chat',2)
+      await page.locator('.sq-back').click()
+      assert.match(await current.innerText(),/Собеседник/)
+      assert.equal(posts.length,6)
+      assert.deepEqual(errors,[])
+      console.log('studio quality OK',mobile?'phone':'desktop','video, image, music, 3d, chat, pro, quote binding, partial catalogue')
+    }catch(error){
+      console.error('Quality fixture',mobile?'phone':'desktop',page.url(),(await picker.allInnerTexts()).join(' ').slice(0,320),errors)
+      throw error
+    }finally{await page.close()}
+  }
+}
