@@ -290,7 +290,11 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
   if(picker && !standalone)return <>
     {selector}
     {children}
-    {error && <small role="status">{error}</small>}
+    {kind==='image' && historyFailed && !catalogFailed && !actionError ?
+      <div role="status">
+        <small>История разовых запросов недоступна. Локальная генерация от неё не зависит.</small>
+        {account && !offline && <button type="button" disabled={busy} onClick={reload}>Повторить загрузку истории</button>}
+      </div> : error && <small role="status">{error}</small>}
     {history.length>0 && <details className="pzs-workspace pzs-inline"><summary>История разовых запросов</summary>
       {history.map(job=><article key={job.id}><strong>{job.prompt}</strong>
         {job.answer && <p>{job.answer}</p>}
