@@ -202,7 +202,10 @@ def test_piper_unavailable_runtime_is_not_advertised_even_with_valid_pins(monkey
     assert config.json()["transcriptionPublished"] is True
     assert client.post("/api/phone/audio/speech", json={"text": "Привет"}).status_code == 503
     assert len(calls) == 1
-    assert calls[0][0][0] == str(pinned_piper_bundle / "piper")
+    assert calls[0][0] == [str(pinned_piper_bundle / "piper"),
+                           "-m", str(pinned_piper_bundle / "voice-ru.onnx"),
+                           "-c", str(pinned_piper_bundle / "voice-ru.onnx.json"), "--output-raw"]
+    assert calls[0][1].decode("utf-8").strip() == "Проверка голоса."
     assert 0 < calls[0][2] <= 10
 
 
