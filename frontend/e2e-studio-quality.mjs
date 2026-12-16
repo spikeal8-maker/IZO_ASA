@@ -23,6 +23,7 @@ export async function verifyQuality(browser, origin){
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:920},isMobile:mobile,hasTouch:mobile})
     page.setDefaultTimeout(12000)
     const posts=[],errors=[]
+    let historyOutage=false
     page.on('pageerror',err=>errors.push(err.message))
     await page.route('**/*',async r=>{
       const req=r.request(),url=new URL(req.url()),p=url.pathname
@@ -38,6 +39,8 @@ export async function verifyQuality(browser, origin){
       if(p.endsWith('/chat/models'))return send({models:[chat,{...chat,id:'locked',available:false,name:'Нельзя'}],defaultModel:chat.id})
       if(p.endsWith('/chat/threads'))return send({threads:[]})
       if(p.endsWith('/studio/offers'))return send({items})
+      if(p.endsWith('/studio/history'))return historyOutage
+        ? r.fulfill({status:503,json:{detail:'synthetic history outage'}}) : send({items:[]})
       if(p.endsWith('/generate')&&req.method()==='POST'){
         const data=req.postDataJSON()
         if(req.headers()['x-izo-image-quote-only']==='1'){
@@ -114,6 +117,26 @@ export async function verifyQuality(browser, origin){
       await submit('image',3)
       await list.selectOption(local.id)
       assert.equal(await page.locator('.sq-action .pzs-submit').count(),0)
+      const imagePrompt=page.locator(mobile?'.phone-image-prompt textarea':'.prompt-section textarea').first()
+      const beforeRecovery=posts.length
+      historyOutage=true
+      await picker.getByRole('button',{name:'Обновить модели'}).click()
+      const scoped=page.getByText('История разовых запросов недоступна. Локальная генерация от неё не зависит.',{exact:true})
+      await scoped.waitFor()
+      assert.equal(await imagePrompt.inputValue(),'Тест выбора')
+      assert.ok(await imagePrompt.isEditable())
+      await page.getByRole('button',{name:'Повторить загрузку истории'}).click()
+      await scoped.waitFor()
+      await checkPublic(page)
+      await list.selectOption('studio:fixture/image3')
+      const blocked=page.locator('.sq-action .pzs-submit')
+      assert.ok(await blocked.isDisabled())
+      historyOutage=false
+      await picker.getByRole('button',{name:'Обновить модели'}).click()
+      await page.locator('.sq-action .pzs-submit:enabled').waitFor()
+      assert.equal(posts.length,beforeRecovery)
+      await list.selectOption(local.id)
+      assert.equal(await imagePrompt.inputValue(),'Тест выбора')
       for(const [path,kind] of [['/audio','music'],['/3d','3d']]){
         await open(path)
         await level('Быстро').click()

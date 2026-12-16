@@ -1,3 +1,5 @@
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -5,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.app.api.routers import phone_audio
+from backend.app.integrations import piper_speech
 from backend.app.api.routers.phone_audio import PhoneAudioDependencies, create_phone_audio_router
 
 
@@ -160,3 +163,73 @@ def test_piper_not_advertised_with_missing_bundle(monkeypatch, tmp_path):
     client = TestClient(_phone_app())
     assert client.get("/api/phone/audio/config").json()["speechPublished"] is False
     assert client.post("/api/phone/audio/speech", json={"text": "Привет"}).status_code == 503
+
+
+@pytest.fixture
+def pinned_piper_bundle(monkeypatch, tmp_path):
+    files = {
+        "piper": b"isolated launcher fixture",
+        "voice-ru.onnx": b"isolated model fixture",
+        "voice-ru.onnx.json": b'{"audio":{"sample_rate":8000},"espeak":{"voice":"ru"}}',
+    }
+    for name, content in files.items():
+        (tmp_path / name).write_bytes(content)
+    (tmp_path / "piper").chmod(0o700)
+    (tmp_path / "sha256.json").write_text(json.dumps({
+        name: hashlib.sha256(content).hexdigest() for name, content in files.items()
+    }))
+    monkeypatch.setenv("IZO_PHONE_TTS_PROVIDER", "piper")
+    monkeypatch.setenv("IZO_PHONE_PIPER_BUNDLE", str(tmp_path))
+    original = phone_audio.resolve_phone_speech_provider
+    monkeypatch.setattr(phone_audio, "resolve_phone_speech_provider",
+                        lambda: original(platform_name="posix"))
+    monkeypatch.setattr(piper_speech, "_runtime_probe", None)
+    return tmp_path
+
+
+def test_piper_unavailable_runtime_is_not_advertised_even_with_valid_pins(monkeypatch, pinned_piper_bundle):
+    calls = []
+
+    def unavailable(command, data, *, timeout):
+        calls.append((command, data, timeout))
+        raise TimeoutError("runtime not ready")
+
+    monkeypatch.setattr(piper_speech, "_collect", unavailable)
+    client = TestClient(_phone_app())
+    config = client.get("/api/phone/audio/config")
+    assert config.status_code == 200 and config.json()["voices"] == []
+    assert config.json()["speechPublished"] is False
+    assert config.json()["transcriptionPublished"] is True
+    assert client.post("/api/phone/audio/speech", json={"text": "Привет"}).status_code == 503
+    assert len(calls) == 1
+    assert calls[0][0][0] == str(pinned_piper_bundle / "piper")
+    assert 0 < calls[0][2] <= 10
+
+
+def test_piper_recovers_after_probe_expiry_and_returns_wave(monkeypatch, pinned_piper_bundle):
+    calls = []
+    playable = False
+
+    def fake_collect(command, data, **kwargs):
+        calls.append(data.decode("utf-8").strip())
+        return (b"\x00\x10" if playable else b"\x00\x00") * 1800
+
+    monkeypatch.setattr(piper_speech, "_collect", fake_collect)
+    client = TestClient(_phone_app())
+    assert client.get("/api/phone/audio/config").json()["speechPublished"] is False
+    playable = True
+    assert client.get("/api/phone/audio/config").json()["speechPublished"] is False
+    fingerprint, _, ready = piper_speech._runtime_probe
+    monkeypatch.setattr(piper_speech, "_runtime_probe", (fingerprint, 0, ready))
+
+    assert client.get("/api/phone/audio/config").json()["voices"] == [{"id": "irina", "name": "Денис (Piper)"}]
+    assert client.get("/api/phone/audio/config").json()["speechPublished"] is True
+    reply = client.post("/api/phone/audio/speech", json={"text": "Привет"})
+    assert reply.status_code == 200 and reply.content[:4] == b"RIFF"
+    assert reply.content[44:] == b"\x00\x10" * 1800
+    assert calls == ["Проверка голоса.", "Проверка голоса.", "Привет"]
+
+    (pinned_piper_bundle / "voice-ru.onnx").write_bytes(b"bad digest")
+    assert client.get("/api/phone/audio/config").json()["speechPublished"] is False
+    assert client.post("/api/phone/audio/speech", json={"text": "Привет"}).status_code == 503
+    assert len(calls) == 3

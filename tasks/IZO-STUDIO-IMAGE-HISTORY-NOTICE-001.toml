@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-STUDIO-IMAGE-HISTORY-NOTICE-001"
+baseSha = "4ec889b8c29d20a04f547fb1f0e707c8d1b7fec6"
+goal = "Scope the paid Studio history warning to its own feature in the native image workspace."
+userOutcome = "A completed local image remains usable and no longer appears to have failed because separate one-off history is unavailable."
+beforeScenario = "A local PNG succeeds; a separate Studio history error appears as an unqualified warning below the native controls."
+afterScenario = "The notice identifies one-off history, explains that local generation is independent, and offers a retry; paid submission still requires successful history recovery."
+nonGoals = [
+  "Changing API, billing, generation, account ownership, model catalog or release configuration",
+]
+declaredFiles = [
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/e2e-studio-quality.mjs",
+  "tasks/IZO-STUDIO-IMAGE-HISTORY-NOTICE-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/**",
+  "ops/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "frontend-studio"
+riskClass = "standard"
+changeClass = "fix"
+maxProductionFiles = 1
+maxChangedLines = 120
+acceptance = [
+  "In the native image workspace, the scoped neutral message and independent retry are visible after a Studio history outage.",
+  "The local prompt remains editable and preserved across model switches; the scoped warning does not block the native request.",
+  "Before history recovery the paid action is disabled. A successful retry restores readiness without sending a generation request.",
+  "Desktop and phone checks retain public provider-label sanitization.",
+]
+requiredEvidence = [
+  "Exact source SHA and scope receipt",
+  "Offline native-image and Studio-guard Chromium proof at desktop and phone widths",
+  "Actual application targeted browser suite and independent review",
+]
+targetedTests = [
+  "npm run build",
+  "Existing studio quality browser suite in synthetic preview at desktop and phone widths",
+]
+fileGrowthExpectations = [
+]
+forbiddenOperations = [
+  "Changing billing, secrets, production data or providers",
+  "Direct main update",
+  "Unreviewed deployment",
+]
+rollbackBoundary = "Revert the isolated task contract, scoped PolzaStudio message and fixture assertions together; no data migration."

@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "IZO-PHONE-RUSSIAN-LOCAL-TTS-001"
-baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+baseSha = "a1bcd90592587408ee3499a6011ab6464f9cb04f"
 goal = "Replace the production-silent phone and desktop speech route with an opt-in pinned local Russian Piper voice."
 userOutcome = "A local Russian phrase produces real speech without a cloud charge; unavailable speech is not advertised."
 beforeScenario = "The installed fake provider returns a silent WAV and the interface calls it local speech."

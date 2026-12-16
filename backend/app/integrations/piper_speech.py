@@ -13,12 +13,18 @@ import time
 import wave
 from functools import lru_cache
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 
 MAX_PCM_BYTES = 12 * 1024 * 1024
 TIMEOUT_SECONDS = 30
 VOICE_FILES = ("piper", "voice-ru.onnx", "voice-ru.onnx.json")
 _SLOTS = BoundedSemaphore(2)
+_PROBE_LOCK = Lock()
+_PROBE_OK_SECONDS = 60
+_PROBE_ERROR_SECONDS = 5
+_PROBE_TIMEOUT_SECONDS = 8
+_PROBE_TEXT = "Проверка голоса.\n".encode("utf-8")
+_runtime_probe: tuple[tuple, float, bool] | None = None
 
 
 def _file(root: Path, name: str, max_bytes: int) -> tuple[Path, os.stat_result]:
@@ -45,13 +51,16 @@ def voice_assets(configured_root: str) -> tuple[Path, Path, Path, int]:
     if type(manifest) is not dict or set(manifest) != set(VOICE_FILES):
         raise ValueError("missing local TTS pins")
     paths = []
+    identities = []
     for name, limit in zip(VOICE_FILES, (256 << 20, 256 << 20, 1 << 20), strict=True):
         path, info = _file(root, name, limit)
+        identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
         pin = manifest[name]
         if (type(pin) is not str or not re.fullmatch(r"[0-9a-f]{64}", pin)
-                or _digest(path, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)) != pin):
+                or _digest(path, identity) != pin):
             raise ValueError("local TTS asset pin mismatch")
         paths.append(path)
+        identities.append(identity)
     binary, model, config = paths
     if not os.access(binary, os.X_OK):
         raise ValueError("local TTS executable unavailable")
@@ -60,12 +69,40 @@ def voice_assets(configured_root: str) -> tuple[Path, Path, Path, int]:
     if (voice.get("espeak", {}).get("voice") != "ru" or type(sample_rate) is not int
             or not 8000 <= sample_rate <= 48000):
         raise ValueError("invalid Russian TTS voice")
-    return binary, model, config, sample_rate
+    assets = binary, model, config, sample_rate
+    _verify_runtime(assets, tuple(identities))
+    return assets
 
 
-def _collect(command: list[str], text: bytes) -> bytes:
+def _verify_runtime(assets: tuple[Path, Path, Path, int], identities: tuple) -> None:
+    """Coalesce real offline synthesis probes; recover after a missing runtime is mounted."""
+    global _runtime_probe
+    binary, model, config, sample_rate = assets
+    fingerprint = (assets, identities)
+    with _PROBE_LOCK:
+        cached = _runtime_probe
+        if cached is None or cached[0] != fingerprint or time.monotonic() >= cached[1]:
+            ready = False
+            if _SLOTS.acquire(blocking=False):
+                try:
+                    audio = _collect(
+                        [str(binary), "-m", str(model), "-c", str(config), "--output-raw"],
+                        _PROBE_TEXT, timeout=_PROBE_TIMEOUT_SECONDS,
+                    )
+                    ready = len(audio) >= sample_rate // 5 and len(audio) % 2 == 0 and any(audio)
+                except (OSError, ValueError, TimeoutError, subprocess.TimeoutExpired):
+                    pass
+                finally:
+                    _SLOTS.release()
+            ttl = _PROBE_OK_SECONDS if ready else _PROBE_ERROR_SECONDS
+            cached = _runtime_probe = (fingerprint, time.monotonic() + ttl, ready)
+        if not cached[2]:
+            raise ValueError("local TTS runtime unavailable")
+
+
+def _collect(command: list[str], text: bytes, *, timeout: float = TIMEOUT_SECONDS) -> bytes:
     """Read at most a fixed PCM budget from a trusted, local executable."""
-    deadline = time.monotonic() + TIMEOUT_SECONDS
+    deadline = time.monotonic() + timeout
     with tempfile.TemporaryFile() as stdin:
         stdin.write(text)
         stdin.seek(0)
