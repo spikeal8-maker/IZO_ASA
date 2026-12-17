@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-CROSS-SPAWN-LOCK-001"
+baseSha = "c4a3b1f1473820139e8673584513f22959131a73"
+goal = "Remove the cross-spawn finding pre-existing on main without weakening the audit."
+userOutcome = "The shared npm audit no longer blocks Polza on the old cross-spawn resolution."
+beforeScenario = "The frontend development lock resolves cross-spawn 7.0.6 and exact Polza CI fails on it."
+afterScenario = "The existing semver range resolves to 7.1.1 with unchanged dependencies."
+nonGoals = [
+  "No product, release, policy, workflow, or unrelated dependency changes",
+]
+declaredFiles = [
+  "frontend/package-lock.json",
+  "tasks/IZO-CROSS-SPAWN-LOCK-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "architecture/**",
+  "ops/**",
+  "frontend/src/**",
+  "backend/**",
+]
+protectedFilesTouched = [
+]
+domain = "agent-control-plane"
+riskClass = "standard"
+changeClass = "architecture"
+maxProductionFiles = 0
+maxChangedLines = 75
+acceptance = [
+  "Only cross-spawn resolves to 7.1.1; npm audit gate stays enabled.",
+]
+requiredEvidence = [
+  "Exact lock delta, npm install and audit results, and package scope receipt.",
+]
+targetedTests = [
+  "npm ci",
+  "npm audit --json",
+  "npm audit --omit=dev --json",
+]
+fileGrowthExpectations = [
+  "No source growth.",
+]
+forbiddenOperations = [
+  "Deploy, direct-main, broad update, audit bypass.",
+]
+rollbackBoundary = "Revert the two-file dependency package only."
