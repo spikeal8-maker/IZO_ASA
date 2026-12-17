@@ -5,6 +5,7 @@ services:
     environment:
       IZO_POLZA_STUDIO_ENABLED: "${IZO_POLZA_STUDIO_ENABLED:?explicit Studio decision required}"
       IZO_POLZA_STUDIO_UNIX_SOCKET: /run/izo-polza-studio/polza-studio.sock
+      IZO_POLZA_STUDIO_PILOT_MODEL: "${IZO_POLZA_STUDIO_PILOT_MODEL:?one published model required for staged Studio}"
       IZO_POLZA_STUDIO_VIDEO_ENABLED: "${IZO_POLZA_STUDIO_VIDEO_ENABLED:-0}"
       IZO_POLZA_VIDEO_SALES_ENABLED: "${IZO_POLZA_VIDEO_SALES_ENABLED:-0}"
       IZO_POLZA_STUDIO_I2V_ENABLED: "${IZO_POLZA_STUDIO_I2V_ENABLED:-0}"

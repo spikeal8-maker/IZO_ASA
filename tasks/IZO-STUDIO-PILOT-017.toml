@@ -1,0 +1,57 @@
+manifestVersion = 1
+id = "IZO-STUDIO-PILOT-017"
+baseSha = "f2f07633771f4fda58daa9997c8e9c1a46477fef"
+goal = "Permit a bounded one-model Polza Studio cutover without changing stored publications (issue #451)."
+userOutcome = "The operator can connect Studio and offer just the chosen existing model, rather than all configured models at once."
+beforeScenario = "The optional Studio link enables its full stored catalog when switched on."
+afterScenario = "The link requires one pilot model; the backend filters both offers and trusted admission by the same scope."
+nonGoals = [
+  "Change provider key, tariff policy, charges, prices, published checkboxes, production networking, live sales or deposit",
+]
+declaredFiles = [
+  "backend/app/services/polza_studio.py",
+  "backend/test_polza_runtime_links.py",
+  "backend/test_polza_studio.py",
+  "docs/polza-publication.md",
+  "ops/docker/dev/compose.polza-studio-link.yml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+  "backend/main.py",
+  "docs/admin-mutation-audit.md",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 3
+maxChangedLines = 140
+acceptance = [
+  "Optional link declares one explicit pilot model and leaves video flags at zero",
+  "Trusted admission refuses a previously selectable model outside the pilot without a job, debit or send",
+  "Empty or nonmatching pilot yields no offers and no fallback video; publications remain stored",
+]
+requiredEvidence = [
+  "Exact image synthetic HTTP and Compose tests",
+  "Unchanged protected admin audit and generated maps",
+  "Exact CI and independent review before integration",
+]
+targetedTests = [
+  "backend/test_polza_studio.py",
+  "backend/test_polza_runtime_links.py",
+  "backend/test_polza_studio_availability.py",
+  "tools/test_admin_mutation_audit.py",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert the pilot code/config, keep Studio disabled until a separately approved launch."
