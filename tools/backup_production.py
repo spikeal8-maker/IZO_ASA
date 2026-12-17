@@ -65,6 +65,7 @@ def main() -> int:
     parser.add_argument("--create-config", action="store_true")
     parser.add_argument("--backup-root", type=Path)
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--include-studio", action="store_true", help="Include completed Studio files beside SQLite.")
     args = parser.parse_args()
     try:
         if args.create_config:
@@ -81,10 +82,10 @@ def main() -> int:
             media_files, media_bytes = media_source_totals(media)
             print(
                 f"BACKUP_PLAN_OK sourceDrive={database.drive or '/'} targetDrive={backup_root.drive or '/'} "
-                f"databaseBytes={database.stat().st_size} mediaFiles={media_files} mediaBytes={media_bytes}"
+                f"databaseBytes={database.stat().st_size} mediaFiles={media_files} mediaBytes={media_bytes} includeStudio={args.include_studio}"
             )
             return 0
-        result = create_backup(database, media, backup_root)
+        result = create_backup(database, media, backup_root, include_studio=args.include_studio)
         print(
             f"BACKUP_OK snapshot={result.snapshot_id} databaseBytes={result.database_bytes} "
             f"mediaFiles={result.media_files} mediaBytes={result.media_bytes} "

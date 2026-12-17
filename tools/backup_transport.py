@@ -21,7 +21,9 @@ if str(BACKEND) not in sys.path:
 
 from app.storage.backup import (  # noqa: E402
     COMPLETE_MARKER,
+    SUPPORTED_MANIFEST_VERSIONS,
     BackupError,
+    backup_destination_for_entry,
     VerificationResult,
     load_manifest,
     rehearse_restore,
@@ -29,6 +31,7 @@ from app.storage.backup import (  # noqa: E402
     sha256_file,
     sqlite_quick_check,
     verify_snapshot,
+    verify_studio_references,
 )
 from backup_production import read_config  # noqa: E402
 
@@ -105,7 +108,7 @@ def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationRes
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise BackupError("cloud_manifest_unreadable") from exc
-    if manifest.get("version") != 1 or manifest.get("snapshot_id") != snapshot_id:
+    if manifest.get("version") not in SUPPORTED_MANIFEST_VERSIONS or manifest.get("snapshot_id") != snapshot_id:
         raise BackupError("cloud_manifest_identity_invalid")
     database = snapshot_dir / "database.sqlite3"
     metadata = manifest.get("database", {})
@@ -118,7 +121,13 @@ def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationRes
     if not isinstance(entries, list):
         raise BackupError("cloud_manifest_media_invalid")
     total_bytes = 0
+    seen: set[str] = set()
     for entry in entries:
+        relative = entry.get("path", "")
+        backup_destination_for_entry(relative, manifest["version"])
+        if relative in seen:
+            raise BackupError("manifest_media_path_duplicate")
+        seen.add(relative)
         checksum = entry.get("sha256")
         size = entry.get("size")
         if not _valid_checksum(checksum) or not isinstance(size, int) or isinstance(size, bool) or size < 0:
@@ -129,6 +138,7 @@ def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationRes
         if sha256_file(media_object) != checksum:
             raise BackupError("cloud_media_checksum_mismatch")
         total_bytes += size
+    verify_studio_references(database, manifest)
     media = manifest["media"]
     if len(entries) != media.get("total_files") or total_bytes != media.get("total_bytes"):
         raise BackupError("cloud_manifest_media_totals_mismatch")
