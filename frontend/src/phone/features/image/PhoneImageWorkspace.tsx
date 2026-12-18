@@ -9,7 +9,6 @@ import { Brush, Check, Download, Eraser, ImagePlus, Layers3, Pencil, Send, Share
 import { I2I_STYLES, T2I_TEMPLATES, styleShortLabel } from '../../../stylePresets.ts'
 import { faceStrengthPrompt } from '../../../studio/studioHelpers.ts'
 import { comfySafeGenerationSize, outpaintRequestSizeFromSource } from '../../../studio/studioImageProcessing.ts'
-import { phoneTokenClass } from '../../core/billing.ts'
 import { publicModel, studioMessage, studioUpgradePlanLabel } from '../../../profileSupport'
 import { fileToPhoneImage, loadFaceLora, loadImageModels, loadPhoneGallery, publishPhoneImage, startPhoneImage, type PhoneGalleryImage, type PhoneImageCatalogue, type PhoneImageMode, type PhoneImageModel } from './api.ts'
 import PhoneImageEditor, { type PhoneEditorTool, type PhoneOutpaint } from './PhoneImageEditor.tsx'
@@ -160,7 +159,7 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
   const switchTo = (id: string) => setPicked({ account: accountId, id })
   const picker = {
     id: 'image-model', external, switchTo, value: model?.id || '', disabled: busy || paidBusy || offline,
-    rows: models.map(item => ({id:item.id, name:publicModel(item.label), tokens:item.tokenHint,
+    rows: models.map(item => ({id:item.id, name:publicModel(item.label), tokens:item.tokenHint, price:'',
       pick:()=>{switchTo('');setModelId(item.id)}})),
   }
   const selectedSize = sizes[ratio][tier]
@@ -220,7 +219,7 @@ export default function PhoneImageWorkspace({ offline, accountId, ownerSignal }:
 
       <input ref={fileRef} hidden multiple type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => { try { const added = await Promise.all(Array.from(event.target.files || []).slice(0, 4 - sources.length).map(fileToPhoneImage)); setSources((value) => [...value, ...added].slice(0, 4)); setTab('edit') } catch (caught) { setError(caught instanceof Error ? caught.message : 'Не удалось добавить изображение.') } event.target.value = '' }} />
       {tab === 'edit' && <PhoneImageEditor tool={editorTool} setTool={setEditorTool} source={sources[0]} faceStrength={faceStrength} setFaceStrength={setFaceStrength} mask={mask} setMask={setMask} outpaint={outpaint} setOutpaint={setOutpaint} />}
-      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('image.prompt', accountId, event.target.value) }} />{!external && <button type="button" disabled={!model || busy || paidBusy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}{model && <em className={phoneTokenClass(model.provider === 'comfyui' ? 'daily' : 'main')}>{model.tokenHint} ток.</em>}</button>}</div>
+      <div className="phone-image-prompt"><textarea value={prompt} maxLength={3000} placeholder="Например: сова в космосе, неоновые звёзды…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('image.prompt', accountId, event.target.value) }} />{!external && <button type="button" disabled={!model || busy || paidBusy || offline || (!prompt.trim() && !['remove_background', 'outpaint'].includes(editorMode()))} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : editorTool === 'remove_background' && tab === 'edit' ? 'Удалить фон' : editorTool === 'outpaint' && tab === 'edit' ? 'Расширить' : 'Сгенерировать'}</button>}</div>
       {error && <div className="phone-image-error">{studioMessage(error)}<button type="button" aria-label="Закрыть" onClick={() => setError('')}><X /></button></div>}
       {notice && <div className="phone-image-notice">{notice}<button type="button" aria-label="Закрыть уведомление" onClick={() => setNotice('')}><X /></button></div>}
 
