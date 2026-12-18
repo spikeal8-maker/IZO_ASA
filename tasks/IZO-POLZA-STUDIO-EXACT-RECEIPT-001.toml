@@ -1,6 +1,6 @@
 manifestVersion = 1
 id = "IZO-POLZA-STUDIO-EXACT-RECEIPT-001"
-baseSha = "a1bcd90592587408ee3499a6011ab6464f9cb04f"
+baseSha = "577b3436e1aa093daea9a3ca3cb0ebb3f78c43d1"
 goal = "Preserve exact supplier amounts at the private Studio response boundary."
 userOutcome = "An actual generation is not marked paid if its reported cost exceeds the approved cap, even by a fractional amount."
 beforeScenario = "Float JSON parsing rounds a fractional amount just above the cap down to the cap."
