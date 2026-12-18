@@ -9,6 +9,7 @@ import './creative.css'
 
 type Props = {
   kind: 'music' | '3d'; account?: string; signIn?: () => void; local?: ReactNode; offline: boolean
+  lockedModelLinks?: ReactNode
   offers: Offer[]; uploads: Record<string, string>; selected?: Offer; history: Job[]; active?: Job; loaded: boolean; busy: boolean
   error: string; pending: boolean; recovering: boolean; prompt: string; setPrompt: (text: string) => void
   choose: (id: string) => void; upload: (name: string, value: string) => void
@@ -55,7 +56,7 @@ function Composer(p: Props) {
     {!p.account && p.signIn && <button className="cr-primary" onClick={p.signIn}>Войти по почте</button>}
     {p.account && <>
       <div className="cr-field">
-        <QualityPicker key={mode} id="cr-model" value={selected?.model || ''}
+        <QualityPicker key={mode} id="cr-model" value={selected?.model || ''} extra={p.lockedModelLinks}
           disabled={busy || p.offline || !!p.active || pending}
           rows={(selected ? options : offers).map(o => ({
             id: o.model, name: o.name, tokens: o.tokens,

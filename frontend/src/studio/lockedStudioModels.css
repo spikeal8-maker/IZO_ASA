@@ -1,0 +1,4 @@
+.studio-locked-models{display:grid;gap:8px;margin:6px 0;padding:0;list-style:none}
+.studio-locked-models li{display:grid;gap:3px;padding:8px 10px;border:1px solid currentColor;border-radius:8px}
+.studio-locked-models li>span{opacity:.64;overflow-wrap:anywhere}
+.studio-locked-models a{font-size:.875em;overflow-wrap:anywhere}

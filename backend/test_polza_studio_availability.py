@@ -77,11 +77,13 @@ def test_trusted_plan_case_and_denial_before_probe(studio, plan, visible):
         save(c)
         with closing(main.db()) as conn, conn:
             conn.execute("UPDATE users SET plan=? WHERE id='A'", (plan,))
-        assert bool(c.get(BASE + "/offers").json()["items"]) is visible
+        payload = c.get(BASE + "/offers").json()
+        assert bool(payload["items"]) is visible
+        assert bool(payload.get("lockedItems")) is (plan == "mini")
         if not visible:
             body = dict(model=MODEL, prompt="Cup", quote="0"*64)
             assert c.post(BASE + "/generate", json=body).status_code == 403
-    assert len(reads) == int(visible) and counts() == (0, 0, 100) and not fake.sends
+    assert len(reads) == int(visible or plan == "mini") and counts() == (0, 0, 100) and not fake.sends
 
 
 def test_recheck_publication_after_probe(studio):
@@ -169,3 +171,38 @@ def test_catalog_to_video_only_affordable_profile_is_offered(studio, monkeypatch
         assert c.get(BASE + "/history").json()["items"] == [job]
         assert c.get(BASE + "/file/" + job["files"][0]).content[4:8] == b"ftyp"
     assert sent == [(cheap["id"], "studio_text_to_video")] and counts() == (1, 1, 98)
+
+
+def test_locked_catalogue_two_real_shaped_accounts_preserves_admission(studio):
+    import json
+    from test_polza_studio import HEAD
+    client, who, fake = studio
+    with client() as c:
+        save(c)
+        with closing(main.db()) as conn, conn:
+            conn.execute("INSERT INTO admin_settings(key,value_json,updated_at) VALUES (?,?,?) "
+                         "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json",
+                         ("tariffs", json.dumps({"plus": {"title": "Учебный Плюс"}}), NOW))
+        allowed = c.get(BASE + "/offers")
+        own, = allowed.json()["items"]
+        assert own["model"] == MODEL and len(own["quote"]) == 64
+        assert not allowed.json().get("lockedItems")
+        who.update(internal_user_id="B", legacy_user_id="B")
+        headers = HEAD | {"X-IZO-Studio-Owner": "B"}
+        lower = c.get(BASE + "/offers", headers=headers)
+        assert lower.status_code == 200 and "no-store" in lower.headers["cache-control"]
+        assert lower.json()["items"] == []
+        locked, = lower.json()["lockedItems"]
+        assert locked == {"name": own["name"], "kind": own["kind"], "requiredPlans": ["plus"],
+                          "requiredPlanLabels": {"plus": "Учебный Плюс"}, "availability": "plan_locked"}
+        assert c.post(BASE + "/generate", headers=headers, json={
+            "model": MODEL, "prompt": "Cup", "quote": own["quote"]}).status_code == 403
+        assert c.get(BASE + "/offers").status_code == 409
+        assert counts() == (0, 0, 100) and not fake.sends
+        with closing(main.db()) as conn:
+            assert conn.execute("SELECT token_balance FROM users WHERE id='B'").fetchone()[0] == 100
+        who.update(internal_user_id="A", legacy_user_id="A")
+        row = c.get(ADMIN).json()["models"][MODEL]
+        assert c.put(ADMIN, json=dict(model=MODEL, enabled=False, plans=["plus"], revision=row["revision"])).status_code == 200
+        who.update(internal_user_id="B", legacy_user_id="B")
+        assert c.get(BASE + "/offers", headers=headers).json() == {"items": []}

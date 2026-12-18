@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 from contextlib import closing
 
@@ -72,23 +73,33 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
 
         def published():
             with closing(connect()) as conn:
-                return policy.available(conn, owner, economy)
+                offers = policy.available(conn, owner, economy)
+                locks = policy.locked_catalogue(conn, owner, economy)
+                return offers, locks
 
-        available = await asyncio.to_thread(published)
-        if not available:
+        available, locked = await asyncio.to_thread(published)
+        if not available and not locked:
             return {"items": []}
         client, permits = await gateway(request)
         modes = None
-        if policy.independent_video() and any(q["kind"] == "video" for q in available.values()):
+        quotes = [*available.values(), *(row[0] for row in locked.values())]
+        if policy.independent_video() and any(q["kind"] == "video" for q in quotes):
             modes = await client.video_modes()
 
         # A tariff, price or publication can change while the shared probe runs.
-        fresh = await asyncio.to_thread(published)
+        fresh, fresh_locked = await asyncio.to_thread(published)
         unchanged = [
             quote for model, quote in available.items()
             if fresh.get(model) == quote
         ]
-        return eligible_offers(unchanged, owner, permits, modes)
+        locked_rows = locked_offer_views(
+            (row for model, row in locked.items() if fresh_locked.get(model) == row),
+            permits, modes,
+        )
+        result = eligible_offers(unchanged, owner, permits, modes, partial=bool(locked_rows))
+        if locked_rows:
+            result["lockedItems"] = locked_rows
+        return result
 
     @router.get("/history")
     def history(request: Request):
@@ -211,7 +222,29 @@ def create_studio_router(connect, require_user, verify, debit, economy, key, sto
     return router
 
 
-def eligible_offers(quotes, owner, permits, modes):
+def locked_offer_views(rows, permits, modes):
+    """Serialize only display metadata; do not bind or expose a quote."""
+    items = []
+    for quote, plans, labels in rows:
+        if not permits(quote):
+            continue
+        item = {"name": quote["name"], "kind": quote["kind"], "requiredPlans": list(plans),
+                "requiredPlanLabels": labels, "availability": "plan_locked"}
+        if quote["kind"] == "video":
+            profile = quote["profile"]
+            needs_frame = bool(profile.get("uploads")) or not profile.get("operation")
+            has_frame = needs_frame or bool(profile.get("frame") and os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1")
+            video_modes = (["text"] if not needs_frame and (modes is None or modes["text"]) else [])
+            if has_frame and (modes is None or modes["frame"]):
+                video_modes.append("frame")
+            if not video_modes:
+                continue
+            item["videoModes"] = video_modes
+        items.append(item)
+    return items
+
+
+def eligible_offers(quotes, owner, permits, modes, *, partial=False):
     items = []
     for quote in quotes:
         if not permits(quote):
@@ -225,5 +258,7 @@ def eligible_offers(quotes, owner, permits, modes):
                 item["frameAllowed"] = False
         items.append(item)
     if quotes and not items:
+        if partial:
+            return {"items": [], "offersUnavailable": True}
         raise HTTPException(503, "GENERATION_UNAVAILABLE", headers={"Cache-Control": "no-store"})
     return {"items": items}
