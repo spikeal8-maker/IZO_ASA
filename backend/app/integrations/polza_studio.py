@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import math
+from decimal import Decimal, InvalidOperation
 import os
 import re
 import struct
@@ -49,6 +51,63 @@ def body(quote, prompt, frame=None):
                          "max_price": {"request": float(money(quote["cost"]))}}}
 
 
+def _fail_json_constant(_):
+    raise ValueError("nonfinite JSON")
+
+
+def _unique_json_fields(pairs):
+    obj = {}
+    for name, value in pairs:
+        if name in obj:
+            raise ValueError("duplicate JSON field")
+        obj[name] = value
+    return obj
+
+
+def _receipt_money_number(value):
+    if value is None:
+        return None
+    if type(value) not in (str, int, Decimal):
+        raise ValueError("invalid receipt amount")
+    raw = str(value)
+    if len(raw) > 96 or not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]{1,3})?", raw, re.ASCII):
+        raise ValueError("invalid receipt amount")
+    amount = Decimal(raw)
+    if abs(amount.as_tuple().exponent) > 64 or amount.adjusted() > 12:
+        raise ValueError("unbounded receipt amount")
+    return amount
+
+
+def _normal_json(value):
+    if type(value) is Decimal:
+        restored = float(value)
+        if not math.isfinite(restored):
+            raise ValueError("number out of range")
+        return restored
+    if isinstance(value, dict):
+        return {k: _normal_json(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normal_json(v) for v in value]
+    return value
+
+
+def _decode_result(payload):
+    try:
+        obj = json.loads(payload.decode("utf-8"), parse_float=Decimal,
+                         parse_constant=_fail_json_constant, object_pairs_hook=_unique_json_fields)
+        if not isinstance(obj, dict):
+            raise ValueError("invalid studio response")
+        usage = obj.get("usage")
+        if isinstance(usage, dict):
+            monetary = {k: _receipt_money_number(usage.pop(k)) for k in ("cost_rub", "cost") if k in usage}
+            restored = _normal_json(obj)
+            restored["usage"].update(monetary)
+            return restored
+        return _normal_json(obj)
+    except (InvalidOperation, RecursionError, OverflowError) as exc:
+        raise ValueError("invalid studio response") from exc
+
+
 class Relay:
     def __init__(self, key):
         self.key = key
@@ -69,7 +128,7 @@ class Relay:
                         if len(content) + len(chunk) > (LIMIT if binary else 8388608 if path=="/studio/run" else 131072):
                             raise ValueError("oversized")
                         content.extend(chunk)
-                    return bytes(content) if binary else json.loads(content)
+                    return bytes(content) if binary else _decode_result(content)
 
     async def ready(self):
         try:
