@@ -213,9 +213,6 @@ function publicImageModelName(item: GalleryImage) {
   const option = modelOptionById(raw)
   return option.provider === 'comfyui' ? 'ИЗО Base' : publicModel(option.label)
 }
-function formatTokenRate(value: number) {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
-}
 export default function VideoStudio({ authStatus = 'loading', accountId, onStudioRefresh, onTokenBalanceChange }: VideoStudioProps = {}): ReactElement {
   const initialDraft = useFlowDraft('video',accountId)
   const [studioHost, setStudioHost] = useState<HTMLDivElement | null>(null)
@@ -269,7 +266,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const [estimate, setEstimate] = useState<VideoEstimate | null>(null)
   const [estimateKey, setEstimateKey] = useState('')
   const [estimateLoading, setEstimateLoading] = useState(false)
-  const [qualityEstimates, setQualityEstimates] = useState<Partial<Record<VideoQuality, VideoEstimate>>>({})
+  const [, setQualityEstimates] = useState<Partial<Record<VideoQuality, VideoEstimate>>>({})
   const clip=useStudioPreview(accountId)
   const [studioMode, setStudioMode] = useState('')
   const studioEligible = !!accountId && (mode==='image_to_video'||mode==='text_to_video')
@@ -1002,15 +999,12 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
   const visibleAspectRatios = formatExpanded ? orderedAspectRatios : primaryAspectRatios
   const visibleEstimate = estimateKey === estimateRequestKey ? estimate : null
   const visibleEstimateLoading = Boolean(estimateRequest && (estimateLoading || estimateKey !== estimateRequestKey))
-  const currentRate = visibleEstimate && duration > 0 ? visibleEstimate.chargedTokens / duration : null
   const picker: ModelPicker = {id:'sv-model', value:selectedModel ? 'native:' + selectedModel.id : '', level:quality,
       preferred:Object.fromEntries(Object.entries(qualityModels[mode] || {}).map(([tier,id])=>[tier, 'native:' + id])),
       extra:lockedVideoLinks, rows:models.map(item=>{
-        const preset = QUALITY_META.find(q=>qualityChoices[q.id]?.id === item.id)
-        const estimate = preset && qualityEstimates[preset.id]
         const cost = item.id === POLZA_VIDEO ? polzaQuote?.credits : item.publicPricing?.fromTokens
         return {id:'native:' + item.id, name:publicModel(item.name), tokens:cost,
-          price:item.id === POLZA_VIDEO ? undefined : estimate ? estimate.chargedTokens + ' ток.' : cost ? 'от ' + cost + ' ток.' : 'Цена уточняется',
+          price:'',
           description:publicVideoDescription(item) + ' ' + publicVideoSpecs(item),
           pick:level=>{ if(level)setQuality(level); syncModelDefaults(item) }}
       })}
@@ -1110,10 +1104,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
                 <i />
                 <span>{selectedModel?.generateAudio === false ? 'Недоступно' : generateAudio ? 'Включён' : 'Выключен'}</span>
               </label>
-            <div className={`video-live-price ${tokenVisualClass(selectedTokenKind)}`} aria-live="polite" title={tokenVisualLabel(selectedTokenKind)}>
-              <strong>{visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток. за ${secondsLabel(duration)}` : '—'}</strong>
-              <small>{currentRate ? `≈ ${formatTokenRate(currentRate)} ток./с` : 'текущая цена'}</small>
-            </div>
+            <div className="video-live-price"><small>Списание появится в профиле.</small></div>
           </section>
 
           <section className="video-settings-section video-visual-settings">
@@ -1132,9 +1123,9 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
         </> : studioAvailable&&!lockedVideoLinks.length ? null : <div className="video-empty-models">{studioAvailable?'':(config?.availability?.[mode]?.tariff===0 && config?.availability?.[mode]?.enabled ? 'Для этого режима нужен другой тариф.' : '') || (!config ? 'Не удалось загрузить модели.' : 'Для этого режима пока нет доступных моделей.')}{lockedVideoLinks.length > 0 && <div className="video-model-list">{lockedVideoLinks}</div>}</div>}
         </div>
         {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос. Введите исходное описание.</p>{(loading || !models.length) && <div className="video-prompt-field"><textarea ref={promptTextareaRef} value={prompt} maxLength={3000} placeholder="Опишите сцену, действия, движение камеры и атмосферу" onChange={(event) => { setPrompt(event.target.value); setLastImprovedPrompt('') }} /></div>}<button type="button" disabled={submitting || !prompt.trim()} onClick={() => void submit(true)}>Проверить исходный запрос</button></div>}
-        {!showStudio && selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
+        {!showStudio && selectedIsPolza && <div role="status">{polzaQuote && <p>1 с · 480p · Списание в профиле.</p>}</div>}
         {polzaState === 'accepted' && accountId && polzaPurchases && <div role="status"><button type="button" disabled={submitting || !!activeJob} onClick={() => void polzaPurchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
-              {!loading && !showStudio && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? `${visibleEstimate.chargedTokens} ток.` : models.length ? '—' : 'Недоступно'}</b></button>}
+              {!loading && !showStudio && <button className={`video-generate${submitting || activeJob ? ' is-generating' : ''}`} type="button" disabled={!canSubmit} title={authStatus === 'anon' ? 'Войдите, чтобы создать видео' : undefined} onClick={() => void submit()}>{submitting || activeJob ? <LoaderCircle className="spin" /> : <Sparkles />}<span>{authStatus === 'anon' ? 'Войдите, чтобы создать' : submitting ? 'Запускаем видео' : activeJob ? 'Создаём видео' : 'Создать видео'}</span><b className={tokenVisualClass(selectedTokenKind)} title={tokenVisualLabel(selectedTokenKind)}>{authStatus === 'anon' ? 'После входа' : visibleEstimateLoading ? 'Считаем…' : visibleEstimate ? 'Расчёт готов' : models.length ? '—' : 'Недоступно'}</b></button>}
       </aside>
 
       <section className="video-result">
