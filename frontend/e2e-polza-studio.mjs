@@ -29,7 +29,7 @@ try{
       const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:960},isMobile:mobile})
       page.setDefaultTimeout(5000)
       page.on('pageerror',err=>console.log(err.message))
-      let signedIn=false,owner='A',policy={revision:'a',plans:[],enabled:false,current:false,quote:{cost:'6.01',retail:'10.02',tokens:6,margin:4000}}
+      let signedIn=false,owner='A',role='admin',policy={revision:'a',plans:[],enabled:false,current:false,quote:{cost:'6.01',retail:'10.02',tokens:6,margin:4000}}
       const jobs=[]
       let failHistory=false
       await page.route('**/*',route=>{
@@ -45,7 +45,7 @@ try{
           return send({ok:true})
         }
         if(!signedIn)return route.fulfill({status:401,json:{detail:'guest'}})
-        if(path==='/api/me-v2'||path==='/api/auth/session/refresh-v2')return send({internal_user_id:owner,account:{role:'admin',plan:'plus',token_balance:100},profile:{display_name:'QA'}})
+        if(path==='/api/me-v2'||path==='/api/auth/session/refresh-v2')return send({internal_user_id:owner,account:{role,plan:'plus',token_balance:100},profile:{display_name:'QA'}})
         if(path==='/api/admin/polza/settings')return send({configured:true,targetMarginBps:4000,pricing:{revision:1,rows:[]}})
         if(path==='/api/admin/polza/catalog')return send({catalog:{revision:1,rows:[fixture],lastError:null}})
         if(path==='/api/phone/v1/platform')return send(platform)
@@ -89,12 +89,16 @@ try{
         const apply=page.getByLabel('Применить: '+name)
         assert.ok(await apply.isDisabled())
         await page.getByLabel('Тариф plus: '+name).check()
-        await apply.click()
+        await page.locator('button.pz-saved').waitFor()
+        assert.equal(policy.revision,'b')
+        assert.deepEqual(policy.plans,['plus'])
+        role='user'
         await page.getByText('Настроено для выбранных тарифов').waitFor()
         await page.goto(origin+(mobile?'/phone/3d':'/3d'))
         const studio=page.locator('.pzs-workspace')
         await studio.locator('textarea').fill('Ceramic cup')
-        await studio.getByText('Создать · 6 ток.').click()
+        assert.doesNotMatch(await studio.locator('.pzs-submit').innerText(),/[0-9]+[,.]?[0-9]*\s*(?:\u20bd|\u0442\u043e\u043a|\u0442(?:\s|$))/iu)
+        await studio.locator('.pzs-submit').click()
         await studio.getByText('Скачать GLB').waitFor()
         await page.reload()
         await studio.getByText('Скачать GLB').waitFor()
@@ -107,8 +111,9 @@ try{
         failHistory=true
         await page.goto(origin+(mobile?'/phone/audio':'/audio'))
         await studio.getByRole('button',{name:'Музыка',exact:true}).waitFor()
-        await studio.locator('textarea').fill('Rain')
-        await studio.getByText('Создать · 2 ток.').waitFor()
+        await studio.locator('#cr-prompt').fill('Rain')
+        await studio.locator('.pzs-submit').waitFor()
+        assert.doesNotMatch(await studio.locator('.pzs-submit').innerText(),/[0-9]+[,.]?[0-9]*\s*(?:\u20bd|\u0442\u043e\u043a|\u0442(?:\s|$))/iu)
         const composer=studio.locator('.cr-composer')
         await composer.getByRole('alert').waitFor()
         await composer.locator('.sq-pro').click()

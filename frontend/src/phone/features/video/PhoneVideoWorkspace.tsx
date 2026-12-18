@@ -236,7 +236,7 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
   const picker: ModelPicker = {id:'sv-model',value:model ? 'native:' + model.id : '', rows:models.map(item=>({
     id:'native:' + item.id,name:publicModel(item.name),description:modelDescription(item),
     tokens:item.id===POLZA_VIDEO ? polzaQuote?.credits : item.publicPricing?.fromTokens,
-    price:item.id!==POLZA_VIDEO && item.publicPricing?.fromTokens ? 'от ' + item.publicPricing.fromTokens + ' ток.' : undefined,
+    price:'',
     pick:()=>applyModel(item),
   }))}
   return <section className="phone-video" data-phone-workspace="video"><div className="phone-video-scroll"><h1><Film/>Генерация видео</h1>
@@ -254,13 +254,13 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
     {history.some(item=>item.reviewRequired&&(clip.url||item!==selected))&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
     {!!models.length&&recovery&&<p role="status">{recovery}</p>}
     {polzaRecovering && <div role="status"><p>У вас есть незавершённый запрос. Введите исходное описание.</p><button type="button" disabled={busy || offline || !prompt.trim()} onClick={() => void generate(true)}>Проверить исходный запрос</button></div>}
-    {!showStudio && model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · {polzaQuote.priceRub} ₽ · {polzaQuote.credits} ток.</p>}</div>}
+    {!showStudio && model?.id === POLZA_VIDEO && <div role="status">{polzaQuote && <p>1 с · 480p · Списание в профиле.</p>}</div>}
     {polzaState === 'accepted' && accountId && purchases && <div role="status"><button type="button" disabled={busy || offline} onClick={() => void purchases.clearAccepted(accountId).then(cleared => { if (cleared) setPolzaAttempt(null) })}>Новый запуск</button></div>}
     {!showStudio && !models.length && !polzaRecovering && !error && !offline && <div role="status" className="phone-video-message">
       {configLoading ? 'Загружаем модели…' : !config || config.providerCataloguePending ? 'Не удалось загрузить модели.' :
         <label className="phone-video-model">Модель<select value="" disabled><option value="">Нет доступных моделей</option></select></label>}
     </div>}
-    {!showStudio&&<><div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('video.prompt', accountId, event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{!model ? 'Недоступно' : (visibleEstimate ?? model.publicPricing?.fromTokens) != null ? (visibleEstimate ?? model.publicPricing?.fromTokens) + ' ток.' : '—'}</em></button></div>
+    {!showStudio&&<><div className="phone-video-prompt"><textarea value={prompt} maxLength={3000} placeholder="Опишите сцену и движение камеры…" onChange={(event) => { setPrompt(event.target.value); writePhoneDraft('video.prompt', accountId, event.target.value) }} /><button type="button" disabled={!canPurchase || busy || offline || !model || model.available === false || !prompt.trim()} onClick={() => void generate()}><Sparkles />{busy ? 'Создаём…' : 'Создать видео'}<em className={phoneTokenClass(model?.provider === 'local_ltx' || model?.id.startsWith('local/ltx-') ? 'daily' : 'main')}>{!model ? 'Недоступно' : visibleEstimate != null ? 'Расчёт готов' : '—'}</em></button></div>
     {model?.available === false && <div className="phone-video-message">{studioMessage(model.unavailableReason, 'Эта модель недоступна на вашем тарифе.')}</div>}
     </>}
     {error && <div className="phone-video-message error">{studioMessage(error)}<button type="button" onClick={() => setError('')} aria-label="Закрыть ошибку"><X /></button></div>}{notice && <div className="phone-video-message success">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Закрыть уведомление"><X /></button></div>}

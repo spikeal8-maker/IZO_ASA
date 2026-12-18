@@ -1,0 +1,56 @@
+manifestVersion = 1
+id = "IZO-VIDEO-SHARED-PROFILE-PRICE-020"
+baseSha = "0a163afd073d497cccf9b3ee0d9ddf7e2bd81551"
+goal = "Complete profile-only amount visibility in the shared and native video generation controls."
+userOutcome = "Read available model classes and controls across the site while charges remain visible in Profile."
+beforeScenario = "Native video and shared Studio can show charge amounts in generation controls."
+afterScenario = "Native video and shared controls hide amounts; offer gates, exact quotes, tariffs and receipts remain unchanged."
+nonGoals = [
+  "Change billing or API semantics, rollout, provider behavior, schema, keys or tariffs",
+]
+declaredFiles = [
+  "frontend/src/PolzaInputs.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/e2e-studio-quality.mjs",
+  "frontend/e2e-polza-studio.mjs",
+  "frontend/e2e-video-native-no-price.mjs",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 7
+maxChangedLines = 250
+acceptance = [
+  "Shared Studio and native video forms hide prices without affecting eligibility or quotes",
+  "One exact synthetic request, model switch, account isolation and history retry for supported layouts",
+]
+requiredEvidence = [
+  "Cross-layout mocked browser tests, Vite build, generated inventory check, protected hosted checks and independent review",
+]
+targetedTests = [
+  "frontend/e2e-studio-quality.mjs",
+  "frontend/e2e-polza-studio.mjs",
+  "frontend/e2e-video-native-no-price.mjs",
+]
+fileGrowthExpectations = [
+  "No hotspot growth",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert only interface and tests; no migrations or persisted state."
