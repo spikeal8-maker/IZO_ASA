@@ -128,7 +128,7 @@ export default function PolzaImageOffer({ picker, refresh, account, prompt, disa
       <small>{POLZA_IMAGE_MODELS[model]} · 1024 × 1024 · одна строка до 1200 символов</small>
       {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
       <button className="pzs-submit" type="button" disabled={disabled || busy || !prompt.trim() || (!quote && !pending)} onClick={() => void submit()}>
-        {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : quote ? 'Создать изображение · ' + quote.tokens + ' ток.' : 'Обновите модели'}
+        {busy ? 'Проверяем…' : pending ? 'Проверить тот же запрос' : quote ? 'Создать изображение' : 'Обновите модели'}
       </button>
       {notice && <p role="status">{notice}</p>}
     </div>}

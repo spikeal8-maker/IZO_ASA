@@ -116,11 +116,11 @@ export default function StudioVideoPanel(p: Props) {
           <PolzaInputs key={selected.model} fields={p.fields} disabled={busy} onChange={p.file}/>
           {selected.promptRequired !== false && prompt}
           <button type="button" className="pzs-submit" disabled={p.blocked || route.nativeActive} onClick={p.submit}>
-            <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Проверить этот запрос' : 'Создать видео'} · {selected.metered ? 'до ' : ''}{selected.tokens} ток.
+            <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Проверить этот запрос' : 'Создать видео'}
           </button>
           <small>{p.needsImage ? 'Сначала добавьте исходный кадр.' : route.nativeActive ? 'Дождитесь завершения активного задания.'
             : selected.promptRequired !== false && p.prompt.length > selected.limit ? 'Сократите описание до лимита модели.'
-            : selected.metered ? 'Резерв до ' + selected.tokens + ' ток. Спишем по факту генерации.' : 'Стоимость указана за один ролик.'}</small>
+            : 'Списание за генерацию появится в профиле.'}</small>
         </>}
       </>}
       {status && <p role="status">{status}</p>}
@@ -134,7 +134,7 @@ export default function StudioVideoPanel(p: Props) {
         const file = job.files[0]
         const ready = job.status === 'completed' && !!file && /^[a-z0-9_-]+\.mp4$/i.test(file)
         const cost = job.status === 'failed' ? 'Не создано' : job.status === 'review' ? 'На сверке' :
-          ready ? (job.settled ? 'Списано ' : '') + job.tokens + ' ток.' : 'В работе'
+          ready ? (job.settled ? 'Списание в профиле' : 'Готово') : 'В работе'
         return <button type="button" key={job.id} aria-pressed={job.id === current?.id} title={ready ? 'Открыть в плеере' : cost}
           disabled={!ready} onClick={() => {
             p.preview?.('/api/polza/studio/file/' + file)
