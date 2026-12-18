@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-VIDEO-PROFILE-PRICE-016"
+baseSha = "7f1e7963e6254c8eda96f35d49e677a4618b7407"
+goal = "Remove token and ruble amounts from native video actions, without changing quotes or submission."
+userOutcome = "Desktop and phone retain duration, format and model controls; charges remain in account history."
+beforeScenario = "Native video estimate and special Polza video show amount labels in the form."
+afterScenario = "Native and Polza video forms show a neutral profile note and keep every submit/retry guard."
+nonGoals = [
+  "Change purchases, tariff eligibility, consent, provider APIs, quote transport, profile or native image",
+]
+declaredFiles = [
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/e2e-video-native-no-price.mjs",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/VideoStudio.tsx",
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 2
+maxChangedLines = 170
+acceptance = [
+  "Native desktop and phone video form has no amount; explicit terms and charge history untouched",
+  "Synthetic POST still has the same provider/parameters, and invalid calls remain guarded",
+]
+requiredEvidence = [
+  "Focused browser on desktop and 390px",
+  "Native build and scoped verification",
+]
+targetedTests = [
+  "frontend/e2e-video-native-no-price.mjs",
+]
+fileGrowthExpectations = [
+  "Do not grow VideoStudio.tsx",
+]
+forbiddenOperations = [
+  "paid-provider-call",
+  "deployment",
+  "production-data",
+]
+rollbackBoundary = "Revert UI-only commit; no persisted data changes."
