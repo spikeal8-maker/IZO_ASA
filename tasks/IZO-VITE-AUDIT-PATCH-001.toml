@@ -1,0 +1,45 @@
+manifestVersion = 1
+id = "IZO-VITE-AUDIT-PATCH-001"
+baseSha = "a1bcd90592587408ee3499a6011ab6464f9cb04f"
+goal = "Move the existing Vite 8 development dependency to the reviewed patched release."
+userOutcome = "Keep the critical supply-chain gate effective and unblock the next application release."
+beforeScenario = "GitHub CI flags GHSA-p4f5-76q4-ffq7 in the locked Vite development dependency."
+afterScenario = "The exact lock resolves to patched Vite and the unchanged npm audit policy passes."
+nonGoals = [
+  "No change to guard rules, audit baseline, production deploy, networking, provider credentials or billing.",
+]
+declaredFiles = [
+  "frontend/package.json",
+  "frontend/package-lock.json",
+  "tasks/IZO-VITE-AUDIT-PATCH-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "backend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "release-ops"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 600
+acceptance = [
+  "Verify official version and matching transitive toolchain, use exact dependency pin, full and production audit, native frontend build, normal CI and independent review.",
+]
+requiredEvidence = [
+  "No manual lock editing or audit waiver; diff is confined to Vite and required dependencies.",
+]
+targetedTests = [
+  "frontend/package-lock.json",
+]
+fileGrowthExpectations = [
+  "No handwritten product source edits.",
+]
+forbiddenOperations = [
+  "No exploit validation or dev server exposed to network; no deployment.",
+]
+rollbackBoundary = "Cancel source release if verification fails; do not revert to an affected dependency on an exposed server."
