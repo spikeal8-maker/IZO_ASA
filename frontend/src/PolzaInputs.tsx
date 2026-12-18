@@ -64,7 +64,6 @@ export function QualityPicker(p: ModelPicker) {
   const current = last?.id === p.value ? last.level : p.level
   const active = presets.findIndex((row, i) => !!row && row === selected && levels[i][0] === current)
   const filtered = rows.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase()))
-  const price = (row: ModelChoice) => row.price ?? (row.tokens != null ? row.tokens + ' ток.' : '')
   const pick = (row?: ModelChoice, level?: Level) => {
     if (!row || p.disabled) return
     setLast(level ? {level, id: row.id} : undefined)
@@ -83,9 +82,9 @@ export function QualityPicker(p: ModelPicker) {
         const row = presets[i]
         const pressed = active >= 0 ? active === i : !!row && row === selected && presets.indexOf(row) === i
         return <button key={level} type="button" aria-pressed={pressed} disabled={p.disabled || !row}
-          onClick={() => pick(row, level)} title={row ? [row.name, price(row)].filter(Boolean).join(' · ') : undefined}>
+          onClick={() => pick(row, level)} title={row?.name}>
           <b>{label}</b>
-          {!p.compact && row && <><span>{row.name}</span><em>{price(row)}</em></>}
+          {!p.compact && row && <span>{row.name}</span>}
         </button>
       })}
     </div>}
@@ -95,12 +94,12 @@ export function QualityPicker(p: ModelPicker) {
         value={filtered.some(row => row === selected) ? p.value : ''} disabled={p.disabled || (rows.length === 1 && !!selected)}
         onChange={e => pick(filtered.find(row => row.id === e.target.value))}>
         {!filtered.some(row => row === selected) && <option disabled value="">Выберите модель</option>}
-        {filtered.map(row => <option key={row.id} value={row.id}>{[row.name, price(row)].filter(Boolean).join(' · ')}</option>)}
+        {filtered.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select> : <small>{rows.length ? 'Модель не найдена' : 'Нет доступных моделей'}</small>}
       {p.extra}
     </div>
     {selected ? <div className="sq-current" aria-live="polite">
-      <span>{selected.name}</span><b>{price(selected)}</b>
+      <span>{selected.name}</span>
       {pro && selected.description && <small>{selected.description}</small>}
     </div> : rows.length > 0 && <small role="status">Выберите модель для запуска</small>}
   </div>
