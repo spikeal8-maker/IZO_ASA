@@ -43,7 +43,6 @@ import TopBarV3, { type V3Mode, type V3Section } from './TopBarV3'
 import { accountInfo } from './topbarUtils'
 import ProfilePage, { type PublicProfileLink } from './ProfilePage'
 import { publicModel, studioMessage, hasStudioUpgrade, studioUpgradePlanLabel, DEFAULT_TARIFFS, avatarPresets, modelAccessOption, modelPublicInfo, type ModelModeKey, type ModelOption, type QualityPreset, type TariffKey } from './profileSupport'
-import { imageTokenVisualKind, tokenVisualClass, tokenVisualLabel } from './tokenVisual'
 import { normalizeResolutionId } from './resolutionPolicy'
 import type { PaintDrawMode, PaintLine, PaintOutpaintPlacement, PaintSubMode, PaintTool } from './paintTypes'
 import type { PaintWorkbenchHandle } from './PaintWorkbench'
@@ -1729,7 +1728,7 @@ export default function NewStudio(): ReactElement {
   const formatSummaryForModel = (model: ModelOption) => {
     if (model.provider !== 'openrouter') return '1:1 · 9:16 · 16:9 · 3:2'
     const formats = openrouterPricing[model.id]?.formats || []
-    const available = formats.filter((fmt) => fmt.supported !== false).map((fmt) => `${fmt.short} ${fmt.tokens ?? model.tokenHint}т`)
+    const available = formats.filter((fmt) => fmt.supported !== false).map((fmt) => fmt.short)
     return available.length ? available.join(' · ') : 'форматы уточняются'
   }
   const tariffResolutionIds = new Set(activeTariff.allowed_resolutions)
@@ -1808,7 +1807,6 @@ export default function NewStudio(): ReactElement {
   const editReferenceLimit = currentStudioModel.provider === 'openrouter'
     ? Math.max(2, Math.min(EDIT_SLOT_COUNT, currentStudioModel.generation?.maxInputReferences || 2))
     : EDIT_SLOT_COUNT
-  const currentStudioTokenCost = tokenCostForModel(currentStudioModel)
   const currentSupportedFormatIds = supportedFormatIdsForModel(currentStudioModel)
   const currentSupportedResolutionIds = supportedResolutionIdsForModel(currentStudioModel); const currentFormatResolutions = RESOLUTION_PRESETS.filter((item) => formatPricingId(item) === currentFormatPricingId)
   const resolutionFormatAvailable = (formatId: PublicFormatId) => currentSupportedResolutionIds.some((id) => {
@@ -2766,7 +2764,7 @@ export default function NewStudio(): ReactElement {
               extra:selectableStudioModels.filter(m=>!accessibleStudioModelIds.has(m.id)).map(m=>
                 <a className="studio-model-row locked" key={m.id} href="/profile/tariffs">{publicModel(m.label)} · {studioUpgradePlanLabel(m.requiredPlans,m.requiredPlanLabels)}</a>),
               rows:selectableStudioModels.filter(m=>accessibleStudioModelIds.has(m.id) && m.available!==false && userModelVisibility[currentModelMode]?.[m.id]!==false).map(m=>({
-                id:m.id, name:publicModel(m.label), tokens:tokenCostForModel(m), description:formatSummaryForModel(m),
+                id:m.id, name:publicModel(m.label), tokens:tokenCostForModel(m), price:'', description:formatSummaryForModel(m),
                 pick:level=>{setPickedImage({owner:pickerOwner,id:''}); setProMode(true); if(level)setQuality(level); selectStudioModel(m)},
               })) }}
             refresh={()=>void refreshAuthStateV2()} onBusy={(busy) => { inFlightRef.current = busy; setIsSubmitting(busy) }}
@@ -2790,13 +2788,10 @@ export default function NewStudio(): ReactElement {
               {QUALITY.map((q) => {
                 const qualityId = q.id as QualityPreset
                 const qualityModel = studioSelectedModel(currentModelMode, qualityId)
-                const qualityTokens = tokenCostForModel(qualityModel)
-                const qualityTokenKind = imageTokenVisualKind(qualityModel)
                 return (
                   <button type="button" key={q.id} className={`quality-button${quality === q.id ? ' active' : ''}`} onClick={() => selectQualityPreset(qualityId)}>
                     <span className="quality-label">{q.label}</span>
                     <span className="quality-model-name">{publicModel(qualityModel.label)}</span>
-                    <span className={`quality-token-cost ${tokenVisualClass(qualityTokenKind)}`} title={tokenVisualLabel(qualityTokenKind)}>{qualityTokens} ток.</span>
                   </button>
                 )
               })}
@@ -2815,12 +2810,12 @@ export default function NewStudio(): ReactElement {
                 </span>
               </div>
               <p>{modelPublicInfo(inspectedStudioModel).description}</p>
-              <div className="studio-model-formats" aria-label="Стоимость по форматам">
+              <div className="studio-model-formats" aria-label="Доступные форматы">
                 {inspectedStudioModel.provider === 'openrouter'
                   ? (openrouterPricing[inspectedStudioModel.id]?.formats || []).map((fmt) => (
-                    <span key={fmt.id} className={`${fmt.id === currentFormatPricingId ? 'active' : ''}${fmt.supported === false ? ' disabled' : ''} ${tokenVisualClass(imageTokenVisualKind(inspectedStudioModel))}`.trim()}>{fmt.short}: {fmt.supported === false ? 'нет' : `${fmt.tokens ?? inspectedStudioModel.tokenHint}т`}</span>
+                    <span key={fmt.id} className={`${fmt.id === currentFormatPricingId ? "active" : ""}${fmt.supported === false ? " disabled" : ""}`}>{fmt.short}{fmt.supported === false ? " · нет" : ""}</span>
                   ))
-                  : ['1:1', '9:16', '16:9', '3:2'].map((fmt) => <span key={fmt} className={`${fmt === formatName(currentFormatPricingId) ? 'active' : ''} ${tokenVisualClass(imageTokenVisualKind(inspectedStudioModel))}`.trim()}>{fmt}: {inspectedStudioModel.tokenHint}т</span>)}
+                  : ['1:1', '9:16', '16:9', '3:2'].map((fmt) => <span key={fmt} className={fmt === formatName(currentFormatPricingId) ? 'active' : ''}>{fmt}</span>)}
               </div>
             </div>
             <div className="studio-model-sort" aria-label="Сортировка моделей">
@@ -2839,7 +2834,7 @@ export default function NewStudio(): ReactElement {
                     onClick={() => available ? selectStudioModel(model) : window.location.assign('/profile/tariffs')}
                     aria-selected={active && available} title={available ? 'Выбрать модель' : 'Выбрать тариф'}>
                     <span className="studio-model-main"><strong>{publicModel(model.label)}</strong><small>{info.strengths.slice(0, 2).join(' · ')}</small></span>
-                    <span className={`studio-model-cost ${available ? tokenVisualClass(imageTokenVisualKind(model)) : ''}`} title={available ? tokenVisualLabel(imageTokenVisualKind(model)) : undefined}><b>{available ? `${tokenCostForModel(model)} ток.` : studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</b><small>{formatSummaryForModel(model)}</small></span>
+                    <span className="studio-model-cost">{!available && <b>{studioUpgradePlanLabel(model.requiredPlans, model.requiredPlanLabels)}</b>}<small>{formatSummaryForModel(model)}</small></span>
                   </button>
                 )
               })}
@@ -2854,7 +2849,7 @@ export default function NewStudio(): ReactElement {
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 3.5l1.9 4.8 4.8 1.9-4.8 1.9-1.9 4.9-1.9-4.9-4.8-1.9 4.8-1.9L12 3.5Z" fill="currentColor" />
           </svg>
-          {jobActive || isSubmitting ? generatingLabel : <>{generateLabel}<span className={`generate-token-cost ${tokenVisualClass(imageTokenVisualKind(currentStudioModel))}`} title={tokenVisualLabel(imageTokenVisualKind(currentStudioModel))}>{currentStudioTokenCost} ток.</span></>}
+          {jobActive || isSubmitting ? generatingLabel : generateLabel}
         </button>}
       </aside>
       )} />
@@ -3411,7 +3406,7 @@ export default function NewStudio(): ReactElement {
                 </article>
                 <article>
                   <strong>Как списываются токены</strong>
-                  <p>Стоимость выбранной модели и формата показывается до запуска. Серверные и премиум-токены учитываются раздельно; актуальный остаток и история доступны в профиле.</p>
+                  <p>Серверные и премиум-токены учитываются раздельно. Остаток и списания за выполненные генерации можно посмотреть в профиле.</p>
                 </article>
                 <article>
                   <strong>Как проходит оплата</strong>

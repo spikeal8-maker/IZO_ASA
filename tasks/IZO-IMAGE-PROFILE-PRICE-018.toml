@@ -1,0 +1,49 @@
+manifestVersion = 1
+id = "IZO-IMAGE-PROFILE-PRICE-018"
+baseSha = "7f1e7963e6254c8eda96f35d49e677a4618b7407"
+goal = "Hide native image generation amounts outside Profile."
+userOutcome = "Pick supported image sizes and model tiers without on-form prices; check charges in Profile."
+beforeScenario = "Native image presets, format hints and submit show amounts."
+afterScenario = "On-form prices are hidden, generation and ledger semantics unchanged."
+nonGoals = [
+  "Change estimate, ranking, tariffs, quotes, consent, debit, history, or provider",
+]
+declaredFiles = [
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/e2e-native-image-no-price.mjs",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 2
+maxChangedLines = 135
+acceptance = [
+  "Desktop text/photo and phone generation forms show no price; formats and tiers unchanged",
+]
+requiredEvidence = [
+  "Vite, loopback-only browser test, current generated inventory, protected CI",
+]
+targetedTests = [
+  "frontend/e2e-native-image-no-price.mjs",
+]
+fileGrowthExpectations = [
+  "Do not grow newUi.tsx",
+]
+forbiddenOperations = [
+  "paid-provider-call",
+  "deployment",
+  "production-data",
+]
+rollbackBoundary = "Revert interface-only change; no application state rewritten."
