@@ -1,0 +1,48 @@
+manifestVersion = 1
+id = "IZO-POLZA-STUDIO-EXACT-RECEIPT-001"
+baseSha = "577b3436e1aa093daea9a3ca3cb0ebb3f78c43d1"
+goal = "Preserve exact supplier amounts at the private Studio response boundary."
+userOutcome = "An actual generation is not marked paid if its reported cost exceeds the approved cap, even by a fractional amount."
+beforeScenario = "Float JSON parsing rounds a fractional amount just above the cap down to the cap."
+afterScenario = "Only exact finite amounts are passed to the existing receipt checker; divergent aliases and exceeding caps do not settle."
+nonGoals = [
+  "No provider routing, credentials, tariffs, quotes, deployment, schema or customer UI changes.",
+]
+declaredFiles = [
+  "backend/app/integrations/polza_studio.py",
+  "backend/test_polza_studio_exact_receipt.py",
+  "tasks/IZO-POLZA-STUDIO-EXACT-RECEIPT-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "frontend/**",
+  "ops/**",
+]
+protectedFilesTouched = [
+]
+domain = "billing-payments"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 260
+acceptance = [
+  "Exact bytes through synthetic status stream preserve fractions, reject duplicates and nonfinite values, and never settle over-cap or conflicting costs.",
+  "Binary download and nonmonetary vector types stay compatible.",
+  "Existing Studio history, replay, failure and accounting tests still pass without network.",
+]
+requiredEvidence = [
+  "Synthetic transport against actual imports, targeted Studio replay/settlement, exact CI and independent review before merge.",
+]
+targetedTests = [
+  "backend/test_polza_studio_exact_receipt.py",
+  "backend/test_polza_studio.py",
+]
+fileGrowthExpectations = [
+  "Only the private Studio adapter grows by one bounded parser; no protected limits change.",
+]
+forbiddenOperations = [
+  "No paid request, live keys, production data or deployment.",
+]
+rollbackBoundary = "Revert adapter only. Persistent data and schema are unchanged."
