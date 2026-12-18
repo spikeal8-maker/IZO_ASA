@@ -86,9 +86,9 @@ function Composer(p: Props) {
       {(selected || p.error || !p.loaded) && <div className="cr-run">
         <button type="button" className="pzs-submit cr-primary" onClick={p.submit}
           disabled={!selected || !p.loaded || p.offline || busy || p.invalid || !!p.active || p.recovering || (selected.promptRequired !== false && prompt.length > limit)}>
-          <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Повторить отправку' : 'Создать'}{selected && <> · {selected.metered ? 'до ' : ''}{selected.tokens} ток.</>}
+          <Sparkles/>{busy ? 'Отправляем…' : pending ? 'Повторить отправку' : 'Создать'}
         </button>
-        {selected?.metered && <small>Резерв до {selected.tokens} ток. Спишем по факту генерации.</small>}
+        {selected?.metered && <small>Списание за генерацию появится в профиле.</small>}
       </div>}
     </>}
     {p.error && <div className="cr-notice" role="alert">{p.error}</div>}

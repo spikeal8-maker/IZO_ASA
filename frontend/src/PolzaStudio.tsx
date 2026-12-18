@@ -311,7 +311,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       {picker ? (kind==='tools' && <strong>{selected.kind==='chat'?'Разовый запрос без истории диалога':selected.kind==='embedding'?'Эмбеддинг':'Классификация'}</strong>) : offers.length>1 ? <label>Модель<select value={selected.model} disabled={busy} onChange={e=>{setUploads({});if(kind!=='image')setPrompt('');setError('');setQuestion('');setChoice(e.target.value)}}>
         {offers.map(o=><option key={o.model} value={o.model}>{o.name}</option>)}
       </select></label> : <strong>{selected.name}</strong>}
-      {selected.metered&&<small>Резерв до {selected.tokens} ток. · списание по фактической цене. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
+      {selected.metered&&<small>Списание за генерацию появится в профиле. {Object.entries(selected.defaults||{}).map(([k,v])=>k==='duration'?String(v)+' с':k==='resolution'?String(v):k+' '+String(v)).join(' · ')}</small>}
       <PolzaInputs key={selected.model} fields={fields} disabled={busy} onChange={(key,value,message)=>{
         setUploads(prev=>({...prev,[key]:value}));setError(message||'')
       }}/>
@@ -319,7 +319,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       {picker?.imagePrompt===undefined&&selected.promptRequired!==false&&<label>Описание<textarea rows={3} value={prompt} maxLength={selected.limit} disabled={busy} placeholder={textVideo?'Опишите сцену и движение камеры':hints[kind]} onChange={e=>setPrompt(e.target.value)}/></label>}
       {promptTooLong && <small>Сократите описание до {selected.limit} символов.</small>}
       <button className="pzs-submit" type="button" disabled={picker?.disabled||busy||recovering||!!active||invalid||promptTooLong} onClick={()=>void submit()}>
-        {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':kind==='tools'?'Отправить':'Создать'} · {selected.metered?'до ':''}{selected.tokens} ток.
+        {busy?'Отправляем…':recovering?'Проверить историю перед запуском':pending?'Проверить этот запрос':kind==='tools'?'Отправить':'Создать'}
       </button>
     </>}
     {error && <p role="alert">{error}</p>}
@@ -327,7 +327,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     {!picker && account && <button type="button" disabled={busy} onClick={reload}>Обновить список и историю</button>}
     {history.length>0&&<h3>История</h3>}
     {history.map(job=><article key={job.id}>
-      <strong>{job.prompt}</strong><small>{offers.find(o=>o.model===job.model)?.name || 'Результат'} · {job.status==='failed'?'Отказ · резерв возвращён':(job.settled?'Списано ':'')+job.tokens+' ток.'}</small>
+      <strong>{job.prompt}</strong><small>{offers.find(o=>o.model===job.model)?.name || 'Результат'} · {job.status==='failed'?'Отказ · резерв возвращён':job.settled?'Списание в профиле':'Результат'}</small>
       {job.answer&&<textarea readOnly aria-label="Результат" rows={5} value={job.answer}/>}
       {job.files.map(file=><div key={file}>
         {kind==='video'&&preview&&<button type="button" onClick={()=>preview(root+'file/'+file)}>Открыть в плеере</button>}
