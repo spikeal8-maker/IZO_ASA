@@ -1,0 +1,55 @@
+manifestVersion = 1
+id = "IZO-IMAGE-PROFILE-PRICE-017"
+baseSha = "7f1e7963e6254c8eda96f35d49e677a4618b7407"
+goal = "Do not expose amounts or format-price hints in ordinary native image generation controls."
+userOutcome = "Choose a model and supported sizes on desktop and phone; see charges in profile, not the form."
+beforeScenario = "Native presets, format hints, advanced model choices and submit buttons show amounts."
+afterScenario = "Available formats and locked tariff names remain; neither chooser nor button renders an amount."
+nonGoals = [
+  "Change pricing, global ranking, presets, tariff checks, generation payload, consent, refund, identities or history",
+]
+declaredFiles = [
+  "frontend/src/newUi.tsx",
+  "frontend/src/phone/features/image/PhoneImageWorkspace.tsx",
+  "frontend/e2e-image-model-availability.mjs",
+]
+allowedPatterns = [
+  "frontend/e2e-native-image-no-price.mjs",
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+  "frontend/src/newUi.tsx",
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 2
+maxChangedLines = 95
+acceptance = [
+  "Visible native image controls desktop and phone omit amounts, with purchased offers only per their existing flow",
+  "Formats, tier badges and payload checks remain",
+]
+requiredEvidence = [
+  "Local Playwright desktop and phone; network mocked",
+  "Vite build and Agent Verify",
+]
+targetedTests = [
+  "frontend/e2e-image-model-availability.mjs",
+]
+fileGrowthExpectations = [
+  "Do not grow newUi.tsx",
+]
+forbiddenOperations = [
+  "paid-provider-call",
+  "deployment",
+  "production-data",
+]
+rollbackBoundary = "Revert interface-only change; no persisted state rewritten."
+
+[[scopeExpansions]]
+path = "frontend/e2e-native-image-no-price.mjs"
+reason = "Exercise the current authenticated text picker, desktop photo form and phone native submit without relying on the older empty-catalog selector"
+recordedAtUtc = "2026-12-18T21:36:20.862794Z"
