@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-STUDIO-CHOOSER-NO-PRICE-019"
+baseSha = "7f1e7963e6254c8eda96f35d49e677a4618b7407"
+goal = "Keep amount labels in Profile, not the public Studio chooser or actions."
+userOutcome = "Choose eligible models without visible amounts on generation controls."
+beforeScenario = "Studio presets, selected models and action labels disclose amounts."
+afterScenario = "Model choices and availability remain while charges are visible only in Profile."
+nonGoals = [
+  "Change tariffs, admission, model catalogue, payment, safe holds, consent, provider and production",
+]
+declaredFiles = [
+  "frontend/src/PolzaInputs.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/e2e-studio-quality.mjs",
+  "frontend/e2e-polza-studio.mjs",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 5
+maxChangedLines = 160
+acceptance = [
+  "Shared choice controls hide amounts; tier and signed quote still gate generation",
+  "One mocked request, account isolation and recoverable history at desktop and phone",
+]
+requiredEvidence = [
+  "Focused loopback Playwright, Vite build, protected tests, independent review",
+]
+targetedTests = [
+  "frontend/e2e-studio-quality.mjs",
+  "frontend/e2e-polza-studio.mjs",
+]
+fileGrowthExpectations = [
+  "No hotspot growth",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert frontend and UX tests only; no migration or account mutation."
