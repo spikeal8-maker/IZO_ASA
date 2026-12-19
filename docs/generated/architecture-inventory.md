@@ -8,7 +8,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 - Routes: 288
 - Registered workers: 12
 - Registered ephemeral tasks: 7
-- SQLite tables: 70
+- SQLite tables: 74
 - SQLite indexes: 99
 - Foreign-key declarations: 3
 - Frontend/static API literals: 52
@@ -64,7 +64,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 
 ### Tables
 
-`account_verifications`, `admin_notification_delivery_outbox`, `admin_notifications`, `admin_secrets`, `admin_settings`, `audit_logs`, `auth_identities`, `auth_login_attempts`, `auth_login_challenges`, `auth_otp_challenges`, `auth_passwords`, `auth_sessions`, `billing_packages`, `bonus_grants`, `bot_polling_state`, `challenge_entries`, `challenges`, `chat_billing_meters`, `device_installations`, `event_logs`, `feed_author_follows`, `feed_engagement_events`, `feed_publications`, `feed_reactions`, `feed_subscription_reads`, `feed_view_events`, `generation_admissions`, `generation_energy_usage`, `generation_refunds`, `generation_trial_reservations`, `history_replay_boundary`, `history_replay_resources`, `image_sources`, `images`, `images_search`, `invoice_items`, `invoices`, `jobs`, `legal_acceptances`, `loras`, `model_profiles`, `password_reset_challenges`, `payment_notification_outbox`, `payment_provider_events`, `payments`, `phone_chat_messages`, `phone_chat_requests`, `phone_chat_threads`, `power_samples`, `presets`, `promo_codes`, `promo_redemptions`, `public_voice_attempt_claims`, `referral_links`, `referral_relations`, `referral_rewards`, `refunds`, `schema_migrations`, `security_events`, `session_events`, `social_delivery_outbox`, `tariff_token_grants`, `token_ledger`, `user_billing_profiles`, `user_consents`, `user_presence_samples`, `users`, `video_file_deletions`, `video_sources`, `videos`
+`account_verifications`, `admin_notification_delivery_outbox`, `admin_notifications`, `admin_secrets`, `admin_settings`, `audit_logs`, `auth_identities`, `auth_login_attempts`, `auth_login_challenges`, `auth_otp_challenges`, `auth_passwords`, `auth_sessions`, `billing_packages`, `bonus_grants`, `bot_polling_state`, `challenge_entries`, `challenges`, `chat_billing_meters`, `device_installations`, `event_logs`, `feed_author_follows`, `feed_engagement_events`, `feed_publications`, `feed_reactions`, `feed_subscription_reads`, `feed_view_events`, `generation_admissions`, `generation_energy_usage`, `generation_refunds`, `generation_trial_reservations`, `history_replay_boundary`, `history_replay_resources`, `image_sources`, `images`, `images_search`, `invoice_items`, `invoices`, `jobs`, `legal_acceptances`, `loras`, `model_profiles`, `password_reset_challenges`, `payment_notification_outbox`, `payment_provider_events`, `payments`, `phone_chat_messages`, `phone_chat_requests`, `phone_chat_threads`, `power_samples`, `presets`, `promo_codes`, `promo_redemptions`, `public_voice_attempt_claims`, `referral_links`, `referral_relations`, `referral_rewards`, `refunds`, `schema_migrations`, `security_events`, `session_events`, `social_delivery_outbox`, `studio_qa_batches`, `studio_qa_commands`, `studio_qa_credential_versions`, `studio_qa_offer_refs`, `tariff_token_grants`, `token_ledger`, `user_billing_profiles`, `user_consents`, `user_presence_samples`, `users`, `video_file_deletions`, `video_sources`, `videos`
 
 ### Indexes
 

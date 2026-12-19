@@ -1,0 +1,64 @@
+manifestVersion = 1
+id = "IZO-STUDIO-QA-REGISTRY-001"
+baseSha = "f0c84b38e4b43f7e3428e522206bc5bc11bb9a89"
+goal = "Introduce a versioned, inert SQLite registry for the bounded Studio owner QA feature."
+userOutcome = "A reviewed database foundation for one-time independent paid tests without using the public user's billing credential."
+beforeScenario = "Schema v10 has no separate registry for scoped Studio test jobs. An application downgrade is invalid across the migration boundary."
+afterScenario = "The migration is callable and tested on synthetic SQLite. Production startup, schema and behavior remain unchanged; a later protected package owns application wiring."
+nonGoals = [
+  "No startup registration or edits to backend/main.py",
+  "No route, claimant, credential onboarding, owner enrolment, provider call or payment",
+  "No existing table change, no deployment and no changes to client tariff",
+]
+declaredFiles = [
+  "backend/app/database/migrations.py",
+  "backend/app/database/studio_qa_registry_schema.py",
+  "backend/test_studio_qa_registry_migration.py",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-STUDIO-QA-REGISTRY-001.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/main.py",
+  "backend/app/api/**",
+  "backend/app/integrations/**",
+  "backend/app/services/**",
+  "frontend/**",
+  "ops/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+]
+domain = "billing-payments"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 2
+maxChangedLines = 420
+acceptance = [
+  "Migration definitions do not change a prior version or checksum and are not called by startup in this package.",
+  "A synthetic schema 10 database migrates once, and registry shapes and the exact new ledger entry commit in one transaction.",
+  "Denial of the last ledger write rolls back all registry objects and preserves original v10 history.",
+  "Reject partial installs or a mismatched previous ledger; do not repair or accept a lookalike registry.",
+  "Review the exact legacy guard rejection and require a compatible prior release or forward-only replacement for any eventual activation.",
+]
+requiredEvidence = [
+  "Official start/scope receipt on current exact main and no conflicting worktree scope",
+  "Focused idempotency/race and readback tests with native SQLite",
+  "Generated architecture-inventory check and independent exact-head review",
+  "No startup wiring, no external provider traffic, no production touch",
+]
+targetedTests = [
+  "backend/test_studio_qa_registry_migration.py",
+  "Repository architecture_inventory_check",
+]
+fileGrowthExpectations = [
+]
+forbiddenOperations = [
+  "Editing main directly, adjusting branch protections or bypassing the manifest",
+  "Changing SQLite version/ledger outside the exact migration transaction",
+  "Use or creation of any production credential, real billing or production deployment",
+  "Restoring a stale database over live user writes",
+]
+rollbackBoundary = "This source slice is deliberately dark and cannot itself move the installed schema. After eventual activation, do not roll back to the v10 binary. An exact separately reviewed QA-aware target or a forward-only fix is required."
