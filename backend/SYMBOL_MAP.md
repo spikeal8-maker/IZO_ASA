@@ -16,190 +16,190 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 
 | Method | Path | Handler | Line | Detected policy |
 |---|---|---|---:|---|
-| GET | `/favicon.svg` | `favicon` | 1045 | public/optional/review |
-| GET | `/` | `home_page_shell` | 1055 | public/optional/review |
-| GET | `/gallery` | `gallery_page_shell` | 1060 | public/optional/review |
-| GET | `/gallery/` | `gallery_page_shell_slash` | 1071 | public/optional/review |
-| GET | `/feed` | `feed_page_shell` | 1076 | public/optional/review |
-| GET | `/feed/` | `feed_page_shell_slash` | 1087 | public/optional/review |
-| GET | `/api/health` | `health` | 7613 | public/optional/review |
-| GET | `/api/version` | `version` | 7652 | public/optional/review |
-| POST | `/api/tools/improve-prompt` | `improve_prompt` | 7701 | user |
-| POST | `/api/client-errors` | `client_runtime_error` | 7767 | public/optional/review |
-| POST | `/api/runtime/synthetic-result` | `runtime_synthetic_result` | 7805 | public/optional/review |
-| GET | `/api/admin/runtime-health-v2` | `admin_runtime_health_v2` | 7828 | admin |
-| POST | `/api/tools/transcribe` | `transcribe_audio` | 7891 | user |
-| POST | `/api/generate` | `generate` | 7951 | user |
-| GET | `/api/jobs/{job_id}` | `get_job` | 8128 | user |
-| POST | `/api/jobs/{job_id}/cancel` | `cancel_job` | 8149 | user |
-| GET | `/api/models` | `models` | 8169 | public/optional/review |
-| GET | `/api/flux-klein/config` | `flux_klein_config` | 8190 | public/optional/review |
-| GET | `/api/flux-klein/bgremoval-models` | `flux_klein_bgremoval_models` | 8205 | public/optional/review |
-| GET | `/api/flux-klein/lora-triggers` | `flux_klein_lora_triggers` | 8213 | public/optional/review |
-| GET | `/api/tariffs` | `tariffs` | 8237 | public/optional/review |
-| GET | `/api/public/commerce-v2` | `public_commerce_v2` | 8259 | public/optional/review |
-| GET | `/api/gallery` | `gallery` | 8283 | user |
-| GET | `/api/gallery/items` | `gallery_items_page` | 8300 | user |
-| GET | `/api/gallery/secondary` | `gallery_secondary` | 8446 | public/optional/review |
-| GET | `/api/gallery/page` | `gallery_page` | 8744 | public/optional/review |
-| POST | `/api/gallery/sources/{source_id}/use-as` | `gallery_source_use_as` | 8762 | user |
-| POST | `/api/gallery/sources/{source_id}/favorite` | `gallery_source_favorite` | 8800 | user |
-| DELETE | `/api/gallery/sources/{source_id}` | `gallery_source_delete` | 8818 | user |
-| GET | `/api/gallery/{image_id}` | `gallery_detail` | 8837 | user |
-| POST | `/api/gallery/{image_id}/favorite` | `gallery_favorite` | 8861 | user |
-| DELETE | `/api/gallery/{image_id}` | `gallery_delete` | 8878 | user |
-| POST | `/api/gallery/{image_id}/use-as` | `gallery_use_as` | 8898 | user |
-| GET | `/api/media/{filename}` | `secure_media` | 8949 | public/optional/review |
-| GET | `/media/avatars/{filename}` | `public_custom_avatar` | 8954 | public/optional/review |
-| GET | `/media/{filename:path}` | `legacy_secure_media` | 8968 | public/optional/review |
-| POST | `/api/app/bootstrap` | `bootstrap` | 8974 | public/optional/review |
-| POST | `/api/app/heartbeat` | `app_heartbeat` | 9049 | public/optional/review |
-| POST | `/api/auth/web-login` | `web_login` | 9070 | public/optional/review |
-| POST | `/api/auth/bootstrap-v2` | `auth_bootstrap_v2` | 9129 | public/optional/review |
-| GET | `/api/auth/capabilities-v2` | `auth_capabilities_v2` | 9218 | public/optional/review |
-| POST | `/api/auth/bot-login/start` | `auth_bot_login_start` | 9223 | public/optional/review |
-| POST | `/api/auth/link/bot/start` | `auth_bot_link_start` | 9242 | user |
-| GET | `/api/auth/bot-login/status` | `auth_bot_login_status` | 9263 | public/optional/review |
-| POST | `/api/auth/telegram-v2` | `auth_telegram_v2` | 9322 | public/optional/review |
-| POST | `/api/auth/max-v2` | `auth_max_v2` | 9422 | public/optional/review |
-| POST | `/api/auth/email/request-code-v2` | `auth_email_request_code_v2` | 9518 | public/optional/review |
-| POST | `/api/auth/email/verify-code-v2` | `auth_email_verify_code_v2` | 9577 | public/optional/review |
-| POST | `/api/auth/link/email/request-code-v2` | `auth_link_email_request_code_v2` | 9688 | user |
-| POST | `/api/auth/link/email/verify-code-v2` | `auth_link_email_verify_code_v2` | 9731 | user |
-| POST | `/api/auth/password/register-v2` | `auth_password_register_v2` | 9782 | public/optional/review |
-| POST | `/api/auth/password/login-v2` | `auth_password_login_v2` | 9898 | public/optional/review |
-| GET | `/api/me-v2` | `me_v2` | 10004 | user |
-| GET | `/api/account/token-history-v2` | `account_token_history_v2` | 10184 | user |
-| GET | `/api/auth/sessions` | `auth_sessions_list` | 10262 | user |
-| POST | `/api/auth/sessions/{session_id}/revoke` | `auth_session_revoke` | 10305 | user |
-| POST | `/api/auth/sessions/revoke-others` | `auth_sessions_revoke_others` | 10316 | user |
-| GET | `/api/account/activity-v2` | `account_activity_v2` | 10333 | user |
-| GET | `/api/auth/whoami-v2` | `whoami_v2` | 10378 | user |
-| GET | `/api/me/profile-v2` | `me_profile_v2` | 10391 | user |
-| PATCH | `/api/me/profile-v2` | `me_profile_update_v2` | 10423 | user |
-| POST | `/api/me/avatar-upload-v2` | `me_avatar_upload_v2` | 10488 | user |
-| GET | `/api/me/devices-v2` | `me_devices_v2` | 10530 | user |
-| GET | `/api/me/sessions-v2` | `me_sessions_v2` | 10554 | user |
-| GET | `/api/me/consents-v2` | `me_consents_v2` | 10583 | user |
-| POST | `/api/me/consents-v2` | `me_consents_create_v2` | 10606 | user |
-| GET | `/api/admin/users-v2` | `admin_users_v2` | 10656 | admin |
-| GET | `/api/admin/users/{internal_user_id}/v2` | `admin_user_detail_v2` | 10721 | admin |
-| GET | `/api/admin/security-events-v2` | `admin_security_events_v2` | 10801 | admin |
-| GET | `/api/admin/audit-logs-v2` | `admin_audit_logs_v2` | 10848 | admin |
-| POST | `/api/admin/users/{internal_user_id}/block-v2` | `admin_block_user_v2` | 10902 | admin |
-| POST | `/api/admin/users/{internal_user_id}/unblock-v2` | `admin_unblock_user_v2` | 10938 | admin |
-| POST | `/api/admin/users/{internal_user_id}/password-reset-v2` | `admin_password_reset_v2` | 10967 | admin |
-| POST | `/api/admin/users/{internal_user_id}/role-v2` | `admin_role_v2` | 11415 | admin |
-| POST | `/api/admin/users/{internal_user_id}/tokens-v2` | `admin_tokens_v2` | 11440 | admin |
-| POST | `/api/admin/users/{internal_user_id}/discount-v2` | `admin_discount_v2` | 11474 | admin |
-| POST | `/api/admin/users/{internal_user_id}/plan-v2` | `admin_plan_v2` | 11505 | admin |
-| POST | `/api/admin/users/{internal_user_id}/profile-v2` | `admin_profile_v2` | 11529 | admin |
-| GET | `/api/admin/users/{internal_user_id}/billing-v2` | `admin_user_billing_v2` | 11573 | admin |
-| GET | `/api/billing/packages-v2` | `billing_packages_v2` | 11585 | user |
-| POST | `/api/account/tariff-v2/schedule-free` | `account_schedule_free_v2` | 11658 | user |
-| POST | `/api/billing/checkout-v2` | `billing_checkout_v2` | 11703 | user |
-| GET | `/api/billing/payments/{payment_id}/status-v2` | `billing_payment_status_v2` | 11843 | user |
-| POST | `/api/billing/yookassa/webhook-v2` | `billing_yookassa_webhook_v2` | 11934 | public/optional/review |
-| POST | `/api/admin/payments/{payment_id}/simulate-v2` | `admin_simulate_payment_v2` | 11977 | admin |
-| POST | `/api/admin/payments/reconcile-v2` | `admin_reconcile_payments_v2` | 12022 | admin |
-| POST | `/api/admin/payments/notifications/process-v2` | `admin_process_payment_notifications_v2` | 12090 | admin |
-| POST | `/api/admin/users/{internal_user_id}/invoices-v2` | `admin_create_invoice_v2` | 12146 | admin |
-| POST | `/api/admin/invoices/{invoice_id}/mark-paid-v2` | `admin_mark_invoice_paid_v2` | 12230 | admin |
-| POST | `/api/admin/invoices/{invoice_id}/cancel-v2` | `admin_cancel_invoice_v2` | 12316 | admin |
-| POST | `/api/admin/payments/{payment_id}/refund-v2` | `admin_refund_payment_v2` | 12342 | admin |
-| GET | `/api/admin/users/{internal_user_id}/promos-v2` | `admin_user_promos_v2` | 12424 | admin |
-| GET | `/api/admin/users/{internal_user_id}/referrals-v2` | `admin_user_referrals_v2` | 12433 | admin |
-| POST | `/api/admin/users/{internal_user_id}/bonus-v2` | `admin_bonus_grant_v2` | 12448 | admin |
-| POST | `/api/admin/users/{internal_user_id}/bonus/{bonus_id}/cancel-v2` | `admin_bonus_cancel_v2` | 12499 | admin |
-| POST | `/api/admin/users/{internal_user_id}/apply-promo-v2` | `admin_apply_promo_v2` | 12531 | admin |
-| POST | `/api/account/apply-promo-v2` | `account_apply_promo_v2` | 12600 | user |
-| POST | `/api/admin/users/{internal_user_id}/referral-reward-v2` | `admin_referral_reward_v2` | 12663 | admin |
-| GET | `/api/admin/dashboard-v2` | `admin_dashboard_v2` | 13088 | admin |
-| GET | `/api/admin/logs-v2` | `admin_logs_v2` | 13120 | admin |
-| GET | `/api/admin/users-analytics-v2` | `admin_users_analytics_v2` | 13239 | admin |
-| GET | `/api/admin/users/{internal_user_id}/analytics-v2` | `admin_user_detail_analytics_v2` | 13285 | admin |
-| GET | `/api/admin/media/image/{image_id}` | `admin_user_image_media` | 13491 | admin |
-| GET | `/api/admin/media/video/{video_id}` | `admin_user_video_media` | 13508 | admin |
-| POST | `/api/admin/users/{internal_user_id}/gallery/{image_id}/delete-v2` | `admin_delete_user_gallery_image_v2` | 13525 | admin |
-| GET | `/api/admin/mail/status-v2` | `admin_mail_status_v2` | 13568 | admin |
-| POST | `/api/admin/mail/test-v2` | `admin_mail_test_v2` | 13693 | admin |
-| GET | `/api/admin/diagnostics-v2` | `admin_diagnostics_v2` | 13709 | admin |
-| POST | `/api/auth/session/refresh-v2` | `auth_session_refresh_v2` | 13732 | public/optional/review |
-| POST | `/api/auth/session/logout-v2` | `auth_session_logout_v2` | 13752 | public/optional/review |
-| GET | `/api/auth/sessions-v2` | `auth_sessions_list_v2` | 13770 | session |
-| GET | `/api/admin/max/status` | `admin_max_status` | 14054 | admin |
-| POST | `/api/gallery/{image_id}/send` | `send_gallery_image` | 14083 | user |
-| POST | `/api/translate` | `translate` | 14110 | public/optional/review |
-| GET | `/api/presets` | `get_presets` | 14121 | public/optional/review |
-| GET | `/api/admin/summary` | `admin_summary` | 14128 | admin |
-| GET | `/api/admin/energy` | `admin_energy` | 14223 | admin |
-| GET | `/api/admin/users` | `admin_users` | 14240 | admin |
-| POST | `/api/admin/users` | `admin_create_user` | 14255 | admin |
-| PATCH | `/api/admin/users/{user_id}` | `admin_update_user` | 14290 | admin |
-| DELETE | `/api/admin/users/{user_id}` | `admin_delete_user` | 14342 | admin |
-| GET | `/api/admin/users/{user_id}/history` | `admin_user_history` | 14375 | admin |
-| GET | `/api/admin/promos` | `admin_promos` | 14394 | admin |
-| POST | `/api/admin/promos` | `admin_create_promo` | 14402 | admin |
-| GET | `/api/admin/settings` | `admin_get_settings` | 14426 | admin |
-| POST | `/api/admin/settings/{key}` | `admin_save_settings` | 14438 | admin |
-| GET | `/api/admin/assistants` | `admin_assistants` | 14499 | admin |
-| PUT | `/api/admin/mail/config-v2` | `admin_mail_config_v2` | 14534 | admin |
-| POST | `/api/admin/mail/verify-v2` | `admin_mail_verify_v2` | 14544 | admin |
-| POST | `/api/admin/mail/unisender/verify-v2` | `admin_mail_unisender_verify_v2` | 14580 | admin |
-| POST | `/api/admin/mail/unisender/lists-v2` | `admin_mail_unisender_create_list_v2` | 14662 | admin |
-| GET | `/api/admin/payments/status-v2` | `admin_payments_status_v2` | 14678 | admin |
-| PUT | `/api/admin/payments/config-v2` | `admin_payments_config_v2` | 14731 | admin |
-| POST | `/api/admin/payments/check-v2` | `admin_payments_check_v2` | 14741 | admin |
-| PUT | `/api/admin/payments/packages/{code}-v2` | `admin_payment_package_v2` | 14781 | admin |
-| POST | `/api/admin/assistants/test` | `admin_test_assistant` | 14799 | admin |
-| POST | `/api/admin/assistants/voice-test` | `admin_test_voice_assistant` | 14836 | admin |
-| GET | `/api/admin/model-status` | `admin_model_status` | 14938 | admin |
-| GET | `/api/admin/config-ui/status-v2` | `admin_config_ui_status_v2` | 15035 | admin |
-| GET | `/api/admin/loras` | `admin_loras` | 15172 | admin |
-| GET | `/api/video/config` | `video_generation_config` | 16028 | public/optional/review |
-| POST | `/api/video/generate` | `generate_video` | 16114 | user |
-| POST | `/api/video/estimate` | `estimate_video` | 16193 | user |
-| GET | `/api/video/jobs/{job_id}` | `get_video_job` | 16370 | user |
-| GET | `/api/video/history` | `video_history` | 16428 | user |
-| GET | `/api/video/media/{job_id}` | `video_media` | 16450 | user |
-| POST | `/api/gallery/videos/{video_id}/favorite` | `gallery_video_favorite` | 16463 | user |
-| DELETE | `/api/gallery/videos/{video_id}` | `gallery_video_delete` | 16488 | user |
-| GET | `/api/model-access` | `model_access` | 16707 | user |
-| POST | `/api/admin/openrouter/test-generate` | `admin_openrouter_test_generate` | 16781 | admin |
-| GET | `/api/admin/models-page` | `admin_models_page` | 16881 | admin |
-| GET | `/api/admin/jobs` | `admin_jobs` | 16997 | admin |
-| POST | `/api/admin/limits` | `admin_limits` | 17003 | admin |
-| GET | `/api/feed` | `feed_list` | 18000 | public/optional/review |
-| POST | `/api/feed/publications` | `feed_publish` | 18380 | user |
-| GET | `/api/feed/publications/{publication_id}/status` | `feed_publication_status` | 18586 | user |
-| PATCH | `/api/feed/publications/{publication_id}` | `update_own_feed_publication` | 18618 | user |
-| POST | `/api/feed/publications/{publication_id}/like` | `feed_like` | 18681 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/like` | `feed_unlike` | 18686 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/save` | `feed_save` | 18691 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/save` | `feed_unsave` | 18696 | public/optional/review |
-| POST | `/api/feed/events` | `feed_engagement_event` | 18715 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/view` | `feed_publication_view` | 18772 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/dislike` | `feed_dislike` | 18818 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/dislike` | `feed_undislike` | 18823 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/hide` | `feed_hide` | 18828 | public/optional/review |
-| DELETE | `/api/feed/publications/{publication_id}/hide` | `feed_unhide` | 18833 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/report` | `feed_report` | 18838 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/use-as` | `feed_publication_use_as` | 18843 | user |
-| POST | `/api/feed/authors/{author_id}/follow` | `feed_follow_author` | 18879 | user |
-| DELETE | `/api/feed/authors/{author_id}/follow` | `feed_unfollow_author` | 18900 | user |
-| GET | `/api/feed/authors/{author_id}/publications` | `feed_author_publications` | 18911 | public/optional/review |
-| POST | `/api/feed/following/read` | `feed_following_mark_read` | 18957 | user |
-| GET | `/api/feed/challenges` | `feed_challenges` | 18973 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/recreate` | `feed_recreate_mark` | 18998 | public/optional/review |
-| POST | `/api/feed/publications/{publication_id}/remix/start` | `feed_remix_start` | 19014 | user |
-| GET | `/api/admin/feed/moderation` | `admin_feed_moderation_queue` | 19045 | admin |
-| GET | `/api/admin/feed/publications/{publication_id}/media` | `admin_feed_moderation_media` | 19075 | admin |
-| POST | `/api/admin/feed/publications/{publication_id}/moderate` | `admin_moderate_feed_publication` | 19094 | admin |
-| POST | `/api/admin/feed/publications/{publication_id}/delete-v2` | `admin_delete_feed_publication_v2` | 19169 | admin |
-| DELETE | `/api/feed/publications/{publication_id}` | `delete_own_feed_publication` | 19251 | user |
-| GET | `/api/feed/media/{publication_id}` | `feed_media` | 19342 | public/optional/review |
-| GET | `/api/feed/video/{publication_id}` | `feed_video_media` | 19363 | public/optional/review |
-| GET | `/api/feed/publications/{publication_id}/download` | `feed_publication_download` | 19395 | public/optional/review |
+| GET | `/favicon.svg` | `favicon` | 1047 | public/optional/review |
+| GET | `/` | `home_page_shell` | 1057 | public/optional/review |
+| GET | `/gallery` | `gallery_page_shell` | 1062 | public/optional/review |
+| GET | `/gallery/` | `gallery_page_shell_slash` | 1073 | public/optional/review |
+| GET | `/feed` | `feed_page_shell` | 1078 | public/optional/review |
+| GET | `/feed/` | `feed_page_shell_slash` | 1089 | public/optional/review |
+| GET | `/api/health` | `health` | 7609 | public/optional/review |
+| GET | `/api/version` | `version` | 7648 | public/optional/review |
+| POST | `/api/tools/improve-prompt` | `improve_prompt` | 7697 | user |
+| POST | `/api/client-errors` | `client_runtime_error` | 7763 | public/optional/review |
+| POST | `/api/runtime/synthetic-result` | `runtime_synthetic_result` | 7801 | public/optional/review |
+| GET | `/api/admin/runtime-health-v2` | `admin_runtime_health_v2` | 7824 | admin |
+| POST | `/api/tools/transcribe` | `transcribe_audio` | 7887 | user |
+| POST | `/api/generate` | `generate` | 7947 | user |
+| GET | `/api/jobs/{job_id}` | `get_job` | 8124 | user |
+| POST | `/api/jobs/{job_id}/cancel` | `cancel_job` | 8145 | user |
+| GET | `/api/models` | `models` | 8165 | public/optional/review |
+| GET | `/api/flux-klein/config` | `flux_klein_config` | 8186 | public/optional/review |
+| GET | `/api/flux-klein/bgremoval-models` | `flux_klein_bgremoval_models` | 8201 | public/optional/review |
+| GET | `/api/flux-klein/lora-triggers` | `flux_klein_lora_triggers` | 8209 | public/optional/review |
+| GET | `/api/tariffs` | `tariffs` | 8233 | public/optional/review |
+| GET | `/api/public/commerce-v2` | `public_commerce_v2` | 8255 | public/optional/review |
+| GET | `/api/gallery` | `gallery` | 8279 | user |
+| GET | `/api/gallery/items` | `gallery_items_page` | 8296 | user |
+| GET | `/api/gallery/secondary` | `gallery_secondary` | 8442 | public/optional/review |
+| GET | `/api/gallery/page` | `gallery_page` | 8740 | public/optional/review |
+| POST | `/api/gallery/sources/{source_id}/use-as` | `gallery_source_use_as` | 8758 | user |
+| POST | `/api/gallery/sources/{source_id}/favorite` | `gallery_source_favorite` | 8796 | user |
+| DELETE | `/api/gallery/sources/{source_id}` | `gallery_source_delete` | 8814 | user |
+| GET | `/api/gallery/{image_id}` | `gallery_detail` | 8833 | user |
+| POST | `/api/gallery/{image_id}/favorite` | `gallery_favorite` | 8857 | user |
+| DELETE | `/api/gallery/{image_id}` | `gallery_delete` | 8874 | user |
+| POST | `/api/gallery/{image_id}/use-as` | `gallery_use_as` | 8894 | user |
+| GET | `/api/media/{filename}` | `secure_media` | 8945 | public/optional/review |
+| GET | `/media/avatars/{filename}` | `public_custom_avatar` | 8950 | public/optional/review |
+| GET | `/media/{filename:path}` | `legacy_secure_media` | 8964 | public/optional/review |
+| POST | `/api/app/bootstrap` | `bootstrap` | 8970 | public/optional/review |
+| POST | `/api/app/heartbeat` | `app_heartbeat` | 9045 | public/optional/review |
+| POST | `/api/auth/web-login` | `web_login` | 9066 | public/optional/review |
+| POST | `/api/auth/bootstrap-v2` | `auth_bootstrap_v2` | 9125 | public/optional/review |
+| GET | `/api/auth/capabilities-v2` | `auth_capabilities_v2` | 9214 | public/optional/review |
+| POST | `/api/auth/bot-login/start` | `auth_bot_login_start` | 9219 | public/optional/review |
+| POST | `/api/auth/link/bot/start` | `auth_bot_link_start` | 9238 | user |
+| GET | `/api/auth/bot-login/status` | `auth_bot_login_status` | 9259 | public/optional/review |
+| POST | `/api/auth/telegram-v2` | `auth_telegram_v2` | 9318 | public/optional/review |
+| POST | `/api/auth/max-v2` | `auth_max_v2` | 9418 | public/optional/review |
+| POST | `/api/auth/email/request-code-v2` | `auth_email_request_code_v2` | 9514 | public/optional/review |
+| POST | `/api/auth/email/verify-code-v2` | `auth_email_verify_code_v2` | 9573 | public/optional/review |
+| POST | `/api/auth/link/email/request-code-v2` | `auth_link_email_request_code_v2` | 9684 | user |
+| POST | `/api/auth/link/email/verify-code-v2` | `auth_link_email_verify_code_v2` | 9727 | user |
+| POST | `/api/auth/password/register-v2` | `auth_password_register_v2` | 9778 | public/optional/review |
+| POST | `/api/auth/password/login-v2` | `auth_password_login_v2` | 9894 | public/optional/review |
+| GET | `/api/me-v2` | `me_v2` | 10000 | user |
+| GET | `/api/account/token-history-v2` | `account_token_history_v2` | 10180 | user |
+| GET | `/api/auth/sessions` | `auth_sessions_list` | 10258 | user |
+| POST | `/api/auth/sessions/{session_id}/revoke` | `auth_session_revoke` | 10301 | user |
+| POST | `/api/auth/sessions/revoke-others` | `auth_sessions_revoke_others` | 10312 | user |
+| GET | `/api/account/activity-v2` | `account_activity_v2` | 10329 | user |
+| GET | `/api/auth/whoami-v2` | `whoami_v2` | 10374 | user |
+| GET | `/api/me/profile-v2` | `me_profile_v2` | 10387 | user |
+| PATCH | `/api/me/profile-v2` | `me_profile_update_v2` | 10419 | user |
+| POST | `/api/me/avatar-upload-v2` | `me_avatar_upload_v2` | 10484 | user |
+| GET | `/api/me/devices-v2` | `me_devices_v2` | 10526 | user |
+| GET | `/api/me/sessions-v2` | `me_sessions_v2` | 10550 | user |
+| GET | `/api/me/consents-v2` | `me_consents_v2` | 10579 | user |
+| POST | `/api/me/consents-v2` | `me_consents_create_v2` | 10602 | user |
+| GET | `/api/admin/users-v2` | `admin_users_v2` | 10652 | admin |
+| GET | `/api/admin/users/{internal_user_id}/v2` | `admin_user_detail_v2` | 10717 | admin |
+| GET | `/api/admin/security-events-v2` | `admin_security_events_v2` | 10797 | admin |
+| GET | `/api/admin/audit-logs-v2` | `admin_audit_logs_v2` | 10844 | admin |
+| POST | `/api/admin/users/{internal_user_id}/block-v2` | `admin_block_user_v2` | 10898 | admin |
+| POST | `/api/admin/users/{internal_user_id}/unblock-v2` | `admin_unblock_user_v2` | 10934 | admin |
+| POST | `/api/admin/users/{internal_user_id}/password-reset-v2` | `admin_password_reset_v2` | 10963 | admin |
+| POST | `/api/admin/users/{internal_user_id}/role-v2` | `admin_role_v2` | 11411 | admin |
+| POST | `/api/admin/users/{internal_user_id}/tokens-v2` | `admin_tokens_v2` | 11436 | admin |
+| POST | `/api/admin/users/{internal_user_id}/discount-v2` | `admin_discount_v2` | 11470 | admin |
+| POST | `/api/admin/users/{internal_user_id}/plan-v2` | `admin_plan_v2` | 11501 | admin |
+| POST | `/api/admin/users/{internal_user_id}/profile-v2` | `admin_profile_v2` | 11525 | admin |
+| GET | `/api/admin/users/{internal_user_id}/billing-v2` | `admin_user_billing_v2` | 11569 | admin |
+| GET | `/api/billing/packages-v2` | `billing_packages_v2` | 11581 | user |
+| POST | `/api/account/tariff-v2/schedule-free` | `account_schedule_free_v2` | 11654 | user |
+| POST | `/api/billing/checkout-v2` | `billing_checkout_v2` | 11699 | user |
+| GET | `/api/billing/payments/{payment_id}/status-v2` | `billing_payment_status_v2` | 11839 | user |
+| POST | `/api/billing/yookassa/webhook-v2` | `billing_yookassa_webhook_v2` | 11930 | public/optional/review |
+| POST | `/api/admin/payments/{payment_id}/simulate-v2` | `admin_simulate_payment_v2` | 11973 | admin |
+| POST | `/api/admin/payments/reconcile-v2` | `admin_reconcile_payments_v2` | 12018 | admin |
+| POST | `/api/admin/payments/notifications/process-v2` | `admin_process_payment_notifications_v2` | 12086 | admin |
+| POST | `/api/admin/users/{internal_user_id}/invoices-v2` | `admin_create_invoice_v2` | 12142 | admin |
+| POST | `/api/admin/invoices/{invoice_id}/mark-paid-v2` | `admin_mark_invoice_paid_v2` | 12226 | admin |
+| POST | `/api/admin/invoices/{invoice_id}/cancel-v2` | `admin_cancel_invoice_v2` | 12312 | admin |
+| POST | `/api/admin/payments/{payment_id}/refund-v2` | `admin_refund_payment_v2` | 12338 | admin |
+| GET | `/api/admin/users/{internal_user_id}/promos-v2` | `admin_user_promos_v2` | 12420 | admin |
+| GET | `/api/admin/users/{internal_user_id}/referrals-v2` | `admin_user_referrals_v2` | 12429 | admin |
+| POST | `/api/admin/users/{internal_user_id}/bonus-v2` | `admin_bonus_grant_v2` | 12444 | admin |
+| POST | `/api/admin/users/{internal_user_id}/bonus/{bonus_id}/cancel-v2` | `admin_bonus_cancel_v2` | 12495 | admin |
+| POST | `/api/admin/users/{internal_user_id}/apply-promo-v2` | `admin_apply_promo_v2` | 12527 | admin |
+| POST | `/api/account/apply-promo-v2` | `account_apply_promo_v2` | 12596 | user |
+| POST | `/api/admin/users/{internal_user_id}/referral-reward-v2` | `admin_referral_reward_v2` | 12659 | admin |
+| GET | `/api/admin/dashboard-v2` | `admin_dashboard_v2` | 13084 | admin |
+| GET | `/api/admin/logs-v2` | `admin_logs_v2` | 13116 | admin |
+| GET | `/api/admin/users-analytics-v2` | `admin_users_analytics_v2` | 13235 | admin |
+| GET | `/api/admin/users/{internal_user_id}/analytics-v2` | `admin_user_detail_analytics_v2` | 13281 | admin |
+| GET | `/api/admin/media/image/{image_id}` | `admin_user_image_media` | 13487 | admin |
+| GET | `/api/admin/media/video/{video_id}` | `admin_user_video_media` | 13504 | admin |
+| POST | `/api/admin/users/{internal_user_id}/gallery/{image_id}/delete-v2` | `admin_delete_user_gallery_image_v2` | 13521 | admin |
+| GET | `/api/admin/mail/status-v2` | `admin_mail_status_v2` | 13564 | admin |
+| POST | `/api/admin/mail/test-v2` | `admin_mail_test_v2` | 13689 | admin |
+| GET | `/api/admin/diagnostics-v2` | `admin_diagnostics_v2` | 13705 | admin |
+| POST | `/api/auth/session/refresh-v2` | `auth_session_refresh_v2` | 13728 | public/optional/review |
+| POST | `/api/auth/session/logout-v2` | `auth_session_logout_v2` | 13748 | public/optional/review |
+| GET | `/api/auth/sessions-v2` | `auth_sessions_list_v2` | 13766 | session |
+| GET | `/api/admin/max/status` | `admin_max_status` | 14050 | admin |
+| POST | `/api/gallery/{image_id}/send` | `send_gallery_image` | 14079 | user |
+| POST | `/api/translate` | `translate` | 14106 | public/optional/review |
+| GET | `/api/presets` | `get_presets` | 14117 | public/optional/review |
+| GET | `/api/admin/summary` | `admin_summary` | 14124 | admin |
+| GET | `/api/admin/energy` | `admin_energy` | 14219 | admin |
+| GET | `/api/admin/users` | `admin_users` | 14236 | admin |
+| POST | `/api/admin/users` | `admin_create_user` | 14251 | admin |
+| PATCH | `/api/admin/users/{user_id}` | `admin_update_user` | 14286 | admin |
+| DELETE | `/api/admin/users/{user_id}` | `admin_delete_user` | 14338 | admin |
+| GET | `/api/admin/users/{user_id}/history` | `admin_user_history` | 14371 | admin |
+| GET | `/api/admin/promos` | `admin_promos` | 14390 | admin |
+| POST | `/api/admin/promos` | `admin_create_promo` | 14398 | admin |
+| GET | `/api/admin/settings` | `admin_get_settings` | 14422 | admin |
+| POST | `/api/admin/settings/{key}` | `admin_save_settings` | 14434 | admin |
+| GET | `/api/admin/assistants` | `admin_assistants` | 14495 | admin |
+| PUT | `/api/admin/mail/config-v2` | `admin_mail_config_v2` | 14530 | admin |
+| POST | `/api/admin/mail/verify-v2` | `admin_mail_verify_v2` | 14540 | admin |
+| POST | `/api/admin/mail/unisender/verify-v2` | `admin_mail_unisender_verify_v2` | 14576 | admin |
+| POST | `/api/admin/mail/unisender/lists-v2` | `admin_mail_unisender_create_list_v2` | 14658 | admin |
+| GET | `/api/admin/payments/status-v2` | `admin_payments_status_v2` | 14674 | admin |
+| PUT | `/api/admin/payments/config-v2` | `admin_payments_config_v2` | 14727 | admin |
+| POST | `/api/admin/payments/check-v2` | `admin_payments_check_v2` | 14737 | admin |
+| PUT | `/api/admin/payments/packages/{code}-v2` | `admin_payment_package_v2` | 14777 | admin |
+| POST | `/api/admin/assistants/test` | `admin_test_assistant` | 14795 | admin |
+| POST | `/api/admin/assistants/voice-test` | `admin_test_voice_assistant` | 14832 | admin |
+| GET | `/api/admin/model-status` | `admin_model_status` | 14934 | admin |
+| GET | `/api/admin/config-ui/status-v2` | `admin_config_ui_status_v2` | 15031 | admin |
+| GET | `/api/admin/loras` | `admin_loras` | 15168 | admin |
+| GET | `/api/video/config` | `video_generation_config` | 16024 | public/optional/review |
+| POST | `/api/video/generate` | `generate_video` | 16110 | user |
+| POST | `/api/video/estimate` | `estimate_video` | 16189 | user |
+| GET | `/api/video/jobs/{job_id}` | `get_video_job` | 16366 | user |
+| GET | `/api/video/history` | `video_history` | 16424 | user |
+| GET | `/api/video/media/{job_id}` | `video_media` | 16446 | user |
+| POST | `/api/gallery/videos/{video_id}/favorite` | `gallery_video_favorite` | 16459 | user |
+| DELETE | `/api/gallery/videos/{video_id}` | `gallery_video_delete` | 16484 | user |
+| GET | `/api/model-access` | `model_access` | 16703 | user |
+| POST | `/api/admin/openrouter/test-generate` | `admin_openrouter_test_generate` | 16777 | admin |
+| GET | `/api/admin/models-page` | `admin_models_page` | 16877 | admin |
+| GET | `/api/admin/jobs` | `admin_jobs` | 16993 | admin |
+| POST | `/api/admin/limits` | `admin_limits` | 16999 | admin |
+| GET | `/api/feed` | `feed_list` | 17996 | public/optional/review |
+| POST | `/api/feed/publications` | `feed_publish` | 18376 | user |
+| GET | `/api/feed/publications/{publication_id}/status` | `feed_publication_status` | 18582 | user |
+| PATCH | `/api/feed/publications/{publication_id}` | `update_own_feed_publication` | 18614 | user |
+| POST | `/api/feed/publications/{publication_id}/like` | `feed_like` | 18677 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/like` | `feed_unlike` | 18682 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/save` | `feed_save` | 18687 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/save` | `feed_unsave` | 18692 | public/optional/review |
+| POST | `/api/feed/events` | `feed_engagement_event` | 18711 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/view` | `feed_publication_view` | 18768 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/dislike` | `feed_dislike` | 18814 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/dislike` | `feed_undislike` | 18819 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/hide` | `feed_hide` | 18824 | public/optional/review |
+| DELETE | `/api/feed/publications/{publication_id}/hide` | `feed_unhide` | 18829 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/report` | `feed_report` | 18834 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/use-as` | `feed_publication_use_as` | 18839 | user |
+| POST | `/api/feed/authors/{author_id}/follow` | `feed_follow_author` | 18875 | user |
+| DELETE | `/api/feed/authors/{author_id}/follow` | `feed_unfollow_author` | 18896 | user |
+| GET | `/api/feed/authors/{author_id}/publications` | `feed_author_publications` | 18907 | public/optional/review |
+| POST | `/api/feed/following/read` | `feed_following_mark_read` | 18953 | user |
+| GET | `/api/feed/challenges` | `feed_challenges` | 18969 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/recreate` | `feed_recreate_mark` | 18994 | public/optional/review |
+| POST | `/api/feed/publications/{publication_id}/remix/start` | `feed_remix_start` | 19010 | user |
+| GET | `/api/admin/feed/moderation` | `admin_feed_moderation_queue` | 19041 | admin |
+| GET | `/api/admin/feed/publications/{publication_id}/media` | `admin_feed_moderation_media` | 19071 | admin |
+| POST | `/api/admin/feed/publications/{publication_id}/moderate` | `admin_moderate_feed_publication` | 19090 | admin |
+| POST | `/api/admin/feed/publications/{publication_id}/delete-v2` | `admin_delete_feed_publication_v2` | 19165 | admin |
+| DELETE | `/api/feed/publications/{publication_id}` | `delete_own_feed_publication` | 19247 | user |
+| GET | `/api/feed/media/{publication_id}` | `feed_media` | 19338 | public/optional/review |
+| GET | `/api/feed/video/{publication_id}` | `feed_video_media` | 19359 | public/optional/review |
+| GET | `/api/feed/publications/{publication_id}/download` | `feed_publication_download` | 19391 | public/optional/review |
 | GET | `/openrouter/status` | `openrouter_status` | 102 | public/optional/review |
 | GET | `/openrouter/catalog/status-v2` | `openrouter_catalog_status` | 112 | public/optional/review |
 | POST | `/openrouter/catalog/refresh-v2` | `openrouter_catalog_refresh` | 117 | public/optional/review |
@@ -309,763 +309,763 @@ Auth policy is a conservative static hint. Every `REVIEW` row must be checked in
 
 | Name | Lines |
 |---|---:|
-| `Lora` | 1091–1094 |
-| `EditImage` | 1097–1101 |
-| `GenerateRequest` | 1104–1125 |
-| `VideoGenerateRequest` | 1128–1146 |
-| `OpenRouterPriceModel` | 1159–1166 |
-| `TranslateRequest` | 1169–1171 |
-| `ImprovePromptRequest` | 1174–1181 |
-| `ClientRuntimeErrorRequest` | 1184–1193 |
-| `SyntheticResultRequest` | 1196–1202 |
-| `MiniAppAuthRequest` | 1205–1222 |
-| `WebLoginRequest` | 1225–1226 |
-| `SessionRefreshRequest` | 1229–1231 |
-| `SessionLogoutRequest` | 1234–1236 |
-| `BootstrapV2Client` | 1239–1245 |
-| `BootstrapV2Utm` | 1248–1251 |
-| `TelegramAuthV2Request` | 1254–1261 |
-| `MaxAuthV2Request` | 1264–1270 |
-| `BotLoginStartRequest` | 1273–1274 |
-| `EmailRequestCodeV2Request` | 1277–1281 |
-| `EmailVerifyCodeV2Request` | 1284–1289 |
-| `LinkEmailRequestCodeV2Request` | 1292–1293 |
-| `LinkEmailVerifyCodeV2Request` | 1296–1298 |
-| `PasswordRegisterV2Request` | 1301–1310 |
-| `PasswordLoginV2Request` | 1313–1318 |
-| `AdminBlockV2Request` | 1321–1322 |
-| `AdminPasswordResetV2Request` | 1325–1327 |
-| `AdminRoleV2Request` | 1330–1332 |
-| `AdminTokensV2Request` | 1335–1337 |
-| `AdminDiscountV2Request` | 1340–1342 |
-| `AdminPlanV2Request` | 1345–1348 |
-| `AdminProfileV2Request` | 1351–1358 |
-| `AdminDeleteImageV2Request` | 1361–1362 |
-| `AdminMailTestV2Request` | 1365–1367 |
-| `AdminMailConfigV2Request` | 1370–1377 |
-| `AdminMailVerifyV2Request` | 1380–1388 |
-| `AdminUniSenderVerifyV2Request` | 1391–1396 |
-| `AdminUniSenderListV2Request` | 1399–1400 |
-| `BillingInvoiceItemV2Request` | 1403–1409 |
-| `BillingCreateInvoiceV2Request` | 1412–1417 |
-| `BillingMarkPaidV2Request` | 1420–1424 |
-| `BillingCancelInvoiceV2Request` | 1427–1428 |
-| `BillingRefundV2Request` | 1431–1434 |
-| `AdminYooKassaConfigV2Request` | 1437–1442 |
-| `BillingCheckoutV2Request` | 1445–1449 |
-| `BillingScheduleFreeV2Request` | 1452–1453 |
-| `BillingSimulationV2Request` | 1456–1458 |
-| `AdminPaymentMaintenanceV2Request` | 1461–1463 |
-| `AdminTokenPackageV2Request` | 1466–1470 |
-| `BonusGrantV2Request` | 1473–1477 |
-| `BonusCancelV2Request` | 1480–1481 |
-| `ApplyPromoV2Request` | 1484–1487 |
-| `UserApplyPromoV2Request` | 1490–1491 |
-| `ReferralRewardV2Request` | 1494–1499 |
-| `ProfileUpdateV2Request` | 1502–1522 |
-| `ConsentV2Request` | 1525–1528 |
-| `BootstrapV2Request` | 1531–1542 |
-| `SendImageRequest` | 1545–1548 |
-| `FavoriteRequest` | 1551–1552 |
-| `UseAsRequest` | 1555–1556 |
-| `FeedModerationRequest` | 1559–1561 |
-| `FeedEngagementEventRequest` | 1564–1568 |
-| `AdminLimitRequest` | 1571–1573 |
-| `AdminUserRequest` | 1576–1589 |
-| `AdminUserUpdateRequest` | 1592–1604 |
-| `HeartbeatRequest` | 1607–1610 |
-| `AdminPromoRequest` | 1613–1616 |
-| `AdminSettingsRequest` | 1619–1620 |
-| `AdminSecretKeyRequest` | 1623–1624 |
-| `AdminOpenRouterTestRequest` | 1627–1631 |
-| `AdminAssistantTestRequest` | 1634–1638 |
-| `OpenRouterResult` | 1656–1665 |
-| `TelegramAuthError` | 1713–1718 |
-| `MaxAuthError` | 1768–1773 |
-| `FeedAssetInfo` | 17041–17051 |
-| `FeedVideoAssetInfo` | 17055–17067 |
+| `Lora` | 1093–1096 |
+| `EditImage` | 1099–1103 |
+| `GenerateRequest` | 1106–1127 |
+| `VideoGenerateRequest` | 1130–1148 |
+| `OpenRouterPriceModel` | 1161–1168 |
+| `TranslateRequest` | 1171–1173 |
+| `ImprovePromptRequest` | 1176–1183 |
+| `ClientRuntimeErrorRequest` | 1186–1195 |
+| `SyntheticResultRequest` | 1198–1204 |
+| `MiniAppAuthRequest` | 1207–1224 |
+| `WebLoginRequest` | 1227–1228 |
+| `SessionRefreshRequest` | 1231–1233 |
+| `SessionLogoutRequest` | 1236–1238 |
+| `BootstrapV2Client` | 1241–1247 |
+| `BootstrapV2Utm` | 1250–1253 |
+| `TelegramAuthV2Request` | 1256–1263 |
+| `MaxAuthV2Request` | 1266–1272 |
+| `BotLoginStartRequest` | 1275–1276 |
+| `EmailRequestCodeV2Request` | 1279–1283 |
+| `EmailVerifyCodeV2Request` | 1286–1291 |
+| `LinkEmailRequestCodeV2Request` | 1294–1295 |
+| `LinkEmailVerifyCodeV2Request` | 1298–1300 |
+| `PasswordRegisterV2Request` | 1303–1312 |
+| `PasswordLoginV2Request` | 1315–1320 |
+| `AdminBlockV2Request` | 1323–1324 |
+| `AdminPasswordResetV2Request` | 1327–1329 |
+| `AdminRoleV2Request` | 1332–1334 |
+| `AdminTokensV2Request` | 1337–1339 |
+| `AdminDiscountV2Request` | 1342–1344 |
+| `AdminPlanV2Request` | 1347–1350 |
+| `AdminProfileV2Request` | 1353–1360 |
+| `AdminDeleteImageV2Request` | 1363–1364 |
+| `AdminMailTestV2Request` | 1367–1369 |
+| `AdminMailConfigV2Request` | 1372–1379 |
+| `AdminMailVerifyV2Request` | 1382–1390 |
+| `AdminUniSenderVerifyV2Request` | 1393–1398 |
+| `AdminUniSenderListV2Request` | 1401–1402 |
+| `BillingInvoiceItemV2Request` | 1405–1411 |
+| `BillingCreateInvoiceV2Request` | 1414–1419 |
+| `BillingMarkPaidV2Request` | 1422–1426 |
+| `BillingCancelInvoiceV2Request` | 1429–1430 |
+| `BillingRefundV2Request` | 1433–1436 |
+| `AdminYooKassaConfigV2Request` | 1439–1444 |
+| `BillingCheckoutV2Request` | 1447–1451 |
+| `BillingScheduleFreeV2Request` | 1454–1455 |
+| `BillingSimulationV2Request` | 1458–1460 |
+| `AdminPaymentMaintenanceV2Request` | 1463–1465 |
+| `AdminTokenPackageV2Request` | 1468–1472 |
+| `BonusGrantV2Request` | 1475–1479 |
+| `BonusCancelV2Request` | 1482–1483 |
+| `ApplyPromoV2Request` | 1486–1489 |
+| `UserApplyPromoV2Request` | 1492–1493 |
+| `ReferralRewardV2Request` | 1496–1501 |
+| `ProfileUpdateV2Request` | 1504–1524 |
+| `ConsentV2Request` | 1527–1530 |
+| `BootstrapV2Request` | 1533–1544 |
+| `SendImageRequest` | 1547–1550 |
+| `FavoriteRequest` | 1553–1554 |
+| `UseAsRequest` | 1557–1558 |
+| `FeedModerationRequest` | 1561–1563 |
+| `FeedEngagementEventRequest` | 1566–1570 |
+| `AdminLimitRequest` | 1573–1575 |
+| `AdminUserRequest` | 1578–1591 |
+| `AdminUserUpdateRequest` | 1594–1606 |
+| `HeartbeatRequest` | 1609–1612 |
+| `AdminPromoRequest` | 1615–1618 |
+| `AdminSettingsRequest` | 1621–1622 |
+| `AdminSecretKeyRequest` | 1625–1626 |
+| `AdminOpenRouterTestRequest` | 1629–1633 |
+| `AdminAssistantTestRequest` | 1636–1640 |
+| `OpenRouterResult` | 1658–1667 |
+| `TelegramAuthError` | 1715–1720 |
+| `MaxAuthError` | 1770–1775 |
+| `FeedAssetInfo` | 17037–17047 |
+| `FeedVideoAssetInfo` | 17051–17063 |
 
 ## Functions
 
 | Name | Kind | Lines |
 |---|---|---:|
-| `initial_runtime_secret` | function | 885–892 |
-| `is_production_like_env` | function | 912–913 |
-| `favicon` | async function | 1045–1052 |
-| `home_page_shell` | async function | 1055–1056 |
-| `gallery_page_shell` | async function | 1060–1067 |
-| `gallery_page_shell_slash` | async function | 1071–1072 |
-| `feed_page_shell` | async function | 1076–1083 |
-| `feed_page_shell_slash` | async function | 1087–1088 |
-| `normalize_generation_request` | function | 1152–1156 |
-| `request_user_id` | function | 1676–1682 |
-| `require_admin` | function | 1685–1693 |
-| `validate_telegram_init_data` | function | 1696–1710 |
-| `validate_telegram_init_data_strict` | function | 1721–1765 |
-| `validate_max_web_app_data_strict` | function | 1776–1822 |
-| `safe_backend_commit` | function | 1843–1844 |
-| `mask_db_path` | function | 1847–1848 |
-| `db_size_mb` | function | 1851–1852 |
-| `allowed_db_paths` | function | 1855–1856 |
-| `safe_db_guard_payload` | function | 1859–1860 |
-| `db_guard_fail` | function | 1863–1866 |
-| `db_guard_preflight` | function | 1869–1879 |
-| `collect_db_guard_status` | function | 1882–1891 |
-| `enforce_db_guard_after_migrations` | function | 1894–1898 |
-| `db` | function | 1900–1901 |
-| `init_db` | function | 1906–1942 |
-| `resolve_primary_provider` | function | 1947–1954 |
-| `ensure_public_user_code` | function | 1957–1984 |
-| `resolve_display_name` | function | 1987–2007 |
-| `generate_secure_token` | function | 2020–2022 |
-| `generate_bot_login_token` | function | 2025–2027 |
-| `hash_token` | function | 2030–2032 |
-| `validate_session_crypto_config` | function | 2035–2043 |
-| `get_client_ip` | function | 2046–2053 |
-| `_client_ip` | function | 2056–2057 |
-| `request_country_code` | function | 2060–2062 |
-| `parse_user_agent` | function | 2065–2102 |
-| `_hash_user_agent` | function | 2105–2109 |
-| `_extract_session_token` | function | 2112–2120 |
-| `_event_runtime` | function | 2123–2124 |
-| `record_session_event` | function | 2127–2137 |
-| `record_security_event` | function | 2140–2158 |
-| `record_event_log` | function | 2161–2185 |
-| `record_login_attempt` | function | 2188–2208 |
-| `_fill_user_profile_if_empty` | function | 2211–2226 |
-| `telegram_upsert_identity` | function | 2229–2312 |
-| `max_upsert_identity` | function | 2315–2395 |
-| `bot_login_deep_link` | function | 2398–2414 |
-| `_flatten_field_names` | function | 2417–2430 |
-| `_pick_nested_string` | function | 2433–2448 |
-| `mask_short` | function | 2451–2457 |
-| `_max_base_from_me_payload` | function | 2460–2470 |
-| `resolve_max_bot_deep_link_base` | function | 2473–2542 |
-| `bot_login_available` | function | 2545–2548 |
-| `auth_capabilities_payload` | function | 2551–2561 |
-| `set_bot_login_cookie` | function | 2564–2571 |
-| `clear_bot_login_cookie` | function | 2574–2578 |
-| `parse_bot_login_cookie` | function | 2581–2588 |
-| `bot_login_payload_from_text` | function | 2591–2598 |
-| `bot_login_token_from_payload` | function | 2601–2605 |
-| `approve_bot_login_challenge` | function | 2608–2657 |
-| `link_verified_provider_identity` | function | 2660–2717 |
-| `grant_auth_link_reward` | function | 2720–2746 |
-| `normalize_email` | function | 2752–2759 |
-| `generate_otp_code` | function | 2762–2763 |
-| `hash_otp` | function | 2766–2767 |
-| `email_provider_configured` | function | 2787–2790 |
-| `email_otp_available` | function | 2793–2800 |
-| `validate_email_otp_config` | function | 2803–2808 |
-| `send_email_otp` | function | 2811–2829 |
-| `cleanup_expired_otp_challenges` | function | 2832–2837 |
-| `_otp_runtime` | function | 2840–2846 |
-| `_otp_rate_limits` | function | 2849–2857 |
-| `enforce_email_otp_rate_limits` | function | 2860–2878 |
-| `email_otp_upsert_identity` | function | 2881–2882 |
-| `_user_is_banned` | function | 2885–2896 |
-| `_boolish` | function | 2899–2902 |
-| `_tariff_text` | function | 2905–2908 |
-| `_tariff_resolutions` | function | 2918–2922 |
-| `_tariff_model_defaults` | function | 2925–2933 |
-| `normalize_tariffs` | function | 2936–2988 |
-| `get_tariff_config` | function | 2991–3009 |
-| `get_tariff_term_settings` | function | 3012–3025 |
-| `tariff_term_offers` | function | 3028–3048 |
-| `public_tariff_term_offers` | function | 3051–3059 |
-| `_as_utc_datetime` | function | 3062–3071 |
-| `_grant_tariff_tokens` | function | 3074–3134 |
-| `_activate_tariff_now` | function | 3137–3216 |
-| `_schedule_or_activate_paid_tariff` | function | 3219–3270 |
-| `_reconcile_user_tariff` | function | 3273–3332 |
-| `_initialize_intro_tariff_if_new` | function | 3335–3359 |
-| `gallery_quota_for_user` | function | 3362–3370 |
-| `video_storage_state_for_user` | function | 3373–3386 |
-| `evict_gallery_images_for_new_save` | function | 3392–3423 |
-| `gallery_cursor_from_row` | function | 3426–3427 |
-| `parse_gallery_cursor` | function | 3430–3434 |
-| `gallery_fts_query` | function | 3437–3438 |
-| `gallery_media_owner_row` | function | 3441–3447 |
-| `gallery_image_id_from_media_url` | function | 3450–3460 |
-| `cleanup_orphan_image_sources` | function | 3463–3469 |
-| `reconcile_image_source_availability` | function | 3472–3478 |
-| `user_gallery_allowed` | function | 3481–3489 |
-| `_session_runtime` | function | 3492–3505 |
-| `create_auth_session` | function | 3508–3527 |
-| `resolve_auth_session_from_request` | function | 3530–3542 |
-| `refresh_auth_session` | function | 3545–3557 |
-| `revoke_auth_session` | function | 3560–3566 |
-| `trusted_cookie_common` | function | 3569–3586 |
-| `set_trusted_auth_cookies` | function | 3589–3608 |
-| `clear_trusted_auth_cookies` | function | 3611–3617 |
-| `_extract_refresh_token` | function | 3620–3621 |
-| `_permission_runtime` | function | 3630–3635 |
-| `resolve_trusted_user` | function | 3638–3643 |
-| `expire_paid_plan_if_needed` | function | 3646–3649 |
-| `require_trusted_user` | function | 3652–3656 |
-| `require_generation_social_verification` | function | 3659–3663 |
-| `require_trusted_admin` | function | 3666–3671 |
-| `trusted_user_is_admin` | function | 3674–3675 |
-| `_row_get` | function | 3678–3684 |
-| `normalize_public_website` | function | 3730–3742 |
-| `normalize_public_links` | function | 3745–3759 |
-| `parse_public_links` | function | 3762–3779 |
-| `build_profile` | function | 3782–3786 |
-| `random_avatar_choice` | function | 3805–3807 |
-| `repair_missing_user_avatars` | function | 3810–3835 |
-| `validate_avatar_choice` | function | 3838–3850 |
-| `compress_avatar_image` | function | 3853–3861 |
-| `sanitize_device_metadata` | function | 3864–3873 |
-| `mask_email` | function | 3881–3892 |
-| `mask_phone` | function | 3895–3903 |
-| `safe_json_load` | function | 3906–3912 |
-| `short_public_id` | function | 3915–3921 |
-| `truncate_admin_text` | function | 3924–3928 |
-| `safe_app_url` | function | 3931–3937 |
-| `safe_error_message` | function | 3940–3947 |
-| `safe_ledger_metadata` | function | 3950–3960 |
-| `safe_device_from_metadata` | function | 3963–3975 |
-| `admin_user_summary` | function | 3978–3989 |
-| `record_audit_log` | function | 3992–4023 |
-| `_clamp_limit` | function | 4026–4029 |
-| `_user_model_name` | function | 4032–4044 |
-| `_media_file_size_from_url` | function | 4047–4054 |
-| `_format_public_bytes` | function | 4057–4058 |
-| `_format_public_duration` | function | 4061–4062 |
-| `_format_public_datetime` | function | 4065–4066 |
-| `_public_token_cost` | function | 4069–4070 |
-| `_gallery_model_info` | function | 4097–4104 |
-| `_gallery_public_params` | function | 4107–4134 |
-| `row_to_image` | function | 4137–4146 |
-| `_gallery_aspect_ratio` | function | 4149–4150 |
-| `_gallery_mode_label` | function | 4153–4154 |
-| `_gallery_source_ids` | function | 4157–4158 |
-| `_feed_publication_ready` | function | 4161–4162 |
-| `_gallery_page_item` | function | 4165–4185 |
-| `_gallery_page_limits` | function | 4188–4257 |
-| `recover_gallery_index_from_media` | function | 4260–4350 |
-| `load_db_state` | function | 4353–4374 |
-| `reconcile_stale_generation_state` | function | 4377–4386 |
-| `job_response_from_row` | function | 4389–4390 |
-| `get_persisted_job_response` | function | 4393–4400 |
-| `persist_job` | function | 4403–4412 |
-| `persist_image` | function | 4415–4417 |
-| `local_media_path_from_url` | function | 4420–4435 |
-| `media_filename_from_url` | function | 4438–4439 |
-| `_source_role_label` | function | 4442–4443 |
-| `_generation_source_inputs` | function | 4446–4447 |
-| `_save_source_thumb` | function | 4450–4457 |
-| `persist_image_sources` | function | 4460–4482 |
-| `repair_unavailable_image_sources_from_jobs` | function | 4485–4504 |
-| `gallery_sources_for_image` | function | 4507–4523 |
-| `persist_video_sources` | function | 4524–4534 |
-| `repair_image_sources_from_job` | function | 4537–4559 |
-| `validate_generation_media_inputs` | function | 4562–4582 |
-| `upsert_user` | function | 4585–4687 |
-| `estimate_token_cost` | function | 4690–4705 |
-| `charge_generation_tokens` | function | 4708–4712 |
-| `refund_generation_tokens` | function | 4715–4717 |
-| `bot_command_response` | function | 4723–4749 |
-| `telegram_api` | async function | 4752–4762 |
-| `max_api` | async function | 4765–4776 |
-| `schedule_avatar_cache` | function | 4783–4795 |
-| `_download_avatar_bytes` | async function | 4798–4809 |
-| `_avatar_suffix_from_bytes` | function | 4812–4818 |
-| `_telegram_avatar_source` | async function | 4821–4842 |
-| `ensure_user_avatar_cached` | async function | 4845–4897 |
-| `get_bot_polling_cursor` | function | 4900–4903 |
-| `set_bot_polling_cursor` | function | 4906–4918 |
-| `pending_max_login_challenges_count` | function | 4921–4924 |
-| `_bot_login_runtime` | function | 4927–4928 |
-| `_bot_login_limits` | function | 4931–4936 |
-| `create_bot_login_challenge` | function | 4939–4955 |
-| `telegram_update_runtime` | function | 4958–4966 |
-| `handle_telegram_update` | async function | 4969–4970 |
-| `handle_telegram_updates` | async function | 4973–4974 |
-| `max_update_runtime` | function | 4977–4987 |
-| `handle_max_updates` | async function | 4990–4991 |
-| `handle_max_update` | async function | 4994–4995 |
-| `telegram_poll_once_from_api` | async function | 4998–5016 |
-| `max_poll_once_from_api` | async function | 5019–5056 |
-| `bot_provider_config` | function | 5059–5082 |
-| `build_bot_runtime` | function | 5085–5101 |
-| `public_url` | function | 5107–5108 |
-| `delete_image_files_from_disk` | function | 5111–5122 |
-| `_delete_media_rel` | function | 5125–5133 |
-| `retire_feed_publications_for_image` | function | 5136–5155 |
-| `create_thumbnail` | function | 5158–5165 |
-| `save_gallery_original` | function | 5168–5175 |
-| `optimize_gallery_storage_for_user` | function | 5178–5192 |
-| `repair_missing_gallery_thumbnails` | function | 5195–5224 |
-| `recover_missing_optimized_gallery_files` | function | 5227–5285 |
-| `optimize_existing_gallery_storage` | function | 5288–5302 |
-| `delete_admin_secret` | function | 5305–5309 |
-| `_bot_secret_value` | function | 5312–5313 |
-| `_bot_secret_source` | function | 5316–5319 |
-| `_bot_secret_updated_at` | function | 5322–5331 |
-| `bot_integrations_config` | function | 5334–5343 |
-| `save_bot_integrations_config` | function | 5346–5360 |
-| `has_saved_bot_integrations_config` | function | 5363–5368 |
-| `telegram_admin_token` | function | 5371–5372 |
-| `telegram_admin_webhook_secret` | function | 5375–5379 |
-| `max_admin_token` | function | 5382–5383 |
-| `max_admin_webhook_secret` | function | 5386–5387 |
-| `_save_bot_secret` | function | 5390–5396 |
-| `apply_saved_bot_runtime_configuration` | function | 5399–5425 |
-| `openrouter_api_key_source` | function | 5428–5433 |
-| `openrouter_api_key` | function | 5436–5437 |
-| `migrate_openrouter_secret_from_sqlite` | function | 5440–5442 |
-| `save_openrouter_api_key` | function | 5445–5451 |
-| `delete_openrouter_api_key` | function | 5454–5457 |
-| `smtp_password` | function | 5460–5461 |
-| `smtp_config` | function | 5464–5480 |
-| `smtp_configured` | function | 5483–5485 |
-| `smtp_ready` | function | 5488–5495 |
-| `smtp_connection_config` | function | 5498–5505 |
-| `save_smtp_config` | function | 5508–5543 |
-| `save_smtp_password` | function | 5546–5553 |
-| `unisender_api_key` | function | 5556–5557 |
-| `unisender_config` | function | 5560–5564 |
-| `unisender_configured` | function | 5567–5569 |
-| `unisender_ready` | function | 5572–5574 |
-| `save_unisender_api_key` | function | 5577–5584 |
-| `save_unisender_config` | function | 5587–5607 |
-| `send_transactional_email` | function | 5610–5619 |
-| `send_social_max_api` | async function | 5625–5627 |
-| `send_social_test` | async function | 5631–5638 |
-| `yookassa_secret_key` | function | 5639–5640 |
-| `yookassa_config` | function | 5641–5645 |
-| `yookassa_ready` | function | 5646–5648 |
-| `yookassa_checkout_ready` | function | 5651–5654 |
-| `billing_simulator_enabled` | function | 5660–5661 |
-| `simulated_payment_provider` | function | 5664–5674 |
-| `active_billing_provider` | function | 5677–5682 |
-| `billing_payments_available` | function | 5685–5686 |
-| `normalize_legal_settings` | function | 5705–5723 |
-| `legal_settings` | function | 5726–5733 |
-| `legal_readiness` | function | 5736–5745 |
-| `seller_is_self_employed` | function | 5748–5751 |
-| `billing_profile_email` | function | 5754–5759 |
-| `save_billing_profile_email` | function | 5762–5773 |
-| `save_yookassa_config` | function | 5776–5799 |
-| `save_yookassa_connection_check` | function | 5802–5818 |
-| `public_site_url` | function | 5821–5825 |
-| `invalidate_openrouter_admin_caches` | function | 5843–5852 |
-| `fallback_openrouter_capabilities` | function | 5855–5883 |
-| `openrouter_key_status_snapshot` | function | 5884–5895 |
-| `openrouter_catalog_snapshot` | function | 5896–5914 |
-| `openrouter_catalog_refresh_needed` | function | 5915–5924 |
-| `refresh_openrouter_catalog` | async function | 5925–5963 |
-| `schedule_openrouter_catalog_refresh` | function | 5964–5969 |
-| `openrouter_model_capability` | function | 5970–5971 |
-| `openrouter_endpoint_capability` | function | 5972–5973 |
-| `fetch_openrouter_image_capabilities` | async function | 5974–5998 |
-| `fetch_openrouter_video_catalog` | async function | 6001–6013 |
-| `openrouter_prompt_influence_instruction` | function | 6016–6017 |
-| `openrouter_reference_value` | function | 6020–6024 |
-| `build_openrouter_image_body` | function | 6027–6034 |
-| `openrouter_headers` | function | 6037–6045 |
-| `normalize_assistant_models_config` | function | 6095–6121 |
-| `assistant_models_config` | function | 6124–6127 |
-| `ollama_models_status` | async function | 6130–6131 |
-| `qwen_asr_status` | async function | 6133–6135 |
-| `openrouter_text_models` | async function | 6142–6157 |
-| `openrouter_audio_models` | async function | 6160–6172 |
-| `_openrouter_text_content` | function | 6175–6230 |
-| `_parse_improved_prompt` | function | 6233–6245 |
-| `_improve_system_message` | function | 6248–6253 |
-| `improve_prompt_openrouter` | async function | 6256–6310 |
-| `improve_prompt_ollama` | async function | 6313–6334 |
-| `ensure_configured_ollama_resident` | async function | 6340–6341 |
-| `improve_prompt_routed` | async function | 6344–6349 |
-| `transcribe_audio_openrouter` | async function | 6352–6385 |
-| `normalize_audio_to_wav` | function | 6388–6412 |
-| `transcribe_audio_ollama` | async function | 6415–6435 |
-| `transcribe_audio_qwen` | async function | 6438–6449 |
-| `transcribe_audio_routed` | async function | 6452–6479 |
-| `resolve_openrouter_model` | function | 6482–6483 |
-| `openrouter_image_request_metadata` | function | 6486–6496 |
-| `_requested_orientation` | function | 6499–6500 |
-| `_openrouter_ratio_size` | function | 6503–6504 |
-| `_openrouter_descriptor_values` | function | 6507–6508 |
-| `openrouter_image_request_plan` | function | 6511–6520 |
-| `_openrouter_generation_cost` | function | 6523–6524 |
-| `_openrouter_first_image` | function | 6527–6528 |
-| `_openrouter_image_to_pil` | async function | 6531–6535 |
-| `_openrouter_error_payload` | function | 6538–6539 |
-| `_openrouter_error_message` | function | 6542–6543 |
-| `_openrouter_is_size_error` | function | 6546–6547 |
-| `_openrouter_public_error` | function | 6550–6555 |
-| `fetch_openrouter_key_status` | async function | 6558–6598 |
-| `send_to_openrouter` | async function | 6601–6649 |
-| `feed_media_dir` | function | 6652–6655 |
-| `_media_file_path_from_url` | function | 6658–6665 |
-| `comfyui_available` | async function | 6668–6669 |
-| `comfyui_node_names` | async function | 6672–6675 |
-| `get_comfyui_models` | async function | 6678–6679 |
-| `get_flux_klein_config` | async function | 6682–6683 |
-| `get_flux_bgremoval_models` | async function | 6686–6687 |
-| `get_flux_lora_triggers` | async function | 6690–6691 |
-| `resolve_profile_model` | function | 6694–6707 |
-| `get_model_settings` | function | 6710–6721 |
-| `effective_edit_profile` | function | 6724–6729 |
-| `effective_pose_profile` | function | 6732–6735 |
-| `effective_face_profile` | function | 6738–6740 |
-| `server_lora_enabled` | function | 6743–6750 |
-| `normalize_server_model_profiles` | function | 6759–6775 |
-| `get_server_model_profiles` | function | 6778–6779 |
-| `get_profile_row` | function | 6782–6792 |
-| `build_pose_workflow` | function | 6800–6815 |
-| `build_outpaint_workflow` | function | 6818–6830 |
-| `choose_model` | function | 6833–6858 |
-| `choose_faceswap_lora` | function | 6861–6869 |
-| `upload_to_comfyui` | async function | 6872–6873 |
-| `prepare_comfyui_input_image` | function | 6876–6892 |
-| `prepare_comfyui_outpaint_inputs` | function | 6895–6992 |
-| `fetch_workflow` | async function | 6995–6997 |
-| `set_input` | function | 7000–7001 |
-| `patch_shared_flux_nodes` | function | 7004–7013 |
-| `patch_optional_lora` | function | 7016–7017 |
-| `validate_edit_request` | function | 7023–7049 |
-| `patch_edit_reference_chain` | function | 7052–7053 |
-| `patch_mode_nodes` | function | 7056–7076 |
-| `submit_workflow` | async function | 7079–7087 |
-| `interrupt_comfyui_prompt` | async function | 7090–7094 |
-| `wait_for_comfyui_recovery_gate` | async function | 7097–7098 |
-| `recover_timed_out_comfyui_image` | async function | 7101–7115 |
-| `extract_images_from_history` | function | 7118–7119 |
-| `wait_for_history` | async function | 7122–7140 |
-| `download_comfyui_image` | async function | 7143–7150 |
-| `send_to_comfyui` | async function | 7153–7353 |
-| `save_data_url` | function | 7356–7365 |
-| `save_canvas_json` | function | 7368–7378 |
-| `mock_image` | function | 7381–7397 |
-| `_worker_refund_tokens` | function | 7400–7402 |
-| `_worker_settle_openrouter` | function | 7405–7423 |
-| `_worker_gallery_quota` | function | 7426–7429 |
-| `_worker_evict_gallery` | function | 7432–7434 |
-| `_worker_save_image` | async function | 7437–7450 |
-| `_worker_register_transient_image` | function | 7453–7454 |
-| `_generation_worker_runtime` | function | 7460–7482 |
-| `_generation_queue_runtime` | function | 7485–7495 |
-| `worker` | async function | 7498–7499 |
-| `startup` | async function | 7502–7598 |
-| `shutdown` | async function | 7600–7610 |
-| `health` | async function | 7613–7621 |
-| `_send_runtime_alert` | async function | 7630–7638 |
-| `_check_runtime_error_rate` | function | 7641–7648 |
-| `version` | async function | 7652–7658 |
-| `ensure_rate_limit` | function | 7661–7684 |
-| `_assistant_money_snapshot` | function | 7687–7697 |
-| `improve_prompt` | async function | 7701–7763 |
-| `client_runtime_error` | async function | 7767–7801 |
-| `runtime_synthetic_result` | async function | 7805–7824 |
-| `admin_runtime_health_v2` | async function | 7828–7887 |
-| `transcribe_audio` | async function | 7891–7947 |
-| `generate` | async function | 7951–8124 |
-| `get_job` | async function | 8128–8145 |
-| `cancel_job` | async function | 8149–8165 |
-| `models` | async function | 8169–8186 |
-| `flux_klein_config` | async function | 8190–8201 |
-| `flux_klein_bgremoval_models` | async function | 8205–8209 |
-| `flux_klein_lora_triggers` | async function | 8213–8217 |
-| `_request_plan_or_default` | function | 8220–8233 |
-| `tariffs` | async function | 8237–8255 |
-| `public_commerce_v2` | async function | 8259–8279 |
-| `gallery` | async function | 8283–8296 |
-| `gallery_items_page` | async function | 8300–8442 |
-| `gallery_secondary` | async function | 8446–8462 |
-| `_gallery_page_payload` | async function | 8465–8740 |
-| `gallery_page` | async function | 8744–8758 |
-| `gallery_source_use_as` | async function | 8762–8796 |
-| `gallery_source_favorite` | async function | 8800–8814 |
-| `gallery_source_delete` | async function | 8818–8833 |
-| `gallery_detail` | async function | 8837–8857 |
-| `gallery_favorite` | async function | 8861–8874 |
-| `gallery_delete` | async function | 8878–8894 |
-| `gallery_use_as` | async function | 8898–8923 |
-| `_private_media_runtime` | function | 8926–8933 |
-| `_public_media_runtime` | function | 8936–8937 |
-| `private_media_response` | function | 8940–8945 |
-| `secure_media` | async function | 8949–8950 |
-| `public_custom_avatar` | async function | 8954–8964 |
-| `legacy_secure_media` | async function | 8968–8970 |
-| `bootstrap` | async function | 8974–9045 |
-| `app_heartbeat` | async function | 9049–9066 |
-| `web_login` | async function | 9070–9105 |
-| `_bootstrap_auth_methods` | function | 9111–9121 |
-| `_bootstrap_storage_type` | function | 9124–9125 |
-| `auth_bootstrap_v2` | async function | 9129–9214 |
-| `auth_capabilities_v2` | async function | 9218–9219 |
-| `auth_bot_login_start` | async function | 9223–9238 |
-| `auth_bot_link_start` | async function | 9242–9259 |
-| `auth_bot_login_status` | async function | 9263–9318 |
-| `auth_telegram_v2` | async function | 9322–9418 |
-| `auth_max_v2` | async function | 9422–9514 |
-| `auth_email_request_code_v2` | async function | 9518–9573 |
-| `auth_email_verify_code_v2` | async function | 9577–9684 |
-| `auth_link_email_request_code_v2` | async function | 9688–9727 |
-| `auth_link_email_verify_code_v2` | async function | 9731–9778 |
-| `auth_password_register_v2` | async function | 9782–9894 |
-| `auth_password_login_v2` | async function | 9898–9994 |
-| `me_v2` | async function | 10004–10135 |
-| `_token_history_spent` | function | 10155–10162 |
-| `_token_history_source` | function | 10165–10180 |
-| `account_token_history_v2` | async function | 10184–10249 |
-| `_session_device_label` | function | 10252–10258 |
-| `auth_sessions_list` | async function | 10262–10301 |
-| `auth_session_revoke` | async function | 10305–10312 |
-| `auth_sessions_revoke_others` | async function | 10316–10329 |
-| `account_activity_v2` | async function | 10333–10374 |
-| `whoami_v2` | async function | 10378–10387 |
-| `me_profile_v2` | async function | 10391–10419 |
-| `me_profile_update_v2` | async function | 10423–10484 |
-| `me_avatar_upload_v2` | async function | 10488–10526 |
-| `me_devices_v2` | async function | 10530–10550 |
-| `me_sessions_v2` | async function | 10554–10579 |
-| `me_consents_v2` | async function | 10583–10602 |
-| `me_consents_create_v2` | async function | 10606–10652 |
-| `admin_users_v2` | async function | 10656–10717 |
-| `admin_user_detail_v2` | async function | 10721–10797 |
-| `admin_security_events_v2` | async function | 10801–10844 |
-| `admin_audit_logs_v2` | async function | 10848–10898 |
-| `admin_block_user_v2` | async function | 10902–10934 |
-| `admin_unblock_user_v2` | async function | 10938–10963 |
-| `admin_password_reset_v2` | async function | 10967–11016 |
-| `_admin_load_target` | function | 11025–11033 |
-| `_billing_currency` | function | 11041–11043 |
-| `_billing_reason` | function | 11046–11050 |
-| `_billing_idempotency` | function | 11053–11057 |
-| `_billing_discount` | function | 11060–11064 |
-| `_invoice_code` | function | 11067–11073 |
-| `_billing_invoice_dict` | function | 11076–11099 |
-| `_billing_payment_dict` | function | 11102–11123 |
-| `_billing_refund_dict` | function | 11126–11145 |
-| `_billing_package_dict` | function | 11148–11159 |
-| `_sync_tariff_billing_packages` | function | 11162–11199 |
-| `_billing_projection` | function | 11202–11248 |
-| `_loyalty_promo_dict` | function | 11251–11265 |
-| `_loyalty_bonus_dict` | function | 11268–11284 |
-| `_loyalty_link_dict` | function | 11287–11297 |
-| `_loyalty_relation_dict` | function | 11300–11312 |
-| `_loyalty_reward_dict` | function | 11315–11334 |
-| `_ensure_referral_link` | function | 11337–11352 |
-| `_loyalty_projection` | function | 11355–11389 |
-| `_grant_tokens_with_ledger` | function | 11392–11411 |
-| `admin_role_v2` | async function | 11415–11436 |
-| `admin_tokens_v2` | async function | 11440–11470 |
-| `admin_discount_v2` | async function | 11474–11501 |
-| `admin_plan_v2` | async function | 11505–11525 |
-| `admin_profile_v2` | async function | 11529–11569 |
-| `admin_user_billing_v2` | async function | 11573–11581 |
-| `billing_packages_v2` | async function | 11585–11654 |
-| `account_schedule_free_v2` | async function | 11658–11699 |
-| `billing_checkout_v2` | async function | 11703–11839 |
-| `billing_payment_status_v2` | async function | 11843–11930 |
-| `billing_yookassa_webhook_v2` | async function | 11934–11973 |
-| `admin_simulate_payment_v2` | async function | 11977–12018 |
-| `admin_reconcile_payments_v2` | async function | 12022–12086 |
-| `admin_process_payment_notifications_v2` | async function | 12090–12142 |
-| `admin_create_invoice_v2` | async function | 12146–12226 |
-| `admin_mark_invoice_paid_v2` | async function | 12230–12312 |
-| `admin_cancel_invoice_v2` | async function | 12316–12338 |
-| `admin_refund_payment_v2` | async function | 12342–12420 |
-| `admin_user_promos_v2` | async function | 12424–12429 |
-| `admin_user_referrals_v2` | async function | 12433–12444 |
-| `admin_bonus_grant_v2` | async function | 12448–12495 |
-| `admin_bonus_cancel_v2` | async function | 12499–12527 |
-| `admin_apply_promo_v2` | async function | 12531–12596 |
-| `account_apply_promo_v2` | async function | 12600–12659 |
-| `admin_referral_reward_v2` | async function | 12663–12711 |
-| `_iso_days_ago` | function | 12720–12721 |
-| `_today_start_iso` | function | 12724–12726 |
-| `_empty_daily_series` | function | 12729–12734 |
-| `_daily_counts` | function | 12737–12754 |
-| `_empty_hourly_series` | function | 12757–12762 |
-| `_hourly_counts` | function | 12765–12783 |
-| `_parse_iso_utc` | function | 12786–12795 |
-| `_floor_to_bucket` | function | 12798–12800 |
-| `_rolling_counts` | function | 12803–12833 |
-| `_dashboard_rolling_series` | function | 12836–12842 |
-| `admin_user_analytics_row` | function | 12845–12939 |
-| `_cancel_provider_payment` | function | 12942–12956 |
-| `_verified_payment_email` | function | 12959–12974 |
-| `_enqueue_payment_success_notifications` | function | 12977–13003 |
-| `_complete_provider_payment` | function | 13006–13084 |
-| `admin_dashboard_v2` | async function | 13088–13116 |
-| `admin_logs_v2` | async function | 13120–13212 |
-| `admin_users_analytics_v2` | async function | 13239–13281 |
-| `admin_user_detail_analytics_v2` | async function | 13285–13487 |
-| `admin_user_image_media` | async function | 13491–13504 |
-| `admin_user_video_media` | async function | 13508–13521 |
-| `admin_delete_user_gallery_image_v2` | async function | 13525–13564 |
-| `admin_mail_status_v2` | async function | 13568–13689 |
-| `admin_mail_test_v2` | async function | 13693–13705 |
-| `admin_diagnostics_v2` | async function | 13709–13728 |
-| `auth_session_refresh_v2` | async function | 13732–13748 |
-| `auth_session_logout_v2` | async function | 13752–13766 |
-| `auth_sessions_list_v2` | async function | 13770–13787 |
-| `max_webhook_url` | function | 13790–13796 |
-| `configure_max_webhook_subscription` | async function | 13799–13836 |
-| `migrate_video_storage_tariffs` | function | 13866–13893 |
-| `_admin_bot_public_https_status` | async function | 13896–13915 |
-| `_admin_telegram_probe` | async function | 13918–13940 |
-| `_admin_max_probe` | async function | 13943–13993 |
-| `admin_max_status` | async function | 14054–14079 |
-| `send_gallery_image` | async function | 14083–14106 |
-| `translate` | async function | 14110–14117 |
-| `get_presets` | async function | 14121–14124 |
-| `admin_summary` | async function | 14128–14219 |
-| `admin_energy` | async function | 14223–14236 |
-| `admin_users` | async function | 14240–14251 |
-| `admin_create_user` | async function | 14255–14286 |
-| `admin_update_user` | async function | 14290–14338 |
-| `admin_delete_user` | async function | 14342–14371 |
-| `admin_user_history` | async function | 14375–14390 |
-| `admin_promos` | async function | 14394–14398 |
-| `admin_create_promo` | async function | 14402–14422 |
-| `admin_get_settings` | async function | 14426–14434 |
-| `admin_save_settings` | async function | 14438–14491 |
-| `assistant_usage_report` | function | 14494–14495 |
-| `admin_assistants` | async function | 14499–14531 |
-| `admin_mail_config_v2` | async function | 14534–14540 |
-| `admin_mail_verify_v2` | async function | 14544–14576 |
-| `admin_mail_unisender_verify_v2` | async function | 14580–14658 |
-| `admin_mail_unisender_create_list_v2` | async function | 14662–14674 |
-| `admin_payments_status_v2` | async function | 14678–14727 |
-| `admin_payments_config_v2` | async function | 14731–14737 |
-| `admin_payments_check_v2` | async function | 14741–14777 |
-| `admin_payment_package_v2` | async function | 14781–14795 |
-| `admin_test_assistant` | async function | 14799–14832 |
-| `admin_test_voice_assistant` | async function | 14836–14849 |
-| `compute_model_status` | async function | 14852–14934 |
-| `admin_model_status` | async function | 14938–14940 |
-| `compute_config_ui_status` | async function | 14943–15031 |
-| `admin_config_ui_status_v2` | async function | 15035–15037 |
-| `_invalidate_admin_models_page_cache` | function | 15040–15042 |
-| `_apply_comfyui_base_url` | function | 15045–15048 |
-| `scan_loras` | async function | 15106–15168 |
-| `admin_loras` | async function | 15172–15174 |
-| `_saved_setting` | function | 15177–15185 |
-| `free_comfyui_models` | async function | 15188–15189 |
-| `reconcile_openrouter_token_charge` | function | 15192–15241 |
-| `_save_setting` | function | 15244–15250 |
-| `fetch_usd_rub_rate` | async function | 15253–15312 |
-| `usd_rub_rate_snapshot` | function | 15315–15326 |
-| `openrouter_economy_settings` | function | 15392–15406 |
-| `openrouter_requested_megapixels` | function | 15409–15413 |
-| `openrouter_estimated_usd` | function | 15416–15421 |
-| `openrouter_tokens_for_cost` | function | 15424–15427 |
-| `openrouter_format_economics` | function | 15430–15466 |
-| `openrouter_admin_pricing_rows` | function | 15469–15484 |
-| `public_openrouter_pricing` | function | 15487–15527 |
-| `estimate_openrouter_billing` | async function | 15530–15613 |
-| `finalize_openrouter_billing_snapshot` | function | 15616–15622 |
-| `default_tariff_matrix` | function | 15625–15643 |
-| `openrouter_usage_stats` | function | 15646–15762 |
-| `_openrouter_video_billing_from_exchange` | function | 15765–15847 |
-| `estimate_openrouter_video_billing` | async function | 15850–15863 |
-| `_video_job_payload` | function | 15866–15871 |
-| `_video_gallery_item` | function | 15872–15884 |
-| `_video_storage_reservation` | function | 15887–15902 |
-| `_queue_video_file_deletion` | function | 15904–15928 |
-| `drain_video_file_deletions` | function | 15930–15955 |
-| `_evict_videos_for_new_result` | function | 15957–15972 |
-| `_claim_video_finalization` | function | 15974–15993 |
-| `_release_video_finalization` | function | 15995–16005 |
-| `_download_video_result` | async function | 16006–16022 |
-| `_openrouter_picker_key_tag` | function | 16023–16024 |
-| `video_generation_config` | async function | 16028–16094 |
-| `_generate_local_ltx_video` | async function | 16095–16112 |
-| `generate_video` | async function | 16114–16191 |
-| `estimate_video` | async function | 16193–16226 |
-| `_refresh_video_job` | async function | 16227–16367 |
-| `get_video_job` | async function | 16370–16377 |
-| `_backfill_completed_video_gallery` | function | 16380–16424 |
-| `video_history` | async function | 16428–16446 |
-| `video_media` | async function | 16450–16459 |
-| `gallery_video_favorite` | async function | 16463–16484 |
-| `gallery_video_delete` | async function | 16488–16509 |
-| `openrouter_video_usage_stats` | function | 16512–16513 |
-| `normalize_openrouter_config` | function | 16523–16529 |
-| `get_openrouter_config` | function | 16532–16533 |
-| `tariff_model_counts` | function | 16536–16582 |
-| `tariff_config_with_model_counts` | function | 16585–16593 |
-| `filter_openrouter_config_by_capabilities` | function | 16596–16622 |
-| `openrouter_model_allowed` | function | 16625–16626 |
-| `openrouter_quality_model` | function | 16629–16637 |
-| `_public_model_option` | function | 16651–16687 |
-| `public_model_access_for_plan` | function | 16690–16703 |
-| `model_access` | async function | 16707–16723 |
-| `admin_openrouter_test_generate` | async function | 16781–16849 |
-| `default_routes` | function | 16852–16877 |
-| `admin_models_page` | async function | 16881–16993 |
-| `admin_jobs` | async function | 16997–16999 |
-| `admin_limits` | async function | 17003–17006 |
-| `_feed_orientation` | function | 17070–17075 |
-| `_feed_source_label` | function | 17078–17094 |
-| `_feed_source_type` | function | 17097–17103 |
-| `_save_feed_variant` | function | 17106–17114 |
-| `create_feed_assets` | function | 17117–17144 |
-| `_feed_ffmpeg_executable` | function | 17147–17156 |
-| `_run_feed_ffmpeg` | function | 17159–17173 |
-| `create_feed_video_assets` | function | 17176–17252 |
-| `_feed_media_name` | function | 17255–17264 |
-| `_feed_author_name` | function | 17267–17279 |
-| `_feed_author_profile` | function | 17282–17320 |
-| `_feed_author_profile_payload` | function | 17323–17353 |
-| `_feed_author_profiles` | function | 17356–17420 |
-| `_feed_challenge_payload` | function | 17423–17450 |
-| `_feed_source_history_payload` | function | 17453–17460 |
-| `_feed_generation_snapshot` | function | 17463–17476 |
-| `backfill_feed_generation_snapshots` | function | 17479–17500 |
-| `_feed_aspect_ratio` | function | 17503–17509 |
-| `_feed_payload_context` | function | 17512–17580 |
-| `_feed_item_payload` | function | 17583–17744 |
-| `_feed_optional_viewer` | function | 17747–17753 |
-| `_feed_viewer_key` | function | 17774–17785 |
-| `_encode_feed_cursor` | function | 17788–17792 |
-| `_decode_feed_cursor` | function | 17795–17813 |
-| `_feed_subscription_unread_count` | function | 17816–17838 |
-| `_feed_cursor_for_row` | function | 17841–17860 |
-| `_feed_list_rows` | function | 17863–17996 |
-| `feed_list` | async function | 18000–18053 |
-| `_feed_video_publication_status_payload` | function | 18056–18068 |
-| `_prepare_feed_video_publication` | function | 18071–18155 |
-| `feed_video_publication_worker` | async function | 18158–18169 |
-| `start_feed_video_publication_worker` | function | 18172–18193 |
-| `stop_feed_video_publication_worker` | async function | 18196–18219 |
-| `enqueue_feed_video_publication` | async function | 18222–18231 |
-| `_publish_feed_video` | async function | 18234–18376 |
-| `feed_publish` | async function | 18380–18582 |
-| `feed_publication_status` | async function | 18586–18614 |
-| `update_own_feed_publication` | async function | 18618–18653 |
-| `_feed_reaction_toggle` | function | 18656–18677 |
-| `feed_like` | async function | 18681–18682 |
-| `feed_unlike` | async function | 18686–18687 |
-| `feed_save` | async function | 18691–18692 |
-| `feed_unsave` | async function | 18696–18697 |
-| `_feed_engagement_context` | function | 18700–18711 |
-| `feed_engagement_event` | async function | 18715–18768 |
-| `feed_publication_view` | async function | 18772–18814 |
-| `feed_dislike` | async function | 18818–18819 |
-| `feed_undislike` | async function | 18823–18824 |
-| `feed_hide` | async function | 18828–18829 |
-| `feed_unhide` | async function | 18833–18834 |
-| `feed_report` | async function | 18838–18839 |
-| `feed_publication_use_as` | async function | 18843–18875 |
-| `feed_follow_author` | async function | 18879–18896 |
-| `feed_unfollow_author` | async function | 18900–18907 |
-| `feed_author_publications` | async function | 18911–18953 |
-| `feed_following_mark_read` | async function | 18957–18969 |
-| `feed_challenges` | async function | 18973–18994 |
-| `feed_recreate_mark` | async function | 18998–19010 |
-| `feed_remix_start` | async function | 19014–19041 |
-| `admin_feed_moderation_queue` | async function | 19045–19071 |
-| `admin_feed_moderation_media` | async function | 19075–19090 |
-| `admin_moderate_feed_publication` | async function | 19094–19165 |
-| `admin_delete_feed_publication_v2` | async function | 19169–19247 |
-| `delete_own_feed_publication` | async function | 19251–19338 |
-| `feed_media` | async function | 19342–19359 |
-| `feed_video_media` | async function | 19363–19391 |
-| `feed_publication_download` | async function | 19395–19469 |
+| `initial_runtime_secret` | function | 887–894 |
+| `is_production_like_env` | function | 914–915 |
+| `favicon` | async function | 1047–1054 |
+| `home_page_shell` | async function | 1057–1058 |
+| `gallery_page_shell` | async function | 1062–1069 |
+| `gallery_page_shell_slash` | async function | 1073–1074 |
+| `feed_page_shell` | async function | 1078–1085 |
+| `feed_page_shell_slash` | async function | 1089–1090 |
+| `normalize_generation_request` | function | 1154–1158 |
+| `request_user_id` | function | 1678–1684 |
+| `require_admin` | function | 1687–1695 |
+| `validate_telegram_init_data` | function | 1698–1712 |
+| `validate_telegram_init_data_strict` | function | 1723–1767 |
+| `validate_max_web_app_data_strict` | function | 1778–1824 |
+| `safe_backend_commit` | function | 1845–1846 |
+| `mask_db_path` | function | 1849–1850 |
+| `db_size_mb` | function | 1853–1854 |
+| `allowed_db_paths` | function | 1857–1858 |
+| `safe_db_guard_payload` | function | 1861–1862 |
+| `db_guard_fail` | function | 1865–1868 |
+| `db_guard_preflight` | function | 1871–1881 |
+| `collect_db_guard_status` | function | 1884–1893 |
+| `enforce_db_guard_after_migrations` | function | 1896–1900 |
+| `db` | function | 1902–1903 |
+| `init_db` | function | 1908–1941 |
+| `resolve_primary_provider` | function | 1946–1953 |
+| `ensure_public_user_code` | function | 1956–1983 |
+| `resolve_display_name` | function | 1986–2006 |
+| `generate_secure_token` | function | 2019–2021 |
+| `generate_bot_login_token` | function | 2024–2026 |
+| `hash_token` | function | 2029–2031 |
+| `validate_session_crypto_config` | function | 2034–2042 |
+| `get_client_ip` | function | 2045–2052 |
+| `_client_ip` | function | 2055–2056 |
+| `request_country_code` | function | 2059–2061 |
+| `parse_user_agent` | function | 2064–2101 |
+| `_hash_user_agent` | function | 2104–2108 |
+| `_extract_session_token` | function | 2111–2119 |
+| `_event_runtime` | function | 2122–2123 |
+| `record_session_event` | function | 2126–2136 |
+| `record_security_event` | function | 2139–2157 |
+| `record_event_log` | function | 2160–2184 |
+| `record_login_attempt` | function | 2187–2207 |
+| `_fill_user_profile_if_empty` | function | 2210–2225 |
+| `telegram_upsert_identity` | function | 2228–2311 |
+| `max_upsert_identity` | function | 2314–2394 |
+| `bot_login_deep_link` | function | 2397–2413 |
+| `_flatten_field_names` | function | 2416–2429 |
+| `_pick_nested_string` | function | 2432–2447 |
+| `mask_short` | function | 2450–2456 |
+| `_max_base_from_me_payload` | function | 2459–2469 |
+| `resolve_max_bot_deep_link_base` | function | 2472–2541 |
+| `bot_login_available` | function | 2544–2547 |
+| `auth_capabilities_payload` | function | 2550–2560 |
+| `set_bot_login_cookie` | function | 2563–2570 |
+| `clear_bot_login_cookie` | function | 2573–2577 |
+| `parse_bot_login_cookie` | function | 2580–2587 |
+| `bot_login_payload_from_text` | function | 2590–2597 |
+| `bot_login_token_from_payload` | function | 2600–2604 |
+| `approve_bot_login_challenge` | function | 2607–2656 |
+| `link_verified_provider_identity` | function | 2659–2716 |
+| `grant_auth_link_reward` | function | 2719–2745 |
+| `normalize_email` | function | 2751–2758 |
+| `generate_otp_code` | function | 2761–2762 |
+| `hash_otp` | function | 2765–2766 |
+| `email_provider_configured` | function | 2786–2789 |
+| `email_otp_available` | function | 2792–2799 |
+| `validate_email_otp_config` | function | 2802–2807 |
+| `send_email_otp` | function | 2810–2828 |
+| `cleanup_expired_otp_challenges` | function | 2831–2836 |
+| `_otp_runtime` | function | 2839–2845 |
+| `_otp_rate_limits` | function | 2848–2856 |
+| `enforce_email_otp_rate_limits` | function | 2859–2877 |
+| `email_otp_upsert_identity` | function | 2880–2881 |
+| `_user_is_banned` | function | 2884–2895 |
+| `_boolish` | function | 2898–2901 |
+| `_tariff_text` | function | 2904–2907 |
+| `_tariff_resolutions` | function | 2917–2921 |
+| `_tariff_model_defaults` | function | 2924–2932 |
+| `normalize_tariffs` | function | 2935–2987 |
+| `get_tariff_config` | function | 2990–3008 |
+| `get_tariff_term_settings` | function | 3011–3024 |
+| `tariff_term_offers` | function | 3027–3047 |
+| `public_tariff_term_offers` | function | 3050–3058 |
+| `_as_utc_datetime` | function | 3061–3070 |
+| `_grant_tariff_tokens` | function | 3073–3133 |
+| `_activate_tariff_now` | function | 3136–3215 |
+| `_schedule_or_activate_paid_tariff` | function | 3218–3269 |
+| `_reconcile_user_tariff` | function | 3272–3331 |
+| `_initialize_intro_tariff_if_new` | function | 3334–3358 |
+| `gallery_quota_for_user` | function | 3361–3369 |
+| `video_storage_state_for_user` | function | 3372–3385 |
+| `evict_gallery_images_for_new_save` | function | 3391–3422 |
+| `gallery_cursor_from_row` | function | 3425–3426 |
+| `parse_gallery_cursor` | function | 3429–3433 |
+| `gallery_fts_query` | function | 3436–3437 |
+| `gallery_media_owner_row` | function | 3440–3446 |
+| `gallery_image_id_from_media_url` | function | 3449–3459 |
+| `cleanup_orphan_image_sources` | function | 3462–3468 |
+| `reconcile_image_source_availability` | function | 3471–3477 |
+| `user_gallery_allowed` | function | 3480–3488 |
+| `_session_runtime` | function | 3491–3504 |
+| `create_auth_session` | function | 3507–3526 |
+| `resolve_auth_session_from_request` | function | 3529–3541 |
+| `refresh_auth_session` | function | 3544–3556 |
+| `revoke_auth_session` | function | 3559–3565 |
+| `trusted_cookie_common` | function | 3568–3585 |
+| `set_trusted_auth_cookies` | function | 3588–3607 |
+| `clear_trusted_auth_cookies` | function | 3610–3616 |
+| `_extract_refresh_token` | function | 3619–3620 |
+| `_permission_runtime` | function | 3629–3634 |
+| `resolve_trusted_user` | function | 3637–3642 |
+| `expire_paid_plan_if_needed` | function | 3645–3648 |
+| `require_trusted_user` | function | 3651–3655 |
+| `require_generation_social_verification` | function | 3658–3662 |
+| `require_trusted_admin` | function | 3665–3670 |
+| `trusted_user_is_admin` | function | 3673–3674 |
+| `_row_get` | function | 3677–3683 |
+| `normalize_public_website` | function | 3729–3741 |
+| `normalize_public_links` | function | 3744–3758 |
+| `parse_public_links` | function | 3761–3778 |
+| `build_profile` | function | 3781–3785 |
+| `random_avatar_choice` | function | 3804–3806 |
+| `repair_missing_user_avatars` | function | 3809–3834 |
+| `validate_avatar_choice` | function | 3837–3849 |
+| `compress_avatar_image` | function | 3852–3860 |
+| `sanitize_device_metadata` | function | 3863–3872 |
+| `mask_email` | function | 3880–3891 |
+| `mask_phone` | function | 3894–3902 |
+| `safe_json_load` | function | 3905–3911 |
+| `short_public_id` | function | 3914–3920 |
+| `truncate_admin_text` | function | 3923–3927 |
+| `safe_app_url` | function | 3930–3936 |
+| `safe_error_message` | function | 3939–3946 |
+| `safe_ledger_metadata` | function | 3949–3959 |
+| `safe_device_from_metadata` | function | 3962–3974 |
+| `admin_user_summary` | function | 3977–3988 |
+| `record_audit_log` | function | 3991–4022 |
+| `_clamp_limit` | function | 4025–4028 |
+| `_user_model_name` | function | 4031–4043 |
+| `_media_file_size_from_url` | function | 4046–4053 |
+| `_format_public_bytes` | function | 4056–4057 |
+| `_format_public_duration` | function | 4060–4061 |
+| `_format_public_datetime` | function | 4064–4065 |
+| `_public_token_cost` | function | 4068–4069 |
+| `_gallery_model_info` | function | 4096–4103 |
+| `_gallery_public_params` | function | 4106–4133 |
+| `row_to_image` | function | 4136–4145 |
+| `_gallery_aspect_ratio` | function | 4148–4149 |
+| `_gallery_mode_label` | function | 4152–4153 |
+| `_gallery_source_ids` | function | 4156–4157 |
+| `_feed_publication_ready` | function | 4160–4161 |
+| `_gallery_page_item` | function | 4164–4184 |
+| `_gallery_page_limits` | function | 4187–4256 |
+| `recover_gallery_index_from_media` | function | 4259–4349 |
+| `load_db_state` | function | 4352–4373 |
+| `reconcile_stale_generation_state` | function | 4376–4385 |
+| `job_response_from_row` | function | 4388–4389 |
+| `get_persisted_job_response` | function | 4392–4399 |
+| `persist_job` | function | 4402–4411 |
+| `persist_image` | function | 4414–4416 |
+| `local_media_path_from_url` | function | 4419–4434 |
+| `media_filename_from_url` | function | 4437–4438 |
+| `_source_role_label` | function | 4441–4442 |
+| `_generation_source_inputs` | function | 4445–4446 |
+| `_save_source_thumb` | function | 4449–4456 |
+| `persist_image_sources` | function | 4459–4481 |
+| `repair_unavailable_image_sources_from_jobs` | function | 4484–4503 |
+| `gallery_sources_for_image` | function | 4506–4522 |
+| `persist_video_sources` | function | 4523–4533 |
+| `repair_image_sources_from_job` | function | 4536–4558 |
+| `validate_generation_media_inputs` | function | 4561–4581 |
+| `upsert_user` | function | 4584–4686 |
+| `estimate_token_cost` | function | 4689–4704 |
+| `charge_generation_tokens` | function | 4707–4711 |
+| `refund_generation_tokens` | function | 4714–4716 |
+| `bot_command_response` | function | 4722–4748 |
+| `telegram_api` | async function | 4751–4761 |
+| `max_api` | async function | 4764–4775 |
+| `schedule_avatar_cache` | function | 4782–4794 |
+| `_download_avatar_bytes` | async function | 4797–4808 |
+| `_avatar_suffix_from_bytes` | function | 4811–4817 |
+| `_telegram_avatar_source` | async function | 4820–4841 |
+| `ensure_user_avatar_cached` | async function | 4844–4896 |
+| `get_bot_polling_cursor` | function | 4899–4902 |
+| `set_bot_polling_cursor` | function | 4905–4917 |
+| `pending_max_login_challenges_count` | function | 4920–4923 |
+| `_bot_login_runtime` | function | 4926–4927 |
+| `_bot_login_limits` | function | 4930–4935 |
+| `create_bot_login_challenge` | function | 4938–4954 |
+| `telegram_update_runtime` | function | 4957–4965 |
+| `handle_telegram_update` | async function | 4968–4969 |
+| `handle_telegram_updates` | async function | 4972–4973 |
+| `max_update_runtime` | function | 4976–4986 |
+| `handle_max_updates` | async function | 4989–4990 |
+| `handle_max_update` | async function | 4993–4994 |
+| `telegram_poll_once_from_api` | async function | 4997–5015 |
+| `max_poll_once_from_api` | async function | 5018–5055 |
+| `bot_provider_config` | function | 5058–5081 |
+| `build_bot_runtime` | function | 5084–5100 |
+| `public_url` | function | 5106–5107 |
+| `delete_image_files_from_disk` | function | 5110–5121 |
+| `_delete_media_rel` | function | 5124–5132 |
+| `retire_feed_publications_for_image` | function | 5135–5154 |
+| `create_thumbnail` | function | 5157–5164 |
+| `save_gallery_original` | function | 5167–5174 |
+| `optimize_gallery_storage_for_user` | function | 5177–5191 |
+| `repair_missing_gallery_thumbnails` | function | 5194–5223 |
+| `recover_missing_optimized_gallery_files` | function | 5226–5284 |
+| `optimize_existing_gallery_storage` | function | 5287–5301 |
+| `delete_admin_secret` | function | 5304–5308 |
+| `_bot_secret_value` | function | 5311–5312 |
+| `_bot_secret_source` | function | 5315–5318 |
+| `_bot_secret_updated_at` | function | 5321–5330 |
+| `bot_integrations_config` | function | 5333–5342 |
+| `save_bot_integrations_config` | function | 5345–5359 |
+| `has_saved_bot_integrations_config` | function | 5362–5367 |
+| `telegram_admin_token` | function | 5370–5371 |
+| `telegram_admin_webhook_secret` | function | 5374–5378 |
+| `max_admin_token` | function | 5381–5382 |
+| `max_admin_webhook_secret` | function | 5385–5386 |
+| `_save_bot_secret` | function | 5389–5395 |
+| `apply_saved_bot_runtime_configuration` | function | 5398–5424 |
+| `openrouter_api_key_source` | function | 5427–5432 |
+| `openrouter_api_key` | function | 5435–5436 |
+| `migrate_openrouter_secret_from_sqlite` | function | 5439–5441 |
+| `save_openrouter_api_key` | function | 5444–5450 |
+| `delete_openrouter_api_key` | function | 5453–5456 |
+| `smtp_password` | function | 5459–5460 |
+| `smtp_config` | function | 5463–5479 |
+| `smtp_configured` | function | 5482–5484 |
+| `smtp_ready` | function | 5487–5494 |
+| `smtp_connection_config` | function | 5497–5504 |
+| `save_smtp_config` | function | 5507–5542 |
+| `save_smtp_password` | function | 5545–5552 |
+| `unisender_api_key` | function | 5555–5556 |
+| `unisender_config` | function | 5559–5563 |
+| `unisender_configured` | function | 5566–5568 |
+| `unisender_ready` | function | 5571–5573 |
+| `save_unisender_api_key` | function | 5576–5583 |
+| `save_unisender_config` | function | 5586–5606 |
+| `send_transactional_email` | function | 5609–5618 |
+| `send_social_max_api` | async function | 5624–5626 |
+| `send_social_test` | async function | 5630–5637 |
+| `yookassa_secret_key` | function | 5638–5639 |
+| `yookassa_config` | function | 5640–5644 |
+| `yookassa_ready` | function | 5645–5647 |
+| `yookassa_checkout_ready` | function | 5650–5653 |
+| `billing_simulator_enabled` | function | 5659–5660 |
+| `simulated_payment_provider` | function | 5663–5673 |
+| `active_billing_provider` | function | 5676–5681 |
+| `billing_payments_available` | function | 5684–5685 |
+| `normalize_legal_settings` | function | 5704–5722 |
+| `legal_settings` | function | 5725–5732 |
+| `legal_readiness` | function | 5735–5744 |
+| `seller_is_self_employed` | function | 5747–5750 |
+| `billing_profile_email` | function | 5753–5758 |
+| `save_billing_profile_email` | function | 5761–5772 |
+| `save_yookassa_config` | function | 5775–5798 |
+| `save_yookassa_connection_check` | function | 5801–5817 |
+| `public_site_url` | function | 5820–5824 |
+| `invalidate_openrouter_admin_caches` | function | 5842–5851 |
+| `fallback_openrouter_capabilities` | function | 5854–5882 |
+| `openrouter_key_status_snapshot` | function | 5883–5894 |
+| `openrouter_catalog_snapshot` | function | 5895–5913 |
+| `openrouter_catalog_refresh_needed` | function | 5914–5923 |
+| `refresh_openrouter_catalog` | async function | 5924–5962 |
+| `schedule_openrouter_catalog_refresh` | function | 5963–5968 |
+| `openrouter_model_capability` | function | 5969–5970 |
+| `openrouter_endpoint_capability` | function | 5971–5972 |
+| `fetch_openrouter_image_capabilities` | async function | 5973–5997 |
+| `fetch_openrouter_video_catalog` | async function | 6000–6012 |
+| `openrouter_prompt_influence_instruction` | function | 6015–6016 |
+| `openrouter_reference_value` | function | 6019–6023 |
+| `build_openrouter_image_body` | function | 6026–6033 |
+| `openrouter_headers` | function | 6036–6044 |
+| `normalize_assistant_models_config` | function | 6094–6120 |
+| `assistant_models_config` | function | 6123–6126 |
+| `ollama_models_status` | async function | 6129–6130 |
+| `qwen_asr_status` | async function | 6132–6134 |
+| `openrouter_text_models` | async function | 6141–6156 |
+| `openrouter_audio_models` | async function | 6159–6171 |
+| `_openrouter_text_content` | function | 6174–6229 |
+| `_parse_improved_prompt` | function | 6232–6244 |
+| `_improve_system_message` | function | 6247–6252 |
+| `improve_prompt_openrouter` | async function | 6255–6309 |
+| `improve_prompt_ollama` | async function | 6312–6333 |
+| `ensure_configured_ollama_resident` | async function | 6339–6340 |
+| `improve_prompt_routed` | async function | 6343–6348 |
+| `transcribe_audio_openrouter` | async function | 6351–6384 |
+| `normalize_audio_to_wav` | function | 6387–6411 |
+| `transcribe_audio_ollama` | async function | 6414–6434 |
+| `transcribe_audio_qwen` | async function | 6437–6448 |
+| `transcribe_audio_routed` | async function | 6451–6478 |
+| `resolve_openrouter_model` | function | 6481–6482 |
+| `openrouter_image_request_metadata` | function | 6485–6495 |
+| `_requested_orientation` | function | 6498–6499 |
+| `_openrouter_ratio_size` | function | 6502–6503 |
+| `_openrouter_descriptor_values` | function | 6506–6507 |
+| `openrouter_image_request_plan` | function | 6510–6519 |
+| `_openrouter_generation_cost` | function | 6522–6523 |
+| `_openrouter_first_image` | function | 6526–6527 |
+| `_openrouter_image_to_pil` | async function | 6530–6534 |
+| `_openrouter_error_payload` | function | 6537–6538 |
+| `_openrouter_error_message` | function | 6541–6542 |
+| `_openrouter_is_size_error` | function | 6545–6546 |
+| `_openrouter_public_error` | function | 6549–6554 |
+| `fetch_openrouter_key_status` | async function | 6557–6597 |
+| `send_to_openrouter` | async function | 6600–6648 |
+| `feed_media_dir` | function | 6651–6654 |
+| `_media_file_path_from_url` | function | 6657–6664 |
+| `comfyui_available` | async function | 6667–6668 |
+| `comfyui_node_names` | async function | 6671–6674 |
+| `get_comfyui_models` | async function | 6677–6678 |
+| `get_flux_klein_config` | async function | 6681–6682 |
+| `get_flux_bgremoval_models` | async function | 6685–6686 |
+| `get_flux_lora_triggers` | async function | 6689–6690 |
+| `resolve_profile_model` | function | 6693–6706 |
+| `get_model_settings` | function | 6709–6720 |
+| `effective_edit_profile` | function | 6723–6728 |
+| `effective_pose_profile` | function | 6731–6734 |
+| `effective_face_profile` | function | 6737–6739 |
+| `server_lora_enabled` | function | 6742–6749 |
+| `normalize_server_model_profiles` | function | 6758–6774 |
+| `get_server_model_profiles` | function | 6777–6778 |
+| `get_profile_row` | function | 6781–6791 |
+| `build_pose_workflow` | function | 6799–6814 |
+| `build_outpaint_workflow` | function | 6817–6829 |
+| `choose_model` | function | 6832–6857 |
+| `choose_faceswap_lora` | function | 6860–6868 |
+| `upload_to_comfyui` | async function | 6871–6872 |
+| `prepare_comfyui_input_image` | function | 6875–6891 |
+| `prepare_comfyui_outpaint_inputs` | function | 6894–6991 |
+| `fetch_workflow` | async function | 6994–6996 |
+| `set_input` | function | 6999–7000 |
+| `patch_shared_flux_nodes` | function | 7003–7012 |
+| `patch_optional_lora` | function | 7015–7016 |
+| `validate_edit_request` | function | 7022–7048 |
+| `patch_edit_reference_chain` | function | 7051–7052 |
+| `patch_mode_nodes` | function | 7055–7075 |
+| `submit_workflow` | async function | 7078–7086 |
+| `interrupt_comfyui_prompt` | async function | 7089–7093 |
+| `wait_for_comfyui_recovery_gate` | async function | 7096–7097 |
+| `recover_timed_out_comfyui_image` | async function | 7100–7114 |
+| `extract_images_from_history` | function | 7117–7118 |
+| `wait_for_history` | async function | 7121–7139 |
+| `download_comfyui_image` | async function | 7142–7149 |
+| `send_to_comfyui` | async function | 7152–7352 |
+| `save_data_url` | function | 7355–7364 |
+| `save_canvas_json` | function | 7367–7377 |
+| `mock_image` | function | 7380–7396 |
+| `_worker_refund_tokens` | function | 7399–7401 |
+| `_worker_settle_openrouter` | function | 7404–7422 |
+| `_worker_gallery_quota` | function | 7425–7428 |
+| `_worker_evict_gallery` | function | 7431–7433 |
+| `_worker_save_image` | async function | 7436–7449 |
+| `_worker_register_transient_image` | function | 7452–7453 |
+| `_generation_worker_runtime` | function | 7459–7481 |
+| `_generation_queue_runtime` | function | 7484–7494 |
+| `worker` | async function | 7497–7498 |
+| `startup` | async function | 7501–7594 |
+| `shutdown` | async function | 7596–7606 |
+| `health` | async function | 7609–7617 |
+| `_send_runtime_alert` | async function | 7626–7634 |
+| `_check_runtime_error_rate` | function | 7637–7644 |
+| `version` | async function | 7648–7654 |
+| `ensure_rate_limit` | function | 7657–7680 |
+| `_assistant_money_snapshot` | function | 7683–7693 |
+| `improve_prompt` | async function | 7697–7759 |
+| `client_runtime_error` | async function | 7763–7797 |
+| `runtime_synthetic_result` | async function | 7801–7820 |
+| `admin_runtime_health_v2` | async function | 7824–7883 |
+| `transcribe_audio` | async function | 7887–7943 |
+| `generate` | async function | 7947–8120 |
+| `get_job` | async function | 8124–8141 |
+| `cancel_job` | async function | 8145–8161 |
+| `models` | async function | 8165–8182 |
+| `flux_klein_config` | async function | 8186–8197 |
+| `flux_klein_bgremoval_models` | async function | 8201–8205 |
+| `flux_klein_lora_triggers` | async function | 8209–8213 |
+| `_request_plan_or_default` | function | 8216–8229 |
+| `tariffs` | async function | 8233–8251 |
+| `public_commerce_v2` | async function | 8255–8275 |
+| `gallery` | async function | 8279–8292 |
+| `gallery_items_page` | async function | 8296–8438 |
+| `gallery_secondary` | async function | 8442–8458 |
+| `_gallery_page_payload` | async function | 8461–8736 |
+| `gallery_page` | async function | 8740–8754 |
+| `gallery_source_use_as` | async function | 8758–8792 |
+| `gallery_source_favorite` | async function | 8796–8810 |
+| `gallery_source_delete` | async function | 8814–8829 |
+| `gallery_detail` | async function | 8833–8853 |
+| `gallery_favorite` | async function | 8857–8870 |
+| `gallery_delete` | async function | 8874–8890 |
+| `gallery_use_as` | async function | 8894–8919 |
+| `_private_media_runtime` | function | 8922–8929 |
+| `_public_media_runtime` | function | 8932–8933 |
+| `private_media_response` | function | 8936–8941 |
+| `secure_media` | async function | 8945–8946 |
+| `public_custom_avatar` | async function | 8950–8960 |
+| `legacy_secure_media` | async function | 8964–8966 |
+| `bootstrap` | async function | 8970–9041 |
+| `app_heartbeat` | async function | 9045–9062 |
+| `web_login` | async function | 9066–9101 |
+| `_bootstrap_auth_methods` | function | 9107–9117 |
+| `_bootstrap_storage_type` | function | 9120–9121 |
+| `auth_bootstrap_v2` | async function | 9125–9210 |
+| `auth_capabilities_v2` | async function | 9214–9215 |
+| `auth_bot_login_start` | async function | 9219–9234 |
+| `auth_bot_link_start` | async function | 9238–9255 |
+| `auth_bot_login_status` | async function | 9259–9314 |
+| `auth_telegram_v2` | async function | 9318–9414 |
+| `auth_max_v2` | async function | 9418–9510 |
+| `auth_email_request_code_v2` | async function | 9514–9569 |
+| `auth_email_verify_code_v2` | async function | 9573–9680 |
+| `auth_link_email_request_code_v2` | async function | 9684–9723 |
+| `auth_link_email_verify_code_v2` | async function | 9727–9774 |
+| `auth_password_register_v2` | async function | 9778–9890 |
+| `auth_password_login_v2` | async function | 9894–9990 |
+| `me_v2` | async function | 10000–10131 |
+| `_token_history_spent` | function | 10151–10158 |
+| `_token_history_source` | function | 10161–10176 |
+| `account_token_history_v2` | async function | 10180–10245 |
+| `_session_device_label` | function | 10248–10254 |
+| `auth_sessions_list` | async function | 10258–10297 |
+| `auth_session_revoke` | async function | 10301–10308 |
+| `auth_sessions_revoke_others` | async function | 10312–10325 |
+| `account_activity_v2` | async function | 10329–10370 |
+| `whoami_v2` | async function | 10374–10383 |
+| `me_profile_v2` | async function | 10387–10415 |
+| `me_profile_update_v2` | async function | 10419–10480 |
+| `me_avatar_upload_v2` | async function | 10484–10522 |
+| `me_devices_v2` | async function | 10526–10546 |
+| `me_sessions_v2` | async function | 10550–10575 |
+| `me_consents_v2` | async function | 10579–10598 |
+| `me_consents_create_v2` | async function | 10602–10648 |
+| `admin_users_v2` | async function | 10652–10713 |
+| `admin_user_detail_v2` | async function | 10717–10793 |
+| `admin_security_events_v2` | async function | 10797–10840 |
+| `admin_audit_logs_v2` | async function | 10844–10894 |
+| `admin_block_user_v2` | async function | 10898–10930 |
+| `admin_unblock_user_v2` | async function | 10934–10959 |
+| `admin_password_reset_v2` | async function | 10963–11012 |
+| `_admin_load_target` | function | 11021–11029 |
+| `_billing_currency` | function | 11037–11039 |
+| `_billing_reason` | function | 11042–11046 |
+| `_billing_idempotency` | function | 11049–11053 |
+| `_billing_discount` | function | 11056–11060 |
+| `_invoice_code` | function | 11063–11069 |
+| `_billing_invoice_dict` | function | 11072–11095 |
+| `_billing_payment_dict` | function | 11098–11119 |
+| `_billing_refund_dict` | function | 11122–11141 |
+| `_billing_package_dict` | function | 11144–11155 |
+| `_sync_tariff_billing_packages` | function | 11158–11195 |
+| `_billing_projection` | function | 11198–11244 |
+| `_loyalty_promo_dict` | function | 11247–11261 |
+| `_loyalty_bonus_dict` | function | 11264–11280 |
+| `_loyalty_link_dict` | function | 11283–11293 |
+| `_loyalty_relation_dict` | function | 11296–11308 |
+| `_loyalty_reward_dict` | function | 11311–11330 |
+| `_ensure_referral_link` | function | 11333–11348 |
+| `_loyalty_projection` | function | 11351–11385 |
+| `_grant_tokens_with_ledger` | function | 11388–11407 |
+| `admin_role_v2` | async function | 11411–11432 |
+| `admin_tokens_v2` | async function | 11436–11466 |
+| `admin_discount_v2` | async function | 11470–11497 |
+| `admin_plan_v2` | async function | 11501–11521 |
+| `admin_profile_v2` | async function | 11525–11565 |
+| `admin_user_billing_v2` | async function | 11569–11577 |
+| `billing_packages_v2` | async function | 11581–11650 |
+| `account_schedule_free_v2` | async function | 11654–11695 |
+| `billing_checkout_v2` | async function | 11699–11835 |
+| `billing_payment_status_v2` | async function | 11839–11926 |
+| `billing_yookassa_webhook_v2` | async function | 11930–11969 |
+| `admin_simulate_payment_v2` | async function | 11973–12014 |
+| `admin_reconcile_payments_v2` | async function | 12018–12082 |
+| `admin_process_payment_notifications_v2` | async function | 12086–12138 |
+| `admin_create_invoice_v2` | async function | 12142–12222 |
+| `admin_mark_invoice_paid_v2` | async function | 12226–12308 |
+| `admin_cancel_invoice_v2` | async function | 12312–12334 |
+| `admin_refund_payment_v2` | async function | 12338–12416 |
+| `admin_user_promos_v2` | async function | 12420–12425 |
+| `admin_user_referrals_v2` | async function | 12429–12440 |
+| `admin_bonus_grant_v2` | async function | 12444–12491 |
+| `admin_bonus_cancel_v2` | async function | 12495–12523 |
+| `admin_apply_promo_v2` | async function | 12527–12592 |
+| `account_apply_promo_v2` | async function | 12596–12655 |
+| `admin_referral_reward_v2` | async function | 12659–12707 |
+| `_iso_days_ago` | function | 12716–12717 |
+| `_today_start_iso` | function | 12720–12722 |
+| `_empty_daily_series` | function | 12725–12730 |
+| `_daily_counts` | function | 12733–12750 |
+| `_empty_hourly_series` | function | 12753–12758 |
+| `_hourly_counts` | function | 12761–12779 |
+| `_parse_iso_utc` | function | 12782–12791 |
+| `_floor_to_bucket` | function | 12794–12796 |
+| `_rolling_counts` | function | 12799–12829 |
+| `_dashboard_rolling_series` | function | 12832–12838 |
+| `admin_user_analytics_row` | function | 12841–12935 |
+| `_cancel_provider_payment` | function | 12938–12952 |
+| `_verified_payment_email` | function | 12955–12970 |
+| `_enqueue_payment_success_notifications` | function | 12973–12999 |
+| `_complete_provider_payment` | function | 13002–13080 |
+| `admin_dashboard_v2` | async function | 13084–13112 |
+| `admin_logs_v2` | async function | 13116–13208 |
+| `admin_users_analytics_v2` | async function | 13235–13277 |
+| `admin_user_detail_analytics_v2` | async function | 13281–13483 |
+| `admin_user_image_media` | async function | 13487–13500 |
+| `admin_user_video_media` | async function | 13504–13517 |
+| `admin_delete_user_gallery_image_v2` | async function | 13521–13560 |
+| `admin_mail_status_v2` | async function | 13564–13685 |
+| `admin_mail_test_v2` | async function | 13689–13701 |
+| `admin_diagnostics_v2` | async function | 13705–13724 |
+| `auth_session_refresh_v2` | async function | 13728–13744 |
+| `auth_session_logout_v2` | async function | 13748–13762 |
+| `auth_sessions_list_v2` | async function | 13766–13783 |
+| `max_webhook_url` | function | 13786–13792 |
+| `configure_max_webhook_subscription` | async function | 13795–13832 |
+| `migrate_video_storage_tariffs` | function | 13862–13889 |
+| `_admin_bot_public_https_status` | async function | 13892–13911 |
+| `_admin_telegram_probe` | async function | 13914–13936 |
+| `_admin_max_probe` | async function | 13939–13989 |
+| `admin_max_status` | async function | 14050–14075 |
+| `send_gallery_image` | async function | 14079–14102 |
+| `translate` | async function | 14106–14113 |
+| `get_presets` | async function | 14117–14120 |
+| `admin_summary` | async function | 14124–14215 |
+| `admin_energy` | async function | 14219–14232 |
+| `admin_users` | async function | 14236–14247 |
+| `admin_create_user` | async function | 14251–14282 |
+| `admin_update_user` | async function | 14286–14334 |
+| `admin_delete_user` | async function | 14338–14367 |
+| `admin_user_history` | async function | 14371–14386 |
+| `admin_promos` | async function | 14390–14394 |
+| `admin_create_promo` | async function | 14398–14418 |
+| `admin_get_settings` | async function | 14422–14430 |
+| `admin_save_settings` | async function | 14434–14487 |
+| `assistant_usage_report` | function | 14490–14491 |
+| `admin_assistants` | async function | 14495–14527 |
+| `admin_mail_config_v2` | async function | 14530–14536 |
+| `admin_mail_verify_v2` | async function | 14540–14572 |
+| `admin_mail_unisender_verify_v2` | async function | 14576–14654 |
+| `admin_mail_unisender_create_list_v2` | async function | 14658–14670 |
+| `admin_payments_status_v2` | async function | 14674–14723 |
+| `admin_payments_config_v2` | async function | 14727–14733 |
+| `admin_payments_check_v2` | async function | 14737–14773 |
+| `admin_payment_package_v2` | async function | 14777–14791 |
+| `admin_test_assistant` | async function | 14795–14828 |
+| `admin_test_voice_assistant` | async function | 14832–14845 |
+| `compute_model_status` | async function | 14848–14930 |
+| `admin_model_status` | async function | 14934–14936 |
+| `compute_config_ui_status` | async function | 14939–15027 |
+| `admin_config_ui_status_v2` | async function | 15031–15033 |
+| `_invalidate_admin_models_page_cache` | function | 15036–15038 |
+| `_apply_comfyui_base_url` | function | 15041–15044 |
+| `scan_loras` | async function | 15102–15164 |
+| `admin_loras` | async function | 15168–15170 |
+| `_saved_setting` | function | 15173–15181 |
+| `free_comfyui_models` | async function | 15184–15185 |
+| `reconcile_openrouter_token_charge` | function | 15188–15237 |
+| `_save_setting` | function | 15240–15246 |
+| `fetch_usd_rub_rate` | async function | 15249–15308 |
+| `usd_rub_rate_snapshot` | function | 15311–15322 |
+| `openrouter_economy_settings` | function | 15388–15402 |
+| `openrouter_requested_megapixels` | function | 15405–15409 |
+| `openrouter_estimated_usd` | function | 15412–15417 |
+| `openrouter_tokens_for_cost` | function | 15420–15423 |
+| `openrouter_format_economics` | function | 15426–15462 |
+| `openrouter_admin_pricing_rows` | function | 15465–15480 |
+| `public_openrouter_pricing` | function | 15483–15523 |
+| `estimate_openrouter_billing` | async function | 15526–15609 |
+| `finalize_openrouter_billing_snapshot` | function | 15612–15618 |
+| `default_tariff_matrix` | function | 15621–15639 |
+| `openrouter_usage_stats` | function | 15642–15758 |
+| `_openrouter_video_billing_from_exchange` | function | 15761–15843 |
+| `estimate_openrouter_video_billing` | async function | 15846–15859 |
+| `_video_job_payload` | function | 15862–15867 |
+| `_video_gallery_item` | function | 15868–15880 |
+| `_video_storage_reservation` | function | 15883–15898 |
+| `_queue_video_file_deletion` | function | 15900–15924 |
+| `drain_video_file_deletions` | function | 15926–15951 |
+| `_evict_videos_for_new_result` | function | 15953–15968 |
+| `_claim_video_finalization` | function | 15970–15989 |
+| `_release_video_finalization` | function | 15991–16001 |
+| `_download_video_result` | async function | 16002–16018 |
+| `_openrouter_picker_key_tag` | function | 16019–16020 |
+| `video_generation_config` | async function | 16024–16090 |
+| `_generate_local_ltx_video` | async function | 16091–16108 |
+| `generate_video` | async function | 16110–16187 |
+| `estimate_video` | async function | 16189–16222 |
+| `_refresh_video_job` | async function | 16223–16363 |
+| `get_video_job` | async function | 16366–16373 |
+| `_backfill_completed_video_gallery` | function | 16376–16420 |
+| `video_history` | async function | 16424–16442 |
+| `video_media` | async function | 16446–16455 |
+| `gallery_video_favorite` | async function | 16459–16480 |
+| `gallery_video_delete` | async function | 16484–16505 |
+| `openrouter_video_usage_stats` | function | 16508–16509 |
+| `normalize_openrouter_config` | function | 16519–16525 |
+| `get_openrouter_config` | function | 16528–16529 |
+| `tariff_model_counts` | function | 16532–16578 |
+| `tariff_config_with_model_counts` | function | 16581–16589 |
+| `filter_openrouter_config_by_capabilities` | function | 16592–16618 |
+| `openrouter_model_allowed` | function | 16621–16622 |
+| `openrouter_quality_model` | function | 16625–16633 |
+| `_public_model_option` | function | 16647–16683 |
+| `public_model_access_for_plan` | function | 16686–16699 |
+| `model_access` | async function | 16703–16719 |
+| `admin_openrouter_test_generate` | async function | 16777–16845 |
+| `default_routes` | function | 16848–16873 |
+| `admin_models_page` | async function | 16877–16989 |
+| `admin_jobs` | async function | 16993–16995 |
+| `admin_limits` | async function | 16999–17002 |
+| `_feed_orientation` | function | 17066–17071 |
+| `_feed_source_label` | function | 17074–17090 |
+| `_feed_source_type` | function | 17093–17099 |
+| `_save_feed_variant` | function | 17102–17110 |
+| `create_feed_assets` | function | 17113–17140 |
+| `_feed_ffmpeg_executable` | function | 17143–17152 |
+| `_run_feed_ffmpeg` | function | 17155–17169 |
+| `create_feed_video_assets` | function | 17172–17248 |
+| `_feed_media_name` | function | 17251–17260 |
+| `_feed_author_name` | function | 17263–17275 |
+| `_feed_author_profile` | function | 17278–17316 |
+| `_feed_author_profile_payload` | function | 17319–17349 |
+| `_feed_author_profiles` | function | 17352–17416 |
+| `_feed_challenge_payload` | function | 17419–17446 |
+| `_feed_source_history_payload` | function | 17449–17456 |
+| `_feed_generation_snapshot` | function | 17459–17472 |
+| `backfill_feed_generation_snapshots` | function | 17475–17496 |
+| `_feed_aspect_ratio` | function | 17499–17505 |
+| `_feed_payload_context` | function | 17508–17576 |
+| `_feed_item_payload` | function | 17579–17740 |
+| `_feed_optional_viewer` | function | 17743–17749 |
+| `_feed_viewer_key` | function | 17770–17781 |
+| `_encode_feed_cursor` | function | 17784–17788 |
+| `_decode_feed_cursor` | function | 17791–17809 |
+| `_feed_subscription_unread_count` | function | 17812–17834 |
+| `_feed_cursor_for_row` | function | 17837–17856 |
+| `_feed_list_rows` | function | 17859–17992 |
+| `feed_list` | async function | 17996–18049 |
+| `_feed_video_publication_status_payload` | function | 18052–18064 |
+| `_prepare_feed_video_publication` | function | 18067–18151 |
+| `feed_video_publication_worker` | async function | 18154–18165 |
+| `start_feed_video_publication_worker` | function | 18168–18189 |
+| `stop_feed_video_publication_worker` | async function | 18192–18215 |
+| `enqueue_feed_video_publication` | async function | 18218–18227 |
+| `_publish_feed_video` | async function | 18230–18372 |
+| `feed_publish` | async function | 18376–18578 |
+| `feed_publication_status` | async function | 18582–18610 |
+| `update_own_feed_publication` | async function | 18614–18649 |
+| `_feed_reaction_toggle` | function | 18652–18673 |
+| `feed_like` | async function | 18677–18678 |
+| `feed_unlike` | async function | 18682–18683 |
+| `feed_save` | async function | 18687–18688 |
+| `feed_unsave` | async function | 18692–18693 |
+| `_feed_engagement_context` | function | 18696–18707 |
+| `feed_engagement_event` | async function | 18711–18764 |
+| `feed_publication_view` | async function | 18768–18810 |
+| `feed_dislike` | async function | 18814–18815 |
+| `feed_undislike` | async function | 18819–18820 |
+| `feed_hide` | async function | 18824–18825 |
+| `feed_unhide` | async function | 18829–18830 |
+| `feed_report` | async function | 18834–18835 |
+| `feed_publication_use_as` | async function | 18839–18871 |
+| `feed_follow_author` | async function | 18875–18892 |
+| `feed_unfollow_author` | async function | 18896–18903 |
+| `feed_author_publications` | async function | 18907–18949 |
+| `feed_following_mark_read` | async function | 18953–18965 |
+| `feed_challenges` | async function | 18969–18990 |
+| `feed_recreate_mark` | async function | 18994–19006 |
+| `feed_remix_start` | async function | 19010–19037 |
+| `admin_feed_moderation_queue` | async function | 19041–19067 |
+| `admin_feed_moderation_media` | async function | 19071–19086 |
+| `admin_moderate_feed_publication` | async function | 19090–19161 |
+| `admin_delete_feed_publication_v2` | async function | 19165–19243 |
+| `delete_own_feed_publication` | async function | 19247–19334 |
+| `feed_media` | async function | 19338–19355 |
+| `feed_video_media` | async function | 19359–19387 |
+| `feed_publication_download` | async function | 19391–19465 |

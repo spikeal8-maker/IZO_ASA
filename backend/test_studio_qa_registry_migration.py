@@ -13,11 +13,8 @@ SUPPORTED = max(
 STAMP = datetime(2026, 12, 19, tzinfo=timezone.utc).isoformat()
 
 
-# The v11 definition is a fixture: release/startup still support v10 only.
-CANDIDATE = base.MigrationDefinition(
-    11, "studio_qa_registry",
-    "sha256:004b88cdfdc34ca45c01ce50c9ab297963ce7706569146bca9e878271a96c2f5",
-)
+# The prior ceiling remains explicit; this fixture alone activates the reserved DDL.
+CANDIDATE = base.STUDIO_QA_REGISTRY_MIGRATION
 
 def apply_candidate(conn, *, applied_at):
     return apply(
@@ -48,7 +45,7 @@ class BackwardsStartupEvidence(unittest.TestCase):
             [tuple(row) for row in self.conn.execute("SELECT * FROM ordinary")],
         )
 
-    def test_versioned_qa_schema_cannot_be_opened_by_exact_current_guard(self):
+    def test_versioned_qa_schema_cannot_be_opened_by_exact_prior_guard(self):
         migration = base.MigrationDefinition(11, "hypothetical_qa", "sha256:" + "1" * 64)
         with self.conn:
             base.record_applied_migration(self.conn, migration, applied_at=STAMP)

@@ -692,6 +692,10 @@ def rebuild_feed_publications_media_neutral(conn: sqlite3.Connection) -> bool:
     return True
 
 
+# Reserved compatibility receipt; never applied by startup.
+STUDIO_QA_REGISTRY_MIGRATION = MigrationDefinition(11, "studio_qa_registry", "sha256:004b88cdfdc34ca45c01ce50c9ab297963ce7706569146bca9e878271a96c2f5")
+
+
 def sqlite_user_version(conn: sqlite3.Connection) -> int:
     return int(conn.execute("PRAGMA user_version").fetchone()[0])
 

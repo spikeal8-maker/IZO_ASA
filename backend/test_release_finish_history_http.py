@@ -208,7 +208,19 @@ def test_history_mode_without_seal_fails_before_legacy_initialization(monkeypatc
     assert fingerprints() == before
 
 
-def test_preserved_startup_does_not_start_external_or_destructive_workers(restored_history, monkeypatch):
+@pytest.mark.parametrize("schema", [10, 11])
+def test_preserved_startup_does_not_start_external_or_destructive_workers(restored_history, monkeypatch, schema):
+    from dataclasses import replace
+    from app.release_identity import SchemaCompatibility
+    from test_studio_qa_registry_migration import STAMP, apply_candidate
+
+    monkeypatch.setattr(main, "RELEASE_IDENTITY", replace(
+        main.RELEASE_IDENTITY, managed=True, schema_compatibility=SchemaCompatibility(1, 11),
+    ))
+    with closing(main.db()) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 10
+        if schema == 11:
+            assert apply_candidate(conn, applied_at=STAMP)
     def forbidden_start(*args, **kwargs):
         pytest.fail("Preserved startup attempted external or destructive worker")
 
@@ -227,6 +239,15 @@ def test_preserved_startup_does_not_start_external_or_destructive_workers(restor
             await main.GENERATION_CONSUMER.stop()
 
     asyncio.run(lifecycle())
+    client = TestClient(main.app)
+    response = client.get("/api/gallery/old-image", headers=headers(restored_history))
+    assert response.status_code == 200, response.text
+    with closing(main.db()) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == schema
+        registry = conn.execute("SELECT 1 FROM sqlite_master WHERE name='studio_qa_batches'").fetchone()
+        assert bool(registry) == (schema == 11)
+        if registry:
+            assert conn.execute("SELECT COUNT(*) FROM studio_qa_batches").fetchone()[0] == 0
     assert fingerprints() == before
 
 
