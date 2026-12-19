@@ -197,12 +197,14 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.security.http_middleware import install_http_security_middleware
 
 try:
+    from .app.database.studio_qa_compatibility import ensure_compatible_migration_ledger, verify_existing_managed_db
     from .app.release_identity import (
         ReleaseIdentity,
         assert_release_schema_compatible,
         load_runtime_release_identity,
     )
 except ImportError:  # Direct `python backend/main.py` execution.
+    from app.database.studio_qa_compatibility import ensure_compatible_migration_ledger, verify_existing_managed_db
     from app.release_identity import (
         ReleaseIdentity,
         assert_release_schema_compatible,
@@ -1905,10 +1907,7 @@ _history_replay_policy = history_replay.history_policy_for_connection
 
 def init_db() -> None:
     with db() as conn:
-        ensure_migration_ledger(
-            conn,
-            supported_version=max(PHONE_CHAT_PROVIDER_COST_RUB_MIGRATION.version, PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version),
-        )
+        ensure_compatible_migration_ledger(conn)
         if history_replay.history_preservation_enabled(os.environ):
             apply_release_finish_migration(conn, applied_at=datetime.now(timezone.utc).isoformat())
             _history_replay_policy(conn)
@@ -7510,10 +7509,7 @@ async def startup() -> None:
     validate_telegram_webhook_secret(BOT_UPDATES_MODE, TELEGRAM_WEBHOOK_SECRET)
     validate_max_webhook_secret(MAX_UPDATES_MODE, MAX_WEBHOOK_SECRET)
     db_guard_preflight()
-    if RELEASE_IDENTITY.managed:
-        with db() as conn:
-            schema_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        assert_release_schema_compatible(RELEASE_IDENTITY, schema_version)
+    verify_existing_managed_db(db, RELEASE_IDENTITY, assert_release_schema_compatible)
     validate_session_crypto_config()
     init_db()
     apply_saved_comfyui_source_at_startup(db, _apply_comfyui_base_url)

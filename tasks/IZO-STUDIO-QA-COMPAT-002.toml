@@ -1,0 +1,69 @@
+manifestVersion = 1
+id = "IZO-STUDIO-QA-COMPAT-002"
+baseSha = "2ce0d466631ae726e082719cb114f9cfb07f36c9"
+goal = "Prepare a no-activation release that can start on both valid schema 10 and valid reserved QA schema 11."
+userOutcome = "Later isolated paid test activation has a proven compatible predecessor without replacing user data."
+beforeScenario = "The current managed release and init_db both reject schema 11."
+afterScenario = "The candidate accepts supported intact schemas without applying QA DDL or changing enrollment."
+nonGoals = [
+  "No actual QA migration, task admission, owner activation, provider requests, production credential or rollout",
+]
+declaredFiles = [
+  "backend/SYMBOL_MAP.md",
+  "docs/generated/context-index.md",
+  "docs/generated/context-index.json",
+  "backend/test_release_finish_history_http.py",
+  "backend/main.py",
+  "backend/app/database/migrations.py",
+  "backend/app/database/studio_qa_registry_schema.py",
+  "backend/app/database/studio_qa_compatibility.py",
+  "backend/test_studio_qa_registry_migration.py",
+  "backend/test_studio_qa_release_compatibility.py",
+  "architecture/contract.json",
+  "docs/generated/architecture-inventory.json",
+  "docs/generated/architecture-inventory.md",
+  "tasks/IZO-STUDIO-QA-COMPAT-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  "backend/app/api/**",
+  "backend/app/integrations/**",
+  "frontend/**",
+  "ops/**",
+  ".github/**",
+]
+protectedFilesTouched = [
+  "backend/main.py",
+]
+domain = "billing-payments"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 4
+maxChangedLines = 600
+acceptance = [
+  "Preserve all existing migration digests, normal managed schema lower bounds and history-preservation behavior",
+  "The same exact binary starts on managed synthetic v10 and v11 without activation, and previous v10 rejects v11",
+  "Malformed or partial v11 rejects before database initialization",
+  "Prove readback of ordinary non-provider operation and managed restart without overwriting history on both formats",
+  "No protected file growth or changes to route/billing/credentials",
+]
+requiredEvidence = [
+  "Current exact main package receipt; independent exact-head review; required CI",
+  "Real temporary SQLite and managed startup tests in both supported versions; no live requests",
+  "Generated architecture inventory checked without hand edits",
+]
+targetedTests = [
+  "backend/test_studio_qa_registry_migration.py",
+  "backend/test_studio_qa_release_compatibility.py",
+  "tools/test_build_release_manifest.py",
+  "Repository architecture_inventory_check",
+]
+fileGrowthExpectations = [
+  "Protected main.py has no net growth; put storage policy in the dedicated module",
+]
+forbiddenOperations = [
+  "No branch protection changes or direct main push",
+  "No enabling QA writes, modifying production, provider calls, or restoring a database",
+]
+rollbackBoundary = "No schema movement in this package. Before future activation require the verified compatible predecessor. Never start the v10-only predecessor on v11 or restore a stale DB over new writes."
