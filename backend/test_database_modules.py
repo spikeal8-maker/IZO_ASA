@@ -600,10 +600,8 @@ def test_init_db_records_legacy_baseline_once(tmp_path, monkeypatch):
 
 
 def test_init_db_rejects_newer_database_before_schema_mutation(tmp_path, monkeypatch):
-    from app.database.migrations import STUDIO_QA_REGISTRY_MIGRATION
-
     path = tmp_path / "newer-init.sqlite3"
-    newer_version = STUDIO_QA_REGISTRY_MIGRATION.version + 1
+    newer_version = 12  # beyond 11
     with open_sqlite(path) as conn:
         conn.execute(f"PRAGMA user_version = {newer_version}")
     monkeypatch.setattr(main, "DB_PATH", path)
