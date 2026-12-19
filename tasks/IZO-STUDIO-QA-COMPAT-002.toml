@@ -25,6 +25,7 @@ declaredFiles = [
   "tasks/IZO-STUDIO-QA-COMPAT-002.toml",
 ]
 allowedPatterns = [
+  "docs/admin-mutation-audit.md",
 ]
 forbiddenPatterns = [
   "backend/app/api/**",
@@ -67,3 +68,8 @@ forbiddenOperations = [
   "No enabling QA writes, modifying production, provider calls, or restoring a database",
 ]
 rollbackBoundary = "No schema movement in this package. Before future activation require the verified compatible predecessor. Never start the v10-only predecessor on v11 or restore a stale DB over new writes."
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh two checked evidence artifact fingerprints after exact source and symbol-map review; no audited route, assertion, source claim or policy changes"
+recordedAtUtc = "2026-12-19T07:28:41.222895Z"
