@@ -111,3 +111,9 @@
   .cr-tabs:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr }
   .cr-tabs:has(> :nth-child(4)) button { flex-direction: row; min-height: 43px }
 }
+
+.cr-model-edit { position: absolute; z-index: 1; bottom: .75rem; left: .75rem; max-width: min(17rem, calc(100% - 5.5rem)); padding: .5rem; border-radius: .55rem; background: #171622; color: #fff }
+.cr-model-edit summary { cursor: pointer; font-weight: 600 }
+.cr-model-edit label { display: flex; justify-content: space-between; align-items: center; gap: .45rem; margin-top: .35rem; font-size: .8rem }
+.cr-model-edit input { width: 4.5rem; min-width: 0 }
+.cr-model-edit button, .cr-model-edit span { display: block; margin-top: .4rem; font-size: .8rem }
