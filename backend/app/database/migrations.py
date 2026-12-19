@@ -774,25 +774,3 @@ def finalize_legacy_schema_baseline(
         LEGACY_BASELINE_MIGRATION,
         applied_at=applied_at,
     )
-
-
-STUDIO_QA_REGISTRY_MIGRATION = MigrationDefinition(
-    version=11,
-    name="studio_qa_registry",
-    checksum="sha256:004b88cdfdc34ca45c01ce50c9ab297963ce7706569146bca9e878271a96c2f5",
-)
-
-
-def apply_studio_qa_registry_migration(conn: sqlite3.Connection, *, applied_at: str) -> bool:
-    """Apply only from a separately reviewed activation path; never on import."""
-    from .studio_qa_registry_schema import apply
-
-    return apply(
-        conn,
-        ledger_version=sqlite_user_version,
-        ensure_ledger=ensure_migration_ledger,
-        record=record_applied_migration,
-        migration=STUDIO_QA_REGISTRY_MIGRATION,
-        previous=PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION,
-        applied_at=applied_at,
-    )
