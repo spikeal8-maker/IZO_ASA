@@ -4,6 +4,8 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { transformGlb, validateGlbForViewer, type Transform } from './modelTransform'
+import { readModelBytes } from './modelDownload'
 
 function example() {
   const geometry = new TorusKnotGeometry(1, .41, 640, 64, 2, 3)
@@ -22,25 +24,17 @@ function example() {
 
 // Only the app's self-contained binary GLB format. No sidecar files or remote textures.
 async function load(url: string, owner: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal, headers: { 'X-IZO-Studio-Owner': owner }, cache: 'no-store', mode: 'same-origin', redirect: 'error' })
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]), headers: { 'X-IZO-Studio-Owner': owner }, cache: 'no-store', mode: 'same-origin', redirect: 'error' })
   const max = 20 * 1024 * 1024
-  if (!response.ok || Number(response.headers.get('content-length')) > max) throw Error()
-  const data = await response.arrayBuffer()
-  const view = new DataView(data)
-  if (data.byteLength < 32 || data.byteLength > max || view.getUint32(0) !== 0x676c5446 ||
-      view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== data.byteLength ||
-      view.getUint32(16, true) !== 0x4e4f534a) throw Error()
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, view.getUint32(12, true))))
-  if (json.buffers?.length !== 1 || !json.meshes?.length || json.nodes?.length > 4096 ||
-      [...json.buffers, ...(json.images || [])].some(item => 'uri' in item) ||
-      json.accessors?.some((a: {count: number}) => !Number.isSafeInteger(a.count) || a.count > 6000000)) throw Error()
+  const data = await readModelBytes(response, max, "glb")
+  validateGlbForViewer(data)
   const manager = new LoadingManager()
   manager.setURLModifier(path => {
     if (!path.startsWith('blob:')) throw Error()
     return path
   })
   const gltf = await new GLTFLoader(manager).parseAsync(data, '')
-  return gltf.scene
+  return { model: gltf.scene, source: data }
 }
 
 function release(root: Object3D) {
@@ -61,7 +55,8 @@ function release(root: Object3D) {
 }
 
 export async function createViewer(canvas: HTMLCanvasElement, url: string, owner: string, signal: AbortSignal) {
-  const model = url ? await load(url, owner, signal) : example()
+  const loaded = url ? await load(url, owner, signal) : null
+  const model = loaded?.model ?? example()
   let renderer: WebGLRenderer | undefined
   let controls: OrbitControls | undefined
   let observer: ResizeObserver | undefined
@@ -78,9 +73,11 @@ export async function createViewer(canvas: HTMLCanvasElement, url: string, owner
     const bounds = new Box3().setFromObject(model)
     const size = bounds.getSize(new Vector3()).length()
     if (!Number.isFinite(size) || size <= 0) throw Error()
-    const pivot = new Group()
-    pivot.add(model)
-    model.position.sub(bounds.getCenter(new Vector3()))
+    const pivot = new Group(), centered = new Group(), adjustable = new Group()
+    pivot.add(centered)
+    centered.add(adjustable)
+    adjustable.add(model)
+    centered.position.copy(bounds.getCenter(new Vector3())).negate()
     pivot.scale.setScalar((url ? 3.1 : 4.65) / size)
     scene.add(pivot, new AmbientLight(0xe5edff, url ? 1.65 : .55))
     function light(color: number, power: number, x: number, y: number, z: number) {
@@ -116,6 +113,20 @@ export async function createViewer(canvas: HTMLCanvasElement, url: string, owner
     resize()
     return {
       dispose,
+      transform(value: Transform) {
+        if (!loaded) return
+        adjustable.scale.setScalar(value.scale)
+        adjustable.rotation.y = value.yaw * Math.PI / 180
+        centered.position.set(0, 0, 0)
+        // Fit the center independently of the object transform stored in the exported GLB.
+        adjustable.updateMatrix()
+        centered.position.copy(bounds.getCenter(new Vector3()).applyMatrix4(adjustable.matrix)).negate()
+        render()
+      },
+      exportModel(value: Transform) {
+        if (!loaded) throw Error()
+        return transformGlb(loaded.source, value)
+      },
       zoom(factor: number) { camera.position.multiplyScalar(factor); orbit.update() },
       rotate(angle: number) { camera.position.applyAxisAngle(camera.up, angle); orbit.update() },
       reset() { orbit.reset(); orbit.update(); render() },
