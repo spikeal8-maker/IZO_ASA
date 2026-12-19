@@ -779,7 +779,7 @@ def finalize_legacy_schema_baseline(
 STUDIO_QA_REGISTRY_MIGRATION = MigrationDefinition(
     version=11,
     name="studio_qa_registry",
-    checksum="sha256:1a2544de6b6a42ba92362861bfbbf041eb5ada56c65e7f51a876c18449888576",
+    checksum="sha256:004b88cdfdc34ca45c01ce50c9ab297963ce7706569146bca9e878271a96c2f5",
 )
 
 

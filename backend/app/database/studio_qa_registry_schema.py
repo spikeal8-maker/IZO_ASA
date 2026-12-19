@@ -6,7 +6,7 @@ import sqlite3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS studio_qa_batches (
-  owner TEXT PRIMARY KEY, credential_lane TEXT UNIQUE NOT NULL, enabled INTEGER NOT NULL,
+  owner TEXT NOT NULL PRIMARY KEY, credential_lane TEXT UNIQUE NOT NULL, enabled INTEGER NOT NULL,
   CHECK(enabled IN (0, 1))
 );
 
@@ -54,11 +54,15 @@ BEGIN SELECT RAISE(ABORT, 'qa command identity and bound immutable'); END;
 
 CREATE TRIGGER IF NOT EXISTS studio_qa_no_claim_reassign
 BEFORE UPDATE OF job_id ON studio_qa_commands
-WHEN OLD.job_id IS NOT NULL AND NEW.job_id IS NOT OLD.job_id
+WHEN (OLD.job_id IS NOT NULL AND NEW.job_id IS NOT OLD.job_id) OR
+  (NEW.job_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM studio_qa_commands c WHERE c.job_id=NEW.job_id
+    AND (c.credential_lane IS NOT OLD.credential_lane OR c.intent IS NOT OLD.intent)
+  ))
 BEGIN SELECT RAISE(ABORT, 'qa job binding immutable'); END;
 
 CREATE TABLE studio_qa_credential_versions (
-    credential_lane TEXT PRIMARY KEY,
+    credential_lane TEXT NOT NULL PRIMARY KEY,
     secret_version TEXT NOT NULL UNIQUE
 );
 

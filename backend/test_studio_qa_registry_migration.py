@@ -123,3 +123,25 @@ class BackwardsStartupEvidence(unittest.TestCase):
                 ).fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT * FROM ordinary").fetchall(),
                                  [("job", "preserve")])
+
+    def test_registry_requires_owner_and_credential_lane(self):
+        self.assertTrue(base.apply_studio_qa_registry_migration(self.conn, applied_at=STAMP))
+        for table, key in (("studio_qa_batches", "owner"),
+                           ("studio_qa_credential_versions", "credential_lane")):
+            fields = {r["name"]: r["notnull"] for r in self.conn.execute(
+                f"PRAGMA table_info({table})"
+            )}
+            self.assertEqual(fields[key], 1)
+
+    def test_claim_conflict_is_rejected_before_any_binding_is_changed(self):
+        self.assertTrue(base.apply_studio_qa_registry_migration(self.conn, applied_at=STAMP))
+        with self.conn:
+            self.conn.execute("INSERT INTO studio_qa_batches VALUES ('o','lane',1)")
+            self.conn.execute("INSERT INTO studio_qa_commands VALUES ('lane','a','1',NULL)")
+            self.conn.execute("INSERT INTO studio_qa_commands VALUES ('lane','b','1',NULL)")
+            self.conn.execute("UPDATE studio_qa_commands SET job_id='j' WHERE intent='a'")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "qa job binding immutable"):
+            with self.conn:
+                self.conn.execute("UPDATE studio_qa_commands SET job_id='j' WHERE intent='b'")
+        actual = self.conn.execute("SELECT intent,job_id FROM studio_qa_commands ORDER BY intent")
+        self.assertEqual([tuple(r) for r in actual], [("a", "j"), ("b", None)])
