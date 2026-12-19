@@ -139,9 +139,11 @@ def test_standard_chat_write_read_and_gallery_survive_startup(monkeypatch):
 
 
 def test_future_schema_version_is_still_rejected(monkeypatch):
+    from app.database.migrations import STUDIO_QA_REGISTRY_MIGRATION
+
     _standard_startups(monkeypatch, 1)
     with closing(main.db()) as conn, conn:
-        conn.execute(f"PRAGMA user_version = {main.PUBLIC_VOICE_CONSENT_LEDGER_MIGRATION.version + 1}")
+        conn.execute(f"PRAGMA user_version = {STUDIO_QA_REGISTRY_MIGRATION.version + 1}")
     with pytest.raises(RuntimeError, match="DATABASE_SCHEMA_VERSION_UNSUPPORTED"):
         main.init_db()
 

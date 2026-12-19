@@ -26,6 +26,8 @@ declaredFiles = [
 ]
 allowedPatterns = [
   "docs/admin-mutation-audit.md",
+  "backend/test_polza_v9_startup.py",
+  "backend/test_database_modules.py",
 ]
 forbiddenPatterns = [
   "backend/app/api/**",
@@ -73,3 +75,13 @@ rollbackBoundary = "No schema movement in this package. Before future activation
 path = "docs/admin-mutation-audit.md"
 reason = "Refresh two checked evidence artifact fingerprints after exact source and symbol-map review; no audited route, assertion, source claim or policy changes"
 recordedAtUtc = "2026-12-19T07:28:41.222895Z"
+
+[[scopeExpansions]]
+path = "backend/test_polza_v9_startup.py"
+reason = "Retain future-schema rejection and zero schema mutation tests using first version above reserved supported v11"
+recordedAtUtc = "2026-12-19T07:47:25.058744Z"
+
+[[scopeExpansions]]
+path = "backend/test_database_modules.py"
+reason = "Retain future-schema rejection and zero schema mutation tests using first version above reserved supported v11"
+recordedAtUtc = "2026-12-19T07:47:26.247903Z"
