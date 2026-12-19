@@ -1,0 +1,60 @@
+manifestVersion = 1
+id = "IZO-CREATIVE-GLB-COPY-MAPS-001"
+baseSha = "171f9dfeb441f09342516b36c3ec4a38a4afdccd"
+goal = "Preview scale and yaw on a privately loaded Creative Studio model and export a non-destructive GLB copy."
+userOutcome = "The owner can download an edited GLB and reopen it without changing their original model or moving only the camera."
+beforeScenario = "The 3D panel changes only the camera and wireframe; it does not export object transforms."
+afterScenario = "A loaded real GLB offers scale, yaw and Export Copy controls; demos cannot export; the original is untouched."
+nonGoals = [
+  "Editing mesh topology",
+  "Supplier submission or reconciliation",
+  "Server-side originals or media storage changes",
+  "Model availability or pricing",
+]
+declaredFiles = [
+  "frontend/src/creative/ModelStage.tsx",
+  "frontend/src/creative/creative.css",
+  "frontend/src/creative/modelRenderer.ts",
+  "frontend/src/creative/modelTransform.ts",
+  "frontend/src/creative/modelDownload.ts",
+  "frontend/modelCopy.test.mjs",
+  "docs/generated/frontend-map.json",
+  "docs/generated/frontend-map.md",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 5
+maxChangedLines = 385
+acceptance = [
+  "Owner GETs remain on the existing authenticated route; valid binary GLB is bounded and malformed or remote-backed data cannot reach the loader.",
+  "Desktop and phone WebGL reopen an exported non-destructive 175 percent, 90 degree copy with distinct world vertices and identical source mesh bytes.",
+  "Camera controls do not change output; controls reset on source change and do not appear on the demo.",
+]
+requiredEvidence = [
+  "Exact source scope receipt",
+  "Node test and full npm build on the final candidate",
+  "Real WebGL desktop and phone browser viewport with fixture owner",
+  "Independent exact-head review",
+]
+targetedTests = [
+  "node --test frontend/modelCopy.test.mjs",
+  "npm --prefix frontend run build",
+]
+fileGrowthExpectations = [
+  "No hotspot growth",
+]
+forbiddenOperations = [
+  "Deploying before exact-head CI and independent review",
+  "Creating paid supplier tasks or editing source media",
+  "Relaxing owner access or workload policy",
+]
+rollbackBoundary = "Revert frontend-only tab changes; existing generation files and original mesh data are not written."
