@@ -7,6 +7,8 @@ beforeScenario = "Public password registration is advertised, but the production
 afterScenario = "A new email and password issue a Free session when mail is unavailable. Configured email OTP, existing identity ownership, tariff gates and legacy verification records are preserved."
 nonGoals = ["Deploy or configure services", "Change existing verification records, balances or tariff access", "Grant promotional credit to unverified accounts"]
 declaredFiles = [
+  "architecture/security-policy.json",
+  "tools/test_supply_chain_floor.py",
   "backend/app/security/account_verification.py",
   "backend/main.py",
   "backend/test_social_account_verification.py",
@@ -30,7 +32,7 @@ acceptance = [
   "No Polza generation or balance change during access checks",
 ]
 requiredEvidence = ["Temporary database API integration tests", "Repeated concurrent registration", "Repository CI and diff review"]
-targetedTests = ["backend/test_password_only_registration.py", "backend/test_password_auth.py", "backend/test_social_account_verification.py", "backend/test_email_verification_flow.py", "backend/test_closed_beta_accounts.py"]
+targetedTests = ["tools/test_supply_chain_floor.py", "backend/test_password_only_registration.py", "backend/test_password_auth.py", "backend/test_social_account_verification.py", "backend/test_email_verification_flow.py", "backend/test_closed_beta_accounts.py"]
 fileGrowthExpectations = ["Preserve the size and route locations of the compatibility shell"]
 forbiddenOperations = ["deployment", "paid-provider-call", "production-data-migration", "change-network"]
 rollbackBoundary = "Revert the PR without a database migration. Password-only accounts have ordinary Free records and no automated cleanup schedule."
@@ -39,3 +41,13 @@ rollbackBoundary = "Revert the PR without a database migration. Password-only ac
 path = "backend/app/security/account_verification.py"
 reason = "PR #469 review requires identity ownership, introductory eligibility and the atomic signup transaction in the account security module. The HTTP adapter keeps the same location."
 recordedAtUtc = "2026-12-28T08:03:27.241Z"
+
+[[scopeExpansions]]
+path = "architecture/security-policy.json"
+reason = "Review the exact scanner finding in run 52253195865. GitHub rates the advisory Moderate, no release contains a fix and 301 Python sources on a4586d83 have no reference to the affected module."
+recordedAtUtc = "2026-12-28T09:01:19.595Z"
+
+[[scopeExpansions]]
+path = "tools/test_supply_chain_floor.py"
+reason = "Enforce the ImageMath non-use condition and check expiry, both aliases, package, severity and installed version."
+recordedAtUtc = "2026-12-28T09:01:19.595Z"

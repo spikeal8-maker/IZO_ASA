@@ -66,7 +66,20 @@
     "requiredStatus": "AVAILABLE",
     "severitySource": "scanner-only",
     "unknownSeverityRequiresReview": true,
-    "baselineExceptions": []
+    "baselineExceptions": [
+      {
+        "package": "pillow",
+        "installedVersion": "13.0.0",
+        "advisoryIds": ["CVE-2026-137940", "GHSA-rr9w-vmjp-9cg9"],
+        "severity": "unknown",
+        "issue": "#469",
+        "owner": "spikeal8-maker",
+        "reviewBy": "2027-01-10",
+        "sourceUrl": "https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
+        "reason": "GitHub reviewed severity Moderate. pip-audit supplied no severity. No patched release on 2026-12-28. The application does not invoke ImageMath. CI checks this condition.",
+        "remediation": "Replace the pin with the first compatible patched release, verify media processing and remove this entry. Reassess before any use of ImageMath."
+      }
+    ]
   },
   "licenses": {
     "scanners": {

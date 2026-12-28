@@ -187,3 +187,37 @@ def test_pip_audit_object_shape_with_finding_is_normalized_without_severity_gues
     assert report["findings"][0]["advisoryIds"] == ["CVE-2026-0001", "PYSEC-2026-1"]
     assert report["findings"][0]["severity"] is None
     assert report["findings"][0]["fixVersions"] == ["1.0.1"]
+
+
+def test_pillow_review_excludes_image_math_in_runtime_sources() -> None:
+    from tools.generate_architecture_inventory import production_python_sources
+
+    sources = set(production_python_sources(ROOT))
+    assert ROOT / "backend" / "main.py" in sources
+    sources.update((ROOT / "backend").glob("*.py"))
+    for directory in ("ops", "infra", "tools"):
+        sources.update((ROOT / directory).rglob("*.py"))
+    used = []
+    for path in sources:
+        if path.name.startswith("test_") or any(p.startswith(".") for p in path.relative_to(ROOT).parts):
+            continue
+        data = path.read_bytes().lower()
+        if b"imagemath" in data or b"_imagingmath" in data:
+            used.append(str(path.relative_to(ROOT)))
+    assert not used, f"Reassess GHSA-rr9w-vmjp-9cg9 before using ImageMath in {used}"
+
+
+def test_pillow_review_is_exact_and_expires() -> None:
+    report = _python_report()
+    row = report["findings"][0]
+    row.update(package="pillow", installedVersion="13.0.0", fixVersions=[],
+               advisoryIds=["CVE-2026-137940", "GHSA-rr9w-vmjp-9cg9"])
+    review = date(2026, 12, 28)
+    assert evaluate_python_policy(report, POLICY, as_of=review)["status"] == POLICY_PASS
+    expired = evaluate_python_policy(report, POLICY, as_of=date(2027, 1, 11))
+    assert any(v.startswith("EXPIRED_PYTHON_EXCEPTION") for v in expired["violations"])
+    for change in ({"package": "other"}, {"installedVersion": "13.0.1"},
+                   {"advisoryIds": row["advisoryIds"][:1]}, {"severity": "high"},
+                   {"severity": "critical"}, {"advisoryIds": ["another"]}):
+        different = {"status": STATUS_AVAILABLE, "findings": [{**row, **change}]}
+        assert evaluate_python_policy(different, POLICY, as_of=review)["status"] == POLICY_FAIL
