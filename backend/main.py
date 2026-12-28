@@ -184,13 +184,13 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.beta_policy import closed_beta_enabled, require_public_account_creation_allowed, guard_generation_job, historical_replay_blocked
 
 try:
-    from .app.security.account_verification import complete_social_verification, ensure_social_requirement, generation_block_detail, get_social_verification, upsert_web_email_identity
+    from .app.security.account_verification import complete_social_verification, register_password_account, generation_block_detail, get_social_verification, upsert_web_email_identity
     from .app.security.trial_access import gate_detail as trial_gate_detail, reserve_or_charge_generation, settle_trial_generation
     from .app.security.bot_login import BotLoginAccessError, BotLoginRateLimits, BotLoginRuntime, bot_login_approval_retry_result, create_bot_login_challenge as security_create_bot_login_challenge, pending_bot_login_challenges_count
     from .app.security.http_requests import AvatarImageError, compress_allowlisted_avatar
     from .app.security.http_middleware import install_http_security_middleware
 except ImportError:  # Direct `python backend/main.py` execution.
-    from app.security.account_verification import complete_social_verification, ensure_social_requirement, generation_block_detail, get_social_verification, upsert_web_email_identity
+    from app.security.account_verification import complete_social_verification, register_password_account, generation_block_detail, get_social_verification, upsert_web_email_identity
     from app.security.trial_access import gate_detail as trial_gate_detail, reserve_or_charge_generation, settle_trial_generation
     from app.security.bot_login import BotLoginAccessError, BotLoginRateLimits, BotLoginRuntime, bot_login_approval_retry_result, create_bot_login_challenge as security_create_bot_login_challenge, pending_bot_login_challenges_count
     from app.security.http_requests import AvatarImageError, compress_allowlisted_avatar
@@ -9780,13 +9780,13 @@ async def auth_link_email_verify_code_v2(req: LinkEmailVerifyCodeV2Request, requ
 
 @app.post("/api/auth/password/register-v2")
 async def auth_password_register_v2(req: PasswordRegisterV2Request, request: Request, response: Response) -> dict[str, Any]:
-    """Browser email+password registration. Creates/attaches a web_email identity +
-    Argon2id password, and records consents. If email verification is available,
-    no trusted session is issued until verify-code-v2 succeeds. If email
-    verification is unavailable in production, registration issues a limited
-    session and requires a verified MAX or Telegram bot identity before any
-    generation allowance is enabled. Never stores/logs the raw password.
-    Generic 409 if an account already has a password."""
+    """Register a new password identity and record the required consents.
+    Use the email challenge before issuing a session when delivery is enabled.
+    Otherwise allow password sign-in without a messenger. A session alone
+    does not verify the email or award introductory credits in production.
+
+    Never set a password on an existing identity through public registration.
+    Use the same conflict response even if that identity has no password."""
     require_public_account_creation_allowed()
     platform = "web"
     email_norm = normalize_email(req.email)
@@ -9800,98 +9800,98 @@ async def auth_password_register_v2(req: PasswordRegisterV2Request, request: Req
         raise HTTPException(400, "Необходимо принять условия.")
 
     requires_email_verification = email_otp_available()
-    social_options = {"telegram": bot_login_available("telegram"), "max": bot_login_available("max")}
-    social_fallback_enabled = is_production_like_env() and not requires_email_verification
-    if social_fallback_enabled and not any(social_options.values()):
-        raise HTTPException(503, "Регистрация временно недоступна: подтверждение через MAX и Telegram не настроено.")
-
-    password_hash = hash_password_argon2(req.password)  # CPU work outside the txn
+    password_hash = hash_password_argon2(req.password)
     now = datetime.now(timezone.utc).isoformat()
-    verification: dict[str, Any] | None = None
 
-    with db() as conn:
-        existing = conn.execute(
-            "SELECT internal_user_id FROM auth_identities WHERE provider = 'web_email' AND provider_user_id = ?",
-            (email_norm,),
-        ).fetchone()
-        if existing:
-            iuid = existing["internal_user_id"]
-            # Check if linked user exists (separate connection so log survives rollback)
-            urow = conn.execute("SELECT banned FROM users WHERE internal_user_id = ?", (iuid,)).fetchone()
-            if urow is None:
-                try:
-                    with db() as log_conn:
-                        record_security_event(log_conn, "password_register_orphan_identity", severity="warning", internal_user_id=iuid, request=request)
-                except Exception:
-                    pass
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            if urow["banned"]:
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            active = conn.execute(
-                "SELECT 1 FROM auth_passwords WHERE internal_user_id = ? AND disabled_at IS NULL",
-                (iuid,),
-            ).fetchone()
-            if active:
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            # Identity + user exist, but no active password — attach password to existing user
-            internal_user_id = iuid
-            legacy_user_id = conn.execute("SELECT id FROM users WHERE internal_user_id = ?", (iuid,)).fetchone()["id"]
-        else:
-            trusted_immediately = not requires_email_verification and not social_fallback_enabled
-            internal_user_id, legacy_user_id = email_otp_upsert_identity(
-                conn,
-                email_norm,
-                now,
-                verified=trusted_immediately,
-                initialize_intro=trusted_immediately,
-            )
-        verification = ensure_social_requirement(
-            conn, internal_user_id, enabled=social_fallback_enabled, now=now,
+    def log_orphan(conn: sqlite3.Connection, user_id: str) -> None:
+        record_security_event(
+            conn,
+            "password_register_orphan_identity",
+            severity="warning",
+            internal_user_id=user_id,
+            request=request,
         )
-        conn.execute(
-            """
-            INSERT INTO auth_passwords
-                (id, internal_user_id, password_hash, algorithm, created_at, updated_at, password_updated_at)
-            VALUES (?, ?, ?, 'argon2id', ?, ?, ?)
-            """,
-            (uuid.uuid4().hex, internal_user_id, password_hash, now, now, now),
-        )
-        for consent_type in ("terms", "privacy", "personal_data_processing"):
-            conn.execute(
-                """
-                INSERT INTO user_consents
-                    (id, internal_user_id, consent_type, document_version, accepted, accepted_at,
-                     ip_address, user_agent_hash, platform)
-                VALUES (?, ?, ?, 'v1', 1, ?, ?, ?, ?)
-                """,
-                (uuid.uuid4().hex, internal_user_id, consent_type, now, _client_ip(request), _hash_user_agent(request), platform),
-            )
-        record_login_attempt(conn, "web_email", True, identifier=email_norm, internal_user_id=internal_user_id, platform=platform, request=request)
 
-    # Email verification gate. When email OTP is actually deliverable we do NOT issue a
-    # trusted session here — the account+password exist, but login is unlocked only after
-    # the user confirms the email via request-code-v2 / verify-code-v2 (which then creates
-    # the trusted session). Without a usable email channel we keep the legacy behavior
-    # (immediate session) so non-email environments are not locked out.
+    def log_registration(conn: sqlite3.Connection, user_id: str) -> None:
+        record_login_attempt(
+            conn,
+            "web_email",
+            True,
+            identifier=email_norm,
+            internal_user_id=user_id,
+            platform=platform,
+            request=request,
+        )
+
+    account = register_password_account(
+        db,
+        email=email_norm,
+        password_hash=password_hash,
+        now=now,
+        production=is_production_like_env(),
+        require_email_code=requires_email_verification,
+        platform=platform,
+        ip_address=_client_ip(request),
+        user_agent_hash=_hash_user_agent(request),
+        create_identity=email_otp_upsert_identity,
+        on_orphan=log_orphan,
+        on_created=log_registration,
+    )
+    if account is None:
+        raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
+
+    internal_user_id, legacy_user_id = account
+    result = {
+        "ok": True,
+        "requires_email_verification": requires_email_verification,
+        "internal_user_id": internal_user_id,
+        "legacy_user_id": legacy_user_id,
+        "profile_completed": False,
+    }
     if requires_email_verification:
         try:
-            record_event_log("password_register_pending_verification", internal_user_id=internal_user_id,
-                              legacy_user_id=legacy_user_id, platform=platform, properties={"provider": "web_email"})
+            record_event_log(
+                "password_register_pending_verification",
+                internal_user_id=internal_user_id,
+                legacy_user_id=legacy_user_id,
+                platform=platform,
+                properties={"provider": "web_email"},
+            )
         except Exception as exc:  # pragma: no cover - defensive
             print(f"password-register: event log error: {type(exc).__name__}")
-        return {"ok": True, "requires_email_verification": True, "internal_user_id": internal_user_id,
-                "legacy_user_id": legacy_user_id, "profile_completed": False}
+        return result
 
-    session = create_auth_session(internal_user_id, legacy_user_id, provider="web_email", platform=platform, request=request)
-    set_trusted_auth_cookies(response, session["session_token"], session["refresh_token"], session["expires_at"], session["refresh_expires_at"], request=request)
+    session = create_auth_session(
+        internal_user_id,
+        legacy_user_id,
+        provider="web_email",
+        platform=platform,
+        request=request,
+    )
+    set_trusted_auth_cookies(
+        response,
+        session["session_token"],
+        session["refresh_token"],
+        session["expires_at"],
+        session["refresh_expires_at"],
+        request=request,
+    )
     try:
-        record_event_log("password_register_succeeded", internal_user_id=internal_user_id, legacy_user_id=legacy_user_id,
-                          session_id=session["session_id"], platform=platform, properties={"provider": "web_email"})
+        record_event_log(
+            "password_register_succeeded",
+            internal_user_id=internal_user_id,
+            legacy_user_id=legacy_user_id,
+            session_id=session["session_id"],
+            platform=platform,
+            properties={"provider": "web_email"},
+        )
     except Exception as exc:  # pragma: no cover - defensive
         print(f"password-register: event log error: {type(exc).__name__}")
-    return {"ok": True, "requires_email_verification": False,
-            "internal_user_id": internal_user_id, "legacy_user_id": legacy_user_id,
-            "profile_completed": False, **(verification or {}), "social_verification_options": social_options}
+    return {
+        **result,
+        "social_verification_pending": False,
+        "social_verification_blocks_generation": False,
+    }
 
 
 @app.post("/api/auth/password/login-v2")

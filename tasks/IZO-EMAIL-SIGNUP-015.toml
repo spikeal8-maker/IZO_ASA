@@ -1,0 +1,59 @@
+manifestVersion = 1
+id = "IZO-EMAIL-SIGNUP-015"
+baseSha = "2ce0d466631ae726e082719cb114f9cfb07f36c9"
+goal = "Make password registration independent of Telegram and MAX when email delivery is offline."
+userOutcome = "A new visitor can register, reopen a session and check access without a messenger."
+beforeScenario = "Public password registration is advertised, but the production POST returns 503 when neither mail nor bots are configured."
+afterScenario = "A new email and password issue a Free session when mail is unavailable. Configured email OTP, existing identity ownership, tariff gates and legacy verification records are preserved."
+nonGoals = ["Deploy or configure services", "Change existing verification records, balances or tariff access", "Grant promotional credit to unverified accounts"]
+declaredFiles = [
+  "docs/admin-mutation-audit.md",
+  "architecture/security-policy.json",
+  "tools/test_supply_chain_floor.py",
+  "backend/app/security/account_verification.py",
+  "backend/main.py",
+  "backend/test_social_account_verification.py",
+  "backend/test_password_auth.py",
+  "backend/test_password_only_registration.py",
+  "docs/context/backend-auth-bots.md",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = ["backend/main.py"]
+domain = "backend-auth-bots"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 2
+maxChangedLines = 530
+acceptance = [
+  "Public registration without SMTP succeeds with bots unavailable or available, issues cookies and permits later password login",
+  "Unverified production email stays unverified and Free with no new social requirement or deletion deadline",
+  "Existing accounts cannot be claimed through signup. Concurrent submissions have one winner",
+  "Closed beta, consent checks, password hashing and the configured email OTP flow stay in force",
+  "No Polza generation or balance change during access checks",
+]
+requiredEvidence = ["Temporary database API integration tests", "Repeated concurrent registration", "Repository CI and diff review"]
+targetedTests = ["tools/test_supply_chain_floor.py", "backend/test_password_only_registration.py", "backend/test_password_auth.py", "backend/test_social_account_verification.py", "backend/test_email_verification_flow.py", "backend/test_closed_beta_accounts.py"]
+fileGrowthExpectations = ["Preserve the size and route locations of the compatibility shell"]
+forbiddenOperations = ["deployment", "paid-provider-call", "production-data-migration", "change-network"]
+rollbackBoundary = "Revert the PR without a database migration. Password-only accounts have ordinary Free records and no automated cleanup schedule."
+
+[[scopeExpansions]]
+path = "backend/app/security/account_verification.py"
+reason = "PR #469 review requires identity ownership, introductory eligibility and the atomic signup transaction in the account security module. The HTTP adapter keeps the same location."
+recordedAtUtc = "2026-12-28T08:03:27.241Z"
+
+[[scopeExpansions]]
+path = "architecture/security-policy.json"
+reason = "Review the exact scanner finding in run 52253195865. GitHub rates the advisory Moderate, no release contains a fix and 301 Python sources on a4586d83 have no reference to the affected module."
+recordedAtUtc = "2026-12-28T09:01:19.595Z"
+
+[[scopeExpansions]]
+path = "tools/test_supply_chain_floor.py"
+reason = "Enforce the ImageMath non-use condition and check expiry, both aliases, package, severity and installed version."
+recordedAtUtc = "2026-12-28T09:01:19.595Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh the full backend/main.py digest computed by the audit in job 161617714793. All audited route fingerprints match the original handlers."
+recordedAtUtc = "2026-12-28T09:13:41.449Z"

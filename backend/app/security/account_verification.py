@@ -1,9 +1,7 @@
-"""Deferred social-account verification for password registrations.
+"""Email registration and account verification.
 
-Password users may enter the account immediately, but resource-consuming
-generation stays locked until they link MAX or Telegram. The browser reminds
-them again on a later login after 24 hours. Accounts still pending after 30
-days become due for the bounded retention/anonymization worker.
+Password-only registrations do not require a bot. Older registrations with
+an explicit deferred proof record retain their trial and retention rules.
 """
 
 from __future__ import annotations
@@ -12,6 +10,7 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Callable
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -21,6 +20,71 @@ from .trial_access import TRIAL_REMINDER_SECONDS, trial_payload
 SOCIAL_VERIFICATION_REMINDER_SECONDS = TRIAL_REMINDER_SECONDS
 SOCIAL_VERIFICATION_DELETE_SECONDS = 30 * 24 * 60 * 60
 SocialProvider = Literal["max", "telegram"]
+
+
+def register_password_account(
+    connect: Callable[[], sqlite3.Connection],
+    *,
+    email: str,
+    password_hash: str,
+    now: str,
+    production: bool,
+    require_email_code: bool,
+    platform: str,
+    ip_address: str | None,
+    user_agent_hash: str | None,
+    create_identity: Callable[..., tuple[str, str]],
+    on_orphan: Callable[[sqlite3.Connection, str], None],
+    on_created: Callable[[sqlite3.Connection, str], None],
+) -> tuple[str, str] | None:
+    """Claim a new address exactly once. Existing identities require a separate login.
+
+    Without delivery, production can issue a password session on Free. This
+    cannot establish mailbox ownership or activate the introductory allowance.
+    Keep the local demo allowance and leave existing verification rows alone.
+    """
+    local_intro = not production and not require_email_code
+    with closing(connect()) as conn, conn:
+        # The shared email helper can also return an existing identity. Hold
+        # the writer lock from the identity check until all three inserts commit.
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            """
+            SELECT a.internal_user_id, u.id AS owner
+            FROM auth_identities AS a
+            LEFT JOIN users AS u ON u.internal_user_id = a.internal_user_id
+            WHERE a.provider = 'web_email' AND a.provider_user_id = ?
+            """,
+            (email,),
+        ).fetchone()
+        if existing is not None:
+            if existing["owner"] is None:
+                on_orphan(conn, existing["internal_user_id"])
+            return None
+
+        uid, legacy = create_identity(
+            conn, email, now, verified=local_intro, initialize_intro=local_intro,
+        )
+        conn.execute(
+            """
+            INSERT INTO auth_passwords
+                (id, internal_user_id, password_hash, algorithm, created_at, updated_at, password_updated_at)
+            VALUES (?, ?, ?, 'argon2id', ?, ?, ?)
+            """,
+            (uuid.uuid4().hex, uid, password_hash, now, now, now),
+        )
+        for consent in ("terms", "privacy", "personal_data_processing"):
+            conn.execute(
+                """
+                INSERT INTO user_consents
+                    (id, internal_user_id, consent_type, document_version, accepted, accepted_at,
+                     ip_address, user_agent_hash, platform)
+                VALUES (?, ?, ?, 'v1', 1, ?, ?, ?, ?)
+                """,
+                (uuid.uuid4().hex, uid, consent, now, ip_address, user_agent_hash, platform),
+            )
+        on_created(conn, uid)
+        return uid, legacy
 
 
 def upsert_web_email_identity(

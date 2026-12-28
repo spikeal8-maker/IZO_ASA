@@ -2,8 +2,8 @@
 status: canonical
 document_role: admin-mutation-audit
 scope: critical-compatibility-identity-crm-finance-v1
-updated: 2026-11-08
-verified_source_sha: 4ccd61920a63f0b0961c992efca2fe75be020d35
+updated: 2026-12-28
+verified_source_sha: f00d5161dea4bf0f1b70e14cdceff0c5e89bf29b
 production_status_role: none
 ---
 
@@ -81,11 +81,11 @@ SHA. Это не `DEPLOYED` и не `OPERATIONALLY VERIFIED`.
 ```json
 {
   "version": 1,
-  "source_sha": "4ccd61920a63f0b0961c992efca2fe75be020d35",
+  "source_sha": "f00d5161dea4bf0f1b70e14cdceff0c5e89bf29b",
   "source_fingerprint_algorithm": "sha256-decorated-source-v1",
   "evidence_artifact_algorithm": "sha256-normalized-text-v1",
   "evidence_artifacts": [
-    {"path": "backend/main.py", "fingerprint": "sha256:296c3e39e9134c3a6f01b5ee3604aa25b60ff62a12ed1951aba6d9153aff31f3"},
+    {"path": "backend/main.py", "fingerprint": "sha256:48bce07fc54ad5e15a3abf0170de4225c2dee0b534cc783db78062a09ee734e8"},
     {"path": "backend/SYMBOL_MAP.md", "fingerprint": "sha256:9a1e1c2413adf1fd8db84eab6a5d98f924cadf83daac28dd9ca308c148668687"},
     {"path": "backend/test_admin_v2.py", "fingerprint": "sha256:128fc73fef200acf94711a98930a96ba8519e6ff4d31298359f63a4d0c5ba198"},
     {"path": "backend/test_admin_password_reset.py", "fingerprint": "sha256:d4402e432c242407474c5847952ea81bb707ac40303b55d38f4f46ca16106628"},

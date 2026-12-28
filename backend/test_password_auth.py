@@ -277,9 +277,9 @@ def test_production_without_email_provider_password_register_creates_session(tem
     me = c.get("/api/me-v2")
     assert r.status_code == 200
     assert r.json()["requires_email_verification"] is False
-    assert r.json()["social_verification_pending"] is True
+    assert r.json()["social_verification_pending"] is False
     assert r.json()["social_verification_blocks_generation"] is False
-    assert r.json()["trial_generations_remaining"] == 5
+    assert "trial_generations_remaining" not in r.json()
     assert "onenode_session=" in set_cookies(r)
     assert me.status_code == 200
 
