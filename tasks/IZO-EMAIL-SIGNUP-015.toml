@@ -7,6 +7,7 @@ beforeScenario = "Public password registration is advertised, but the production
 afterScenario = "A new email and password issue a Free session when mail is unavailable. Configured email OTP, existing identity ownership, tariff gates and legacy verification records are preserved."
 nonGoals = ["Deploy or configure services", "Change existing verification records, balances or tariff access", "Grant promotional credit to unverified accounts"]
 declaredFiles = [
+  "docs/admin-mutation-audit.md",
   "architecture/security-policy.json",
   "tools/test_supply_chain_floor.py",
   "backend/app/security/account_verification.py",
@@ -51,3 +52,8 @@ recordedAtUtc = "2026-12-28T09:01:19.595Z"
 path = "tools/test_supply_chain_floor.py"
 reason = "Enforce the ImageMath non-use condition and check expiry, both aliases, package, severity and installed version."
 recordedAtUtc = "2026-12-28T09:01:19.595Z"
+
+[[scopeExpansions]]
+path = "docs/admin-mutation-audit.md"
+reason = "Refresh the full backend/main.py digest computed by the audit in job 161617714793. All audited route fingerprints match the original handlers."
+recordedAtUtc = "2026-12-28T09:13:41.449Z"
