@@ -84,3 +84,22 @@ def test_signup_cannot_claim_passwordless_email(production_db):
     assert client.get("/api/me-v2").status_code == 401
     with closing(main.db()) as conn:
         assert not conn.execute("SELECT 1 FROM auth_passwords WHERE internal_user_id=?", (uid,)).fetchone()
+
+
+def test_failed_registration_rolls_back_identity_and_consents(production_db, monkeypatch):
+    address = "rollback@example.com"
+
+    def offline(*args, **kwargs):
+        raise RuntimeError("test transaction failure")
+
+    client = TestClient(main.app, raise_server_exceptions=False)
+    with monkeypatch.context() as patch:
+        patch.setattr(main, "record_login_attempt", offline)
+        assert register(client, address).status_code == 500
+    assert client.get("/api/me-v2").status_code == 401
+    with closing(main.db()) as conn:
+        assert not conn.execute("SELECT 1 FROM users WHERE email=?", (address,)).fetchone()
+        assert not conn.execute(
+            "SELECT 1 FROM auth_identities WHERE provider_user_id=?", (address,),
+        ).fetchone()
+    assert register(client, address).status_code == 200

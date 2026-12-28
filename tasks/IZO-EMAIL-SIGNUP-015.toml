@@ -7,6 +7,7 @@ beforeScenario = "Public password registration is advertised, but the production
 afterScenario = "A new email and password issue a Free session when mail is unavailable. Configured email OTP, existing identity ownership, tariff gates and legacy verification records are preserved."
 nonGoals = ["Deploy or configure services", "Change existing verification records, balances or tariff access", "Grant promotional credit to unverified accounts"]
 declaredFiles = [
+  "backend/app/security/account_verification.py",
   "backend/main.py",
   "backend/test_social_account_verification.py",
   "backend/test_password_auth.py",
@@ -20,7 +21,7 @@ domain = "backend-auth-bots"
 riskClass = "high-assurance"
 changeClass = "product"
 maxProductionFiles = 2
-maxChangedLines = 390
+maxChangedLines = 530
 acceptance = [
   "Public registration without SMTP succeeds with bots unavailable or available, issues cookies and permits later password login",
   "Unverified production email stays unverified and Free with no new social requirement or deletion deadline",
@@ -33,3 +34,8 @@ targetedTests = ["backend/test_password_only_registration.py", "backend/test_pas
 fileGrowthExpectations = ["Preserve the size and route locations of the compatibility shell"]
 forbiddenOperations = ["deployment", "paid-provider-call", "production-data-migration", "change-network"]
 rollbackBoundary = "Revert the PR without a database migration. Password-only accounts have ordinary Free records and no automated cleanup schedule."
+
+[[scopeExpansions]]
+path = "backend/app/security/account_verification.py"
+reason = "PR #469 review requires identity ownership, introductory eligibility and the atomic signup transaction in the account security module. The HTTP adapter keeps the same location."
+recordedAtUtc = "2026-12-28T08:03:27.241Z"
