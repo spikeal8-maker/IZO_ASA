@@ -184,13 +184,13 @@ except ImportError:  # Direct `python backend/main.py` execution.
     from app.api.beta_policy import closed_beta_enabled, require_public_account_creation_allowed, guard_generation_job, historical_replay_blocked
 
 try:
-    from .app.security.account_verification import complete_social_verification, ensure_social_requirement, generation_block_detail, get_social_verification, upsert_web_email_identity
+    from .app.security.account_verification import complete_social_verification, generation_block_detail, get_social_verification, upsert_web_email_identity
     from .app.security.trial_access import gate_detail as trial_gate_detail, reserve_or_charge_generation, settle_trial_generation
     from .app.security.bot_login import BotLoginAccessError, BotLoginRateLimits, BotLoginRuntime, bot_login_approval_retry_result, create_bot_login_challenge as security_create_bot_login_challenge, pending_bot_login_challenges_count
     from .app.security.http_requests import AvatarImageError, compress_allowlisted_avatar
     from .app.security.http_middleware import install_http_security_middleware
 except ImportError:  # Direct `python backend/main.py` execution.
-    from app.security.account_verification import complete_social_verification, ensure_social_requirement, generation_block_detail, get_social_verification, upsert_web_email_identity
+    from app.security.account_verification import complete_social_verification, generation_block_detail, get_social_verification, upsert_web_email_identity
     from app.security.trial_access import gate_detail as trial_gate_detail, reserve_or_charge_generation, settle_trial_generation
     from app.security.bot_login import BotLoginAccessError, BotLoginRateLimits, BotLoginRuntime, bot_login_approval_retry_result, create_bot_login_challenge as security_create_bot_login_challenge, pending_bot_login_challenges_count
     from app.security.http_requests import AvatarImageError, compress_allowlisted_avatar
@@ -9780,13 +9780,13 @@ async def auth_link_email_verify_code_v2(req: LinkEmailVerifyCodeV2Request, requ
 
 @app.post("/api/auth/password/register-v2")
 async def auth_password_register_v2(req: PasswordRegisterV2Request, request: Request, response: Response) -> dict[str, Any]:
-    """Browser email+password registration. Creates/attaches a web_email identity +
-    Argon2id password, and records consents. If email verification is available,
-    no trusted session is issued until verify-code-v2 succeeds. If email
-    verification is unavailable in production, registration issues a limited
-    session and requires a verified MAX or Telegram bot identity before any
-    generation allowance is enabled. Never stores/logs the raw password.
-    Generic 409 if an account already has a password."""
+    """Register a new password identity and record the required consents.
+    Use the email challenge before issuing a session when delivery is enabled.
+    Otherwise allow password sign-in without a messenger. A session alone
+    does not verify the email or award introductory credits in production.
+
+    Never set a password on an existing identity through public registration.
+    Use the same conflict response even if that identity has no password."""
     require_public_account_creation_allowed()
     platform = "web"
     email_norm = normalize_email(req.email)
@@ -9800,54 +9800,54 @@ async def auth_password_register_v2(req: PasswordRegisterV2Request, request: Req
         raise HTTPException(400, "Необходимо принять условия.")
 
     requires_email_verification = email_otp_available()
-    social_options = {"telegram": bot_login_available("telegram"), "max": bot_login_available("max")}
-    social_fallback_enabled = is_production_like_env() and not requires_email_verification
-    if social_fallback_enabled and not any(social_options.values()):
-        raise HTTPException(503, "Регистрация временно недоступна: подтверждение через MAX и Telegram не настроено.")
-
+    # A password authenticates a fresh account, never ownership of a mailbox.
+    # Preserve the local demo allowance. Production signup starts on Free
+    # until a verified path or an explicit tariff assignment grants access.
+    local_intro = not requires_email_verification and not is_production_like_env()
     password_hash = hash_password_argon2(req.password)  # CPU work outside the txn
     now = datetime.now(timezone.utc).isoformat()
-    verification: dict[str, Any] | None = None
 
     with db() as conn:
+        # Serialize first use of the normalized address. The shared OTP helper
+        # can resolve an existing identity, which signup must never adopt.
+        conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
-            "SELECT internal_user_id FROM auth_identities WHERE provider = 'web_email' AND provider_user_id = ?",
+            """
+            SELECT a.internal_user_id, u.id AS owner
+            FROM auth_identities AS a
+            LEFT JOIN users AS u ON u.internal_user_id = a.internal_user_id
+            WHERE a.provider = 'web_email' AND a.provider_user_id = ?
+            """,
             (email_norm,),
         ).fetchone()
-        if existing:
-            iuid = existing["internal_user_id"]
-            # Check if linked user exists (separate connection so log survives rollback)
-            urow = conn.execute("SELECT banned FROM users WHERE internal_user_id = ?", (iuid,)).fetchone()
-            if urow is None:
-                try:
-                    with db() as log_conn:
-                        record_security_event(log_conn, "password_register_orphan_identity", severity="warning", internal_user_id=iuid, request=request)
-                except Exception:
-                    pass
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            if urow["banned"]:
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            active = conn.execute(
-                "SELECT 1 FROM auth_passwords WHERE internal_user_id = ? AND disabled_at IS NULL",
-                (iuid,),
-            ).fetchone()
-            if active:
-                raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
-            # Identity + user exist, but no active password — attach password to existing user
-            internal_user_id = iuid
-            legacy_user_id = conn.execute("SELECT id FROM users WHERE internal_user_id = ?", (iuid,)).fetchone()["id"]
-        else:
-            trusted_immediately = not requires_email_verification and not social_fallback_enabled
-            internal_user_id, legacy_user_id = email_otp_upsert_identity(
-                conn,
-                email_norm,
-                now,
-                verified=trusted_immediately,
-                initialize_intro=trusted_immediately,
-            )
-        verification = ensure_social_requirement(
-            conn, internal_user_id, enabled=social_fallback_enabled, now=now,
+        if existing is not None:
+            if existing["owner"] is None:
+                # The only write here is an audit event. Finish this transaction
+                # before returning the same conflict as for every other identity.
+                record_security_event(
+                    conn,
+                    "password_register_orphan_identity",
+                    severity="warning",
+                    internal_user_id=existing["internal_user_id"],
+                    request=request,
+                )
+                conn.commit()
+            raise HTTPException(409, "Аккаунт уже существует или данные некорректны.")
+
+        internal_user_id, legacy_user_id = email_otp_upsert_identity(
+            conn,
+            email_norm,
+            now,
+            verified=local_intro,
+            initialize_intro=local_intro,
         )
+        # No messenger trial or delayed deletion is scheduled for a new
+        # password signup. The existing pending cohort retains its policy.
+        verification = {
+            "social_verification_pending": False,
+            "social_verification_blocks_generation": False,
+        }
+
         conn.execute(
             """
             INSERT INTO auth_passwords
@@ -9891,7 +9891,7 @@ async def auth_password_register_v2(req: PasswordRegisterV2Request, request: Req
         print(f"password-register: event log error: {type(exc).__name__}")
     return {"ok": True, "requires_email_verification": False,
             "internal_user_id": internal_user_id, "legacy_user_id": legacy_user_id,
-            "profile_completed": False, **(verification or {}), "social_verification_options": social_options}
+            "profile_completed": False, **verification}
 
 
 @app.post("/api/auth/password/login-v2")

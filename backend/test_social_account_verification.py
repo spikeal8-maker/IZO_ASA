@@ -1,4 +1,4 @@
-"""Real MAX/Telegram proof gate for password registrations.
+"""Compatibility for accounts enrolled in the previous MAX/Telegram trial.
 
 All provider operations are fake and every test uses a temporary SQLite file.
 """
@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+from app.security.account_verification import ensure_social_requirement
 from app.security.trial_access import TrialAccessDenied, reserve_trial_generation, settle_trial_generation
 from test_support.browser_origin import BROWSER_ORIGIN
 
@@ -72,6 +73,16 @@ def login(client: TestClient, email: str):
     )
 
 
+def legacy_pending(client: TestClient, email: str):
+    """Recreate a pending row from before standalone password registration."""
+    created = register(client, email)
+    assert created.status_code == 200
+    user_id = created.json()["internal_user_id"]
+    with main.db() as conn:
+        ensure_social_requirement(conn, user_id, enabled=True, now=datetime.now(timezone.utc).isoformat())
+    return login(client, email)
+
+
 def challenge_token(deep_link: str) -> str:
     query = parse_qs(urlparse(deep_link).query)
     payload = next(
@@ -82,9 +93,9 @@ def challenge_token(deep_link: str) -> str:
     return payload.removeprefix("login_")
 
 
-def test_registration_is_limited_until_real_social_proof(production_db):
+def test_legacy_trial_is_limited_until_real_social_proof(production_db):
     client = TestClient(main.app)
-    created = register(client, "pending@example.com")
+    created = legacy_pending(client, "pending@example.com")
     assert created.status_code == 200
     payload = created.json()
     assert payload["social_verification_pending"] is True
@@ -130,7 +141,7 @@ def test_registration_is_limited_until_real_social_proof(production_db):
 
 
 def test_next_login_reminds_after_two_hours_without_blocking_remaining_trial(production_db):
-    created = register(TestClient(main.app), "reminder@example.com").json()
+    created = legacy_pending(TestClient(main.app), "reminder@example.com").json()
     before = login(TestClient(main.app), "reminder@example.com")
     assert before.status_code == 200
     assert before.json()["should_prompt_social_verification"] is False
@@ -149,7 +160,7 @@ def test_next_login_reminds_after_two_hours_without_blocking_remaining_trial(pro
 
 
 def test_trial_reservations_enforce_five_and_release_failures(production_db):
-    created = register(TestClient(main.app), "quota@example.com").json()
+    created = legacy_pending(TestClient(main.app), "quota@example.com").json()
     iuid = created["internal_user_id"]
     now = datetime.now(timezone.utc).isoformat()
     with main.db() as conn:
@@ -163,7 +174,7 @@ def test_trial_reservations_enforce_five_and_release_failures(production_db):
 
 
 def test_trial_reservation_limit_is_atomic_across_connections(production_db):
-    created = register(TestClient(main.app), "quota-race@example.com").json()
+    created = legacy_pending(TestClient(main.app), "quota-race@example.com").json()
     iuid = created["internal_user_id"]
     now = datetime.now(timezone.utc).isoformat()
     barrier = threading.Barrier(6)
@@ -188,7 +199,7 @@ def test_trial_reservation_limit_is_atomic_across_connections(production_db):
 @pytest.mark.parametrize("provider", ["max", "telegram"])
 def test_verified_bot_identity_unlocks_same_account_idempotently(production_db, provider):
     client = TestClient(main.app)
-    created = register(client, f"proof-{provider}@example.com").json()
+    created = legacy_pending(client, f"proof-{provider}@example.com").json()
     started = client.post(
         "/api/auth/link/bot/start",
         json={"provider": provider},
@@ -226,16 +237,18 @@ def test_verified_bot_identity_unlocks_same_account_idempotently(production_db, 
     assert later.json()["social_verification_pending"] is False
 
 
-def test_registration_fails_closed_when_no_confirmation_bot_exists(production_db, monkeypatch):
+def test_registration_needs_no_confirmation_bot(production_db, monkeypatch):
     monkeypatch.setattr(main, "bot_login_available", lambda _provider: False)
-    response = register(TestClient(main.app), "no-confirmation@example.com")
-    assert response.status_code == 503
-    with main.db() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM users WHERE email=?", ("no-confirmation@example.com",)).fetchone()[0] == 0
+    client = TestClient(main.app)
+    assert client.get("/api/auth/capabilities-v2").json()["password_register_available"]
+    response = register(client, "no-confirmation@example.com")
+    assert response.status_code == 200
+    assert response.json()["social_verification_pending"] is False
+    assert client.get("/api/me-v2").status_code == 200
 
 
 def test_due_cleanup_anonymizes_access_but_preserves_finance(production_db):
-    created = register(TestClient(main.app), "expired@example.com").json()
+    created = legacy_pending(TestClient(main.app), "expired@example.com").json()
     now = datetime.now(timezone.utc).isoformat()
     with main.db() as conn:
         conn.execute(
