@@ -42,13 +42,14 @@ export function useStudioPolicy(revision: number, margin?: number) {
     } catch { /* The write was acknowledged. Do not retry it. */ }
     if(sequence!==generation.current)return saved.size
     const updates:Record<string,Entry> = {}
-    let limited=0
+    let limited=0, conflict=false
     for(const [id,entry] of saved){
       const current=fresh?.models[id]
-      const verified=current && current.revision===entry.revision
-        ? withReadiness(current,fresh?.videoModes) : {...entry,blockedBy:uncertain}
+      const changed=!current || current.revision!==entry.revision
+      const verified=current ? withReadiness(current,fresh?.videoModes) : {...entry,blockedBy:uncertain}
       updates[id]=verified
-      if(entry.enabled && (fresh?.runtime!=='ready'||verified.blockedBy||!verified.current||!verified.enabled))limited++
+      if(changed)conflict=true
+      if(changed || (entry.enabled && (fresh?.runtime!=='ready'||verified.blockedBy||!verified.current||!verified.enabled)))limited++
     }
     setSnapshot(old=>{
       if(!old||old.key!==key)return old
@@ -56,7 +57,7 @@ export function useStudioPolicy(revision: number, margin?: number) {
         models:{...old.data.models,...updates}}
       return {key,data}
     })
-    setFailure(fresh?'':key)
+    setFailure(fresh&&!conflict?'':key)
     return limited
   }
   useEffect(() => {

@@ -1,11 +1,14 @@
 """Explicit media access and paid admission on temporary customer and operator accounts."""
 from contextlib import closing
+from functools import partial
+from uuid import uuid4
 
 import pytest
 
 import main
 from app.services import polza_video_runtime as video, polza_video_sale as sale
 from app.services.polza_media_access import PLANS, audiences
+from app.services.polza_video_studio import Request, Studio, VideoStudioError
 from test_polza_studio import ADMIN, BASE, MODEL, NOW, catalog, counts, studio
 
 
@@ -77,6 +80,26 @@ def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, ro
         monkeypatch.setattr(video, "_socket_ready", lambda: False)
         assert video.resolve_sale(conn, "A") is None
     assert counts() == (0, 0, 100)
+    monkeypatch.setattr(video, "_socket_ready", lambda: True)
+
+    def app():
+        reserve = partial(video.reserve_result, main.gallery_quota_for_user, main._video_storage_reservation)
+        return Studio(main.db, video.resolve_sale, reserve, main.charge_generation_tokens)
+
+    with closing(main.db()) as conn:
+        user = conn.execute("SELECT * FROM users WHERE id='A'").fetchone()
+        assert main.gallery_quota_for_user(conn, user, "A")["video_slots"] == 0
+        with pytest.raises(main.HTTPException) as locked:
+            main._video_storage_reservation(conn, user, "A")
+        assert locked.value.status_code == 403
+    offer = app().offer("A", check_funds=lambda cost: True)
+    attempt = {"key": "pzv-" + str(uuid4()), "quote_id": offer["fingerprint"]}
+    result = app().submit("A", Request("Clouds"), **attempt)
+    assert app().submit("A", Request("Clouds"), **attempt) == result
+    assert result["tokenCost"] == 13 and counts() == (1, 1, 87)
+    with pytest.raises(VideoStudioError, match="POLZA_VIDEO_STORAGE_FULL"):
+        app().submit("A", Request("Forest"), key="pzv-" + str(uuid4()), quote_id=offer["fingerprint"])
+    assert counts() == (1, 1, 87)
 
 
 def test_free_publication_and_revocation_with_independent_wallet(studio):

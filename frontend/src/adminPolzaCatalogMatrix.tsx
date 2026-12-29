@@ -206,7 +206,7 @@ export function PolzaCatalogMatrix({
     </nav>
     <div className="polza-controls polza-matrix-controls">
       {checkingPrices&&<small role="status">Проверяем цены и доступные маршруты…</small>}
-      {studio.failed && <button type="button" onClick={()=>studio.reload('')}>Публикация моделей недоступна. Повторить</button>}
+      {studio.failed && <button type="button" onClick={()=>studio.reload('')}>{studio.data?'Проверьте доступ. Настройки изменились или не подтверждены. Обновить':'Публикация моделей недоступна. Повторить'}</button>}
       {access.failed && <button type="button" onClick={access.reload}>Настройки каталога недоступны. Повторить</button>}
       {!!access.data?.archive.length && <button type="button" aria-pressed={showArchive} disabled={busy||Object.values(mediaDirty).some(Boolean)||!!editingToggle}
         onClick={()=>{

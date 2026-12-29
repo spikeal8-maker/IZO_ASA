@@ -8009,7 +8009,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
             raise HTTPException(422, "Размер изображения редактора выходит за безопасные пределы локальной модели.")
     if requested_resolution_id is None:
         raise HTTPException(422, "Выбран нестандартный размер изображения. Выберите доступное разрешение в интерфейсе.")
-    if requested_resolution_id not in get_tariff_config()[plan]["allowed_resolutions"]:
+    if not polza_image_runtime.resolution_allowed(req, plan, requested_resolution_id, get_tariff_config()[plan]["allowed_resolutions"]):
         raise HTTPException(403, "Это разрешение недоступно на вашем тарифе.")
     if req.provider == "comfyui":
         if requested_resolution_id not in CONFIG_UI_RESOLUTION_IDS:
@@ -16766,7 +16766,7 @@ app.include_router(create_phone_audio_router(PhoneAudioDependencies(
     record_event=record_event_log,
 )))
 app.include_router(create_phone_platform_router(PhonePlatformDependencies(require_trusted_user)))
-app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, _video_storage_reservation, charge_generation_tokens), require_trusted_user, require_generation_social_verification, balance_key=lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET) or ""))
+app.include_router(create_phone_jobs_router(PhoneJobDependencies(require_trusted_user, db, get_job, get_video_job))); app.include_router(_cpvr(_PVS(db, _pvr.resolve_sale, partial(_pvr.reserve_result, gallery_quota_for_user, _video_storage_reservation), charge_generation_tokens), require_trusted_user, require_generation_social_verification, balance_key=lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET) or ""))
 app.include_router(create_studio_router(db, require_trusted_user, require_generation_social_verification, charge_generation_tokens, openrouter_economy_settings, lambda: OPENROUTER_SECRET_STORE.get(_pvr.SECRET), lambda: DB_PATH.parent / "polza-studio", reconcile=_reconcile_user_tariff))
 app.include_router(_cpv(_PVD(connect_db=db, require_trusted_user=require_trusted_user, assistant_models_config=assistant_models_config, read_secret=OPENROUTER_SECRET_STORE.get)))  # v10 public voice
 app.include_router(create_openrouter_key_router(OpenRouterKeyDependencies(

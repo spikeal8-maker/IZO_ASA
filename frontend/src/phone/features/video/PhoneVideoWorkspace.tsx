@@ -201,8 +201,8 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
         else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
-          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
-          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1); setError('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_STORAGE_FULL') { setError('Освободите место в видеогалерее или дождитесь готовности ролика. Списания не было.')
         } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')

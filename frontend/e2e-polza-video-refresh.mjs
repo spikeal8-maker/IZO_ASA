@@ -24,7 +24,7 @@ export async function verifyVideoRefresh(browser, origin) {
       if (p.endsWith('/platform')) return send(platform)
       if (p.endsWith('/video/config')) {
         configs++
-        return send({modes,plan:'free',availability:{},videoSlots:9,economy:{tokenRub:2}})
+        return send({modes,plan:'free',availability:{},videoSlots:0,videoStorage:{used:0,limit:0,free:0,full:true,storedBytes:0},economy:{tokenRub:2}})
       }
       if (p.endsWith('/video/estimate')) return send({chargedTokens:2})
       if (p === path) return configured ? send({model,fingerprint:'a'.repeat(64),priceRub:'3.50',credits:7})

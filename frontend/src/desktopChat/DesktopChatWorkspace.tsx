@@ -2,7 +2,7 @@ import { publicModel, studioMessage } from '../profileSupport'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCircle, Mic, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Send, Share2, Sparkles, Sun, Trash2, Video, Volume2, X } from 'lucide-react'
 
-import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
+import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, refreshChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
 import { chatUpgradePlanLabel } from '../phone/features/chat/format.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
 import { loadImageModels, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/features/image/api.ts'
@@ -1002,7 +1002,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
         </div>
         <footer className="dc-composer-area composer-area">
           {authed && accountId && <PolzaStudio kind="tools" account={accountId} picker={{
-        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}),
+        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}), refreshQuotes:()=>{if(!creatingThread.current)refreshChatModels(catalogRefresh,setModels,setError)},
         disabled:busy || voicePhase === 'recording' || voicePhase === 'requesting' || polzaVoice.busy,
         rows:models.filter(item=>item.available!==false).map(item=>({
           id:item.id, name:publicModel(item.name),

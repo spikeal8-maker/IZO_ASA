@@ -202,7 +202,7 @@ def test_application_quote_admission_restart_and_gallery(monkeypatch, admin_sess
     monkeypatch.setattr(main, "ensure_rate_limit", lambda *_: None)
     monkeypatch.setattr(main, "record_event_log", lambda *a, **k: None)
     monkeypatch.setattr(main, "get_tariff_config",
-                        lambda *_: {name: {"allowed_resolutions": [main.resolution_id_for_size(1024, 1024)], "daily_tokens": 400,
+                        lambda *_: {name: {"allowed_resolutions": main.DEFAULT_TARIFFS[name]["allowed_resolutions"], "daily_tokens": 400,
                                           "gallery_slots": 20, "title": f"ИЗО {name}"} for name in main.PLAN_ORDER})
     monkeypatch.setattr(main, "queue", asyncio.Queue())
     monkeypatch.setattr(main, "polza_image_queue", asyncio.Queue())

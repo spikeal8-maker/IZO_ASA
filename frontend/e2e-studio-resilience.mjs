@@ -139,7 +139,7 @@ async function verifyMediaPublication(browser, origin) {
         pricingVerified:false,quotedUnits:[{unit:'per_request',amount:'3.00'}]},
       {id:'polza:'+extra,upstreamId:extra,name:'Акварель',modelType:'image',group:'image',currency:'RUB'},
     ]
-    let inAdmin=true
+    let inAdmin=true, concurrent=false
     const changes=[], errors=[]
     const off={enabled:false,plans:[]}
     let image={...off,retailRub:''}
@@ -175,7 +175,11 @@ async function verifyMediaPublication(browser, origin) {
           studio={...studio,enabled,plans,revision:'s1',current:true}
           return send(studio)
         }
-        return send({models:{[extra]:studio},runtime:'ready'})
+        if(concurrent){
+          concurrent=false
+          studio={...studio,enabled:true,plans:[tier],revision:'s3',current:true}
+        }
+        return send({models:{[extra]:studio},runtime:studio.enabled?'ready':'disabled'})
       }
       if(p.endsWith('/studio/offers'))return send({items:studio.enabled&&studio.plans.includes(tier)
         ?[{kind:'image',name:'Акварель',model:extra,tokens:1,quote:'q',limit:1024}]:[]})
@@ -190,6 +194,16 @@ async function verifyMediaPublication(browser, origin) {
       await page.goto(origin+'/admin/models/polza?polzaType=image',{waitUntil:'networkidle'})
       for(const name of ['Seedream 4','Акварель']){
         const count=changes.length
+        if(tier==='free' && mobile && name==='Акварель'){
+          await page.getByLabel('В группу · '+name,{exact:true}).check()
+          const group=page.locator('.pz-batch')
+          await group.getByLabel('Для выбранных · free',{exact:true}).check()
+          await group.getByRole('button',{name:'Проверить изменения (1)'}).click()
+          await group.getByRole('button',{name:'Применить к 1'}).click()
+          await group.getByText('Сохранено 1 из 1 · с ограничениями или без подтверждения 0 · ошибок 0').waitFor()
+          assert(changes.length===count+1&&studio.enabled&&studio.plans.join()===tier,'batch Free access')
+          continue
+        }
         await page.getByLabel('Тариф '+tier+': '+name,{exact:true}).check()
         assert(changes.length===count,'incomplete row was published')
         await page.getByLabel('На сайте: '+name,{exact:true}).check()
@@ -197,6 +211,13 @@ async function verifyMediaPublication(browser, origin) {
         await row.getByRole('button',{name:'Применить: '+name,exact:true}).filter({hasText:'Сохранено'}).waitFor()
         const saved=changes[count]
         assert(changes.length===count+1&&saved.enabled&&saved.plans.join()===tier,'wrong checkbox payload')
+      }
+      if(tier==='free' && !mobile){
+        concurrent=true
+        const selected=page.getByLabel('Тариф plus: Акварель',{exact:true})
+        await selected.click()
+        await page.getByText('Проверьте доступ.',{exact:false}).first().waitFor()
+        assert(!await selected.isChecked(),'conflicting GET must restore the actual plans')
       }
       inAdmin=false
       await page.goto(origin+(mobile?'/phone/image':'/'),{waitUntil:'networkidle'})
@@ -206,7 +227,7 @@ async function verifyMediaPublication(browser, origin) {
         await list.selectOption(model)
         assert(await list.inputValue()===model,'published model did not reach user controls')
       }
-      assert(!errors.length&&changes.length===2,JSON.stringify(errors))
+      assert(!errors.length&&changes.length===(tier==='free'&&!mobile?3:2),JSON.stringify(errors))
       console.log('media checkbox -> Pro OK',tier,width,'Seedream and Studio, no generation')
     } finally {await page.close()}
   }

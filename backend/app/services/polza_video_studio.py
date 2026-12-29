@@ -156,6 +156,9 @@ class Studio:
             if (type(charge.get("daily_part")) is not int or charge["daily_part"] != 0
                     or type(charge.get("balance_part")) is not int or charge["balance_part"] != sale.credits):
                 raise VideoStudioError(503,"POLZA_VIDEO_UNAVAILABLE")
+            # Reconciliation during the debit can expire the owner's paid plan.
+            if self._sale(conn,user_id).public()["fingerprint"] != quote_id:
+                raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
             settings = {"model":MODEL,"provider":"polza","duration":1,"resolution":"480p","aspectRatio":"16:9",
                         "generateAudio":False,"tokenCost":sale.credits,"polzaVideoAdmission":snapshot}
             conn.execute(

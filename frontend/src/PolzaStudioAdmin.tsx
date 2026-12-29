@@ -11,6 +11,7 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
   entry:Entry; model:string; name:string; runtime:string; busy:boolean; reload:(model:string,entry?:Entry)=>void | Promise<number>
 }) {
   const [draft,setDraft] = useState(entry)
+  useEffect(()=>setDraft(entry),[entry])
   const [message,setMessage] = useState('')
   const [saving,setSaving] = useState(false)
   const price = entry.quote

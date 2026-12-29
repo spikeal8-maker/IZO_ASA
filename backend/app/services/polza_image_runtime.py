@@ -33,6 +33,14 @@ class Outcome:
     files: PolzaImageFiles | None = None
 
 
+def resolution_allowed(req, plan, resolution, allowed) -> bool:
+    """A published fixed-price Free image uses its own format, never the local HD picker."""
+    return resolution in allowed or (
+        plan == "free" and req.provider == "polza" and req.mode == "text_to_image"
+        and req.modelProfile in (MODEL_ID, NANO_BANANA_ID) and resolution == "sq-hd"
+    )
+
+
 def _require_image_request(req, user_id: str, api_key: str) -> None:
     if user_id == "demo_user":
         raise PermissionError("POLZA_IMAGE_REQUIRES_PAID_BALANCE")

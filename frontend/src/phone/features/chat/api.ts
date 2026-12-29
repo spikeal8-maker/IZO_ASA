@@ -137,6 +137,23 @@ export async function loadChatModels(signal?: AbortSignal, publish?: (catalog: C
   return chatCatalog(data)
 }
 
+// Refreshing prices must not create a thread or silently replace a chosen model.
+export function refreshChatModels(
+  current: { current: AbortController | null },
+  update: (items: PhoneChatModel[]) => void,
+  report: (message: string) => void,
+) {
+  current.current?.abort()
+  const controller = new AbortController()
+  current.current = controller
+  const publish = (reply: ChatCatalog) => {
+    if (!controller.signal.aborted) update(reply.models)
+  }
+  void loadChatModels(controller.signal, publish).then(publish).catch(() => {
+    if (!controller.signal.aborted) report('Не удалось обновить модели чата. Повторите ещё раз.')
+  })
+}
+
 export async function sendChatMessage(input: {
   threadId: string
   content: string

@@ -125,7 +125,7 @@ export default function PolzaImageOffer({ picker, refresh, account, prompt, disa
         description: '1024 × 1024 · до 1200 символов', pick: () => { setNotice(''); picker.switchTo(id) } }
     })],
   }}>
-    {quoted && !pending && !quote && Object.hasOwn(offers,model) &&
+    {quoted && !pending && !offer && Object.hasOwn(offers,model) &&
       <small role="status">Не удалось подтвердить цену выбранной модели. Обновите модели или выберите другую.</small>}
     {quoted && <div className="pzs-inline sq-action" aria-label={pending ? 'Проверка предыдущего запроса' : 'Генерация изображений'}>
       <small>{POLZA_IMAGE_MODELS[model]} · 1024 × 1024 · одна строка до 1200 символов</small>

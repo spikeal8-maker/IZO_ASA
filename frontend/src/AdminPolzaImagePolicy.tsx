@@ -197,6 +197,7 @@ export function AdminPolzaMediaPolicyRow({media,row,supplierDate,busy,marginInpu
       {reprice && <small className="polza-cell-sell-note">Сейчас {saved===null ? String.fromCharCode(8212) : formatRubTwoDecimals(saved)} · расчёт не применён</small>}
       {video && <VideoDurationPreview row={row} margin={margin} />}</td>
     <td><span>{cost===null?(row.catalogSupplierRates?.length?'Ставки каталога · продажа не подтверждена':'Цена не подтверждена'):state?.policy.enabled?(runtimeNote?'Показ настроен':'Показ включён'):'Показ выключен'}</span>
-      {runtimeNote&&<small className="polza-retail-status">{runtimeNote}</small>}</td>
+      {runtimeNote&&<small className="polza-retail-status">{runtimeNote}</small>}
+      {video && draft?.plans.includes('free') && <small>Free без видеослотов позволяет хранить один оплаченный ролик. Для следующего нужно освободить место.</small>}</td>
   </tr>
 }
