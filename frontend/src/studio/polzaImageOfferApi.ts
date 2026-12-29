@@ -15,7 +15,7 @@ const SHA = /^[a-f0-9]{64}$/
 const MONEY = /^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?$/
 export type PolzaQuote = { quote: string; priceRub: string; tokens: number }
 export type LockedPolzaOffer = { requiredPlans: string[]; requiredPlanLabels: Record<string, string> }
-const PUBLIC_PLANS = new Set(["mini", "plus", "pro", "business"])
+const PUBLIC_PLANS = new Set(["free", "mini", "plus", "pro", "business"])
 
 function parseLockedOffer(value: unknown, model: PolzaImageModel): LockedPolzaOffer | null {
   if (!value || typeof value !== 'object') return null

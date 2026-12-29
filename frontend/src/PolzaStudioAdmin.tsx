@@ -2,15 +2,17 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { adminFetch } from './adminApi'
 import type { Entry } from './useStudioPolicy'
 
-const tiers = ['mini', 'plus', 'pro', 'business']
+const tiers = ['free', 'mini', 'plus', 'pro', 'business']
 const endpoint = '/admin/polza/studio-policy'
 
 export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,selection,onDirty,picker}: {
   picker: ReactNode
   rates:ReactNode; selection?:{enabled:boolean;plans:string[]}; onDirty:(id:string,dirty:boolean)=>void
-  entry:Entry; model:string; name:string; runtime:string; busy:boolean; reload:(model:string,entry?:Entry)=>void
+  entry:Entry; model:string; name:string; runtime:string; busy:boolean; reload:(model:string,entry?:Entry)=>void | Promise<number>
 }) {
-  const [draft,setDraft] = useState(entry)
+  const [edit,setEdit] = useState<{base:Entry; draft:Entry} | null>(null)
+  const draft = edit?.base===entry ? edit.draft : entry
+  const setDraft = (next:Entry) => setEdit({base:entry,draft:next})
   const [message,setMessage] = useState('')
   const [saving,setSaving] = useState(false)
   const price = entry.quote
@@ -34,7 +36,7 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
         body: JSON.stringify({model,revision:entry.revision,enabled:target.enabled,plans:target.plans})})
       if(response.status === 409) {setMessage('Цена или настройки изменились. Обновите строку.');return}
       if(!response.ok) throw Error()
-      reload(model,await response.json())
+      await reload(model,await response.json())
     } catch {setMessage('Не удалось сохранить. Обновите строку.')}
     finally {setSaving(false)}
   }
@@ -42,7 +44,7 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
   const status = !price ? 'Нет свежей цены. Обновите каталог.' : !entry.enabled
     ? entry.plans.length ? 'Тарифы сохранены. Включите показ на сайте.' : 'Показ выключен'
     : !entry.current ? 'Цена изменилась. Подтвердите заново.'
-    : entry.blockedBy ? entry.blockedBy : runtime === 'disabled' ? 'Показ сохранён. Обработка выключена.'
+    : entry.blockedBy ? entry.blockedBy : runtime === 'disabled' ? 'Показ сохранён. Обработка выключена. Проверьте запуск Studio и подключение сокета.'
     : runtime !== 'ready' ? 'Показ сохранён. Нет связи с обработчиком.' : 'Настроено для выбранных тарифов'
   return <tr>
     <td className="polza-cell-model">{picker}<b className="pz-label">{name}</b><small className="pz-label">{model}</small>

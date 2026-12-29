@@ -105,7 +105,7 @@
 }
 
 .polza-table .api-enabled { text-align: center; }
-.polza-table .tier-checks { display: grid; grid-template-columns: repeat(5,minmax(41px,1fr)); align-items: center; gap: .28rem; }
+.polza-table .tier-checks { display: grid; grid-template-columns: repeat(6,minmax(38px,1fr)); align-items: center; gap: .28rem; }
 .polza-table .tier-checks label { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 34px; cursor: pointer; white-space: nowrap; color: var(--muted); font-weight: 800; font-size: .66rem; }
 .polza-table .tier-checks :is(label,span) { letter-spacing: 0; text-transform: none; }
 .polza-table .tier-head { font-size: 10px; text-align: center; }
@@ -128,6 +128,7 @@
   .polza-admin .polza-text-table tr:has(.polza-cell-model) > td:is(:nth-child(3),:nth-child(4)) { grid-column: 1/-1; }
   .polza-admin .polza-text-table .polza-cell-active { text-align: left; }
   .polza-admin .polza-text-table .polza-cell-active label:after { content: "Показ"; font-size: .75rem; }
+  .polza-admin .polza-text-table .tier-checks { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .polza-admin .polza-text-table .tier-checks label { min-height: 36px; }
 }
 

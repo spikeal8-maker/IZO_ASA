@@ -26,7 +26,7 @@ def image_policy_key(model_id: str) -> str:
         raise ValueError("POLZA_IMAGE_MODEL_UNSUPPORTED")
     return _IMAGE_POLICY_KEYS[model_id]
 MAX_AGE = timedelta(hours=6)
-PLANS = {"mini", "plus", "pro", "business", "admin"}
+PLANS = {"free", "mini", "plus", "pro", "business", "admin"}
 _MONEY = re.compile(r"(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?\Z")
 
 

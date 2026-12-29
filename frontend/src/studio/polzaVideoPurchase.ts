@@ -21,7 +21,7 @@ type Dependencies = {
   uuid: () => string
   send: (body: string, headers: HeadersInit) => Promise<Response>
 }
-const failClosed = new Set(['POLZA_VIDEO_QUOTE_CHANGED','POLZA_VIDEO_INVALID_REQUEST','POLZA_VIDEO_INSUFFICIENT_BALANCE'])
+const failClosed = new Set(['POLZA_VIDEO_QUOTE_CHANGED','POLZA_VIDEO_INVALID_REQUEST','POLZA_VIDEO_INSUFFICIENT_BALANCE','POLZA_VIDEO_STORAGE_FULL'])
 
 function key(account: string) {
   if (!JOB.test(account)) throw new Error('Invalid video account')
@@ -80,7 +80,7 @@ export function videoPurchases(d: Dependencies) {
             return { state: 'accepted' as const, jobId }
           }
           const detail = value?.detail
-          if (((response.status === 409 && detail === 'POLZA_VIDEO_QUOTE_CHANGED')
+          if (((response.status === 409 && (detail === 'POLZA_VIDEO_QUOTE_CHANGED' || detail === 'POLZA_VIDEO_STORAGE_FULL'))
             || (response.status === 422 && detail === 'POLZA_VIDEO_INVALID_REQUEST')
             || (response.status === 402 && detail === 'POLZA_VIDEO_INSUFFICIENT_BALANCE')) && failClosed.has(detail)) {
             d.storage.removeItem(k)

@@ -98,3 +98,24 @@ def admin_runtime_state() -> str:
     if monotonic() >= _ready_until or not _socket_ready():
         return "relay_not_ready"
     return "ready"
+
+
+def reserve_result(quota_for_user, reserve, conn, user, owner):
+    """Only invoked after a direct video sale check, inside the admission transaction."""
+    from .polza_video_studio import VideoStudioError
+    from .video_storage import storage_state
+
+    if user["plan"] == "free" and quota_for_user(conn, user, owner)["video_slots"] == 0:
+        # One paid result on an otherwise empty account. No tariff-wide storage grant,
+        # no replacement of existing videos and no eviction when the normal quota is zero.
+        state = storage_state(conn, owner, limit=1)
+        if state.active or state.reserved:
+            raise VideoStudioError(409, "POLZA_VIDEO_STORAGE_FULL")
+        return state
+    try:
+        return reserve(conn, user, owner)
+    except Exception as exc:
+        # Only the quota check may turn this definite pre-admission refusal into a retryable result.
+        if getattr(exc, "status_code", None) == 409:
+            raise VideoStudioError(409, "POLZA_VIDEO_STORAGE_FULL") from None
+        raise

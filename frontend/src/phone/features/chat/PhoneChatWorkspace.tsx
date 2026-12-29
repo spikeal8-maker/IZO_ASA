@@ -9,7 +9,7 @@ import {
   deleteChatThread,
   listChatThreads,
   loadChatMessages,
-  loadChatModels,
+  loadChatModels, refreshChatModels,
   runChatImageTool,
   saveChatTools,
   sendChatMessage,
@@ -392,7 +392,7 @@ export default function PhoneChatWorkspace({ accountId, offline }: { accountId: 
     {error && <div className="phone-chat-error" role="status">{studioMessage(error)}<button type="button" aria-label="Закрыть сообщение" onClick={() => setError('')}><X /></button></div>}
     <footer className="phone-chat-composer">
       {!offline && <PolzaStudio kind="tools" account={accountId} picker={{
-        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}),
+        id:'chat-model', compact:true, value:modelId, external:singleId, switchTo:id=>setSingle({owner:accountId,id}), refreshQuotes:()=>{if(!creatingThread.current)refreshChatModels(catalogRefresh,setModels,setError)},
         disabled:busy || recording || polzaVoice.busy,
         rows:models.filter(item=>item.available!==false).map(item=>({
           id:item.id, name:publicModel(item.name),

@@ -12,7 +12,7 @@ from ..integrations.polza import polza_public_model_id
 from .polza_catalog import PolzaCatalogError, catalog_state
 
 RETAIL_SETTINGS_KEY = "polza_text_retail_v1"
-PLANS = ("mini", "plus", "pro", "business", "admin")
+PLANS = ("free", "mini", "plus", "pro", "business", "admin")
 PRICE = re.compile(r"(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,8})?")
 CAPS = {"maxInputTokens": 262144, "maxOutputTokens": 512, "maxReserveMilli": 1_000_000_000}
 RATES = ("retailInRub", "retailOutRub", "creditRub")

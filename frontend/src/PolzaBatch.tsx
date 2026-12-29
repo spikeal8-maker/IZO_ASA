@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {applyOne,intent,PricingConflict,type Item,type Change,type Updates} from './polzaBatchActions'
+import type {Entry} from './useStudioPolicy'
 import type {RetailState} from './polzaRetailPolicy'
 import './PolzaBatch.css'
 
@@ -7,9 +8,9 @@ type Props={
   visible:Item[]; selected:Set<string>; pick:(ids:Set<string>)=>void
   filter:string; setFilter:(value:string)=>void; order:string; setOrder:(value:string)=>void
   group:string; locked:boolean; busy:boolean; running:(v:boolean)=>void
-  retail:RetailState|null; update:Updates
+  retail:RetailState|null; update:Updates; verify:(saved:Map<string,Entry>)=>Promise<number>
 }
-const tiers=['mini','plus','pro','business']
+const tiers=['free','mini','plus','pro','business']
 const money=(n:number|null)=>n===null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:4})+' ₽'
 export function PolzaBatch(p:Props){
   const [action,setAction]=useState<Change>('add')
@@ -41,15 +42,21 @@ export function PolzaBatch(p:Props){
     const failures:string[]=[]
     let retail=p.retail, saved=0, deferred=0
     const left=new Set(p.selected)
+    const written=new Map<string,Entry>()
+    const update:Updates={...p.update,studio:(id,entry)=>{written.set(id,entry)},
+      native:(id,state)=>{
+        p.update.native(id,state)
+        if(state.policy.enabled&&state.runtimeState!=='ready')deferred++
+      }}
     try{
       for(const row of targets){
         if(abort.signal.aborted)break
         setProgress('Сохраняем '+(saved+failures.length+1)+' из '+targets.length)
         const timer=window.setTimeout(()=>abort.abort(),20000)
         try{
-          retail=await applyOne(row,action,plans,retail,p.update,abort.signal)
+          retail=await applyOne(row,action,plans,retail,update,abort.signal)
           saved++
-          if(waiting.includes(row))deferred++
+          if(row.kind==='selection'&&intent(row,action,plans).enabled)deferred++
           left.delete(row.id)
         }catch(e){
           failures.push(row.name+' — '+(abort.signal.aborted?'Ответ не получен. Проверьте настройки':e instanceof Error?e.message:'Сбой сохранения'))
@@ -57,10 +64,14 @@ export function PolzaBatch(p:Props){
         }finally{clearTimeout(timer)}
       }
     }finally{
+      if(written.size){
+        setProgress('Проверяем доступность сохранённых моделей…')
+        deferred+=await p.verify(written)
+      }
       p.pick(left)
       setErrors(failures)
       const unsent=targets.length-saved-failures.length
-      setProgress('Сохранено '+saved+' из '+targets.length+' · с ограничениями '+deferred+' · ошибок '+failures.length+
+      setProgress('Сохранено '+saved+' из '+targets.length+' · с ограничениями или без подтверждения '+deferred+' · ошибок '+failures.length+
         (unsent?' · не отправлено '+unsent:''))
       running.current=false
       p.running(false)
@@ -100,7 +111,7 @@ export function PolzaBatch(p:Props){
       <button type="button" className="pz-primary" disabled={!allowed} onClick={()=>setReview(fingerprint)}>Проверить изменения ({targets.length})</button>
     </div>}
     {picked.length>0&&<small>{p.locked?'Завершите правки в строке и сохраните маржу. Проверьте актуальность каталога.':
-      'Меняются только видимые выбранные строки. Остальные тарифы сохраняются. Без тарифов показ отключается.'}</small>}
+      'Меняются только видимые выбранные строки. Остальные тарифы сохраняются. Без тарифов показ отключается. На Free также нужны основные токены.'}</small>}
     {picked.length>0&&skipped.length>0&&<p>Пропущены до проверки цены или подключения — {skipped.map(x=>x.name).join(', ')}</p>}
     {checking&&allowed&&<div className="pz-review">
       <strong>Подтвердите показ и тарифы · {targets.length}</strong>

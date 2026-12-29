@@ -1,7 +1,7 @@
 import { parseRubScaled, type CatalogBusinessRow } from './polzaCatalogBusiness.ts'
 
-export type RetailPlan = 'mini' | 'plus' | 'pro' | 'business' | 'admin'
-export const PLANS: readonly RetailPlan[] = ['mini', 'plus', 'pro', 'business', 'admin']
+export type RetailPlan = 'free' | 'mini' | 'plus' | 'pro' | 'business' | 'admin'
+export const PLANS: readonly RetailPlan[] = ['free', 'mini', 'plus', 'pro', 'business', 'admin']
 
 export interface RetailEntry {
   enabled: boolean

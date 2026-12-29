@@ -3,7 +3,7 @@ import { adminFetch } from './adminApi'
 import type { CatalogBusinessRow } from './polzaCatalogBusiness'
 import type { Selection } from './useStudioPolicy'
 
-const plans = ['mini','plus','pro','business']
+const plans = ['free','mini','plus','pro','business']
 
 export function CatalogSelection({row,saved,busy,onDirty,update}: {
   row:CatalogBusinessRow

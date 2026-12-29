@@ -100,11 +100,10 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
     }
     syncAttempt()
     window.addEventListener('storage',syncAttempt)
-    void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) {
-        setPolzaOffer(quote ? { owner: accountId, quote } : null)
-        setPolzaPriceOwner(null)
-      }
+    void fetchPolzaVideoOffer(AbortSignal.any([controller.signal, AbortSignal.timeout(24000)])).then(quote => {
+      if (controller.signal.aborted) return
+      setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      setPolzaPriceOwner(null)
     })
     return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
   }, [accountId, purchases, offline, polzaRefresh])
@@ -202,8 +201,8 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
         else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
-          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
-          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1); setError('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_STORAGE_FULL') { setError('Освободите место в видеогалерее или дождитесь готовности ролика. Списания не было.')
         } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')
@@ -250,6 +249,7 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
       nativeLoading:configLoading,nativeFailed:!configLoading && (!config || !!config.providerCataloguePending),
       locked:!!config?.modes?.[mode]?.some(entry=>entry.available===false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)),
       retryNative:()=>{setConfigLoading(true);retryConfig(v=>v+1)},
+      refreshOffer:()=>{if (polzaQuote && accountId) setPolzaPriceOwner(accountId); setPolzaRefresh(n => n + 1)},
       studio:showStudio,choose:setStudio,current:clip.url}} refresh={refresh} preview={clip.show} beginPreview={clip.begin} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
     {history.some(item=>item.reviewRequired&&(clip.url||item!==selected))&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
     {!!models.length&&recovery&&<p role="status">{recovery}</p>}

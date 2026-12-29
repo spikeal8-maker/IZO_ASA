@@ -241,11 +241,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
     }
     syncAttempt()
     window.addEventListener('storage',syncAttempt)
-    void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) {
-        setPolzaOffer(quote ? { owner: accountId, quote } : null)
-        setPolzaPriceOwner(null)
-      }
+    void fetchPolzaVideoOffer(AbortSignal.any([controller.signal, AbortSignal.timeout(24000)])).then(quote => {
+      if (controller.signal.aborted) return
+      setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      setPolzaPriceOwner(null)
     })
     return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
   }, [authStatus, accountId, polzaPurchases, polzaRefresh])
@@ -694,8 +693,8 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
         if (result.state === 'restore_prompt') setError('Верните исходное описание, чтобы проверить тот же запрос.')
         else if (result.state === 'unknown') setError('Подтверждения пока нет. Проверьте тот же запрос, не запускайте новый.')
         else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_QUOTE_CHANGED') {
-          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1)
-          setError('Цена изменилась. Проверьте новую цену перед запуском.')
+          setPolzaPriceOwner(accountId); setPolzaOffer(null); setPolzaRefresh(n => n + 1); setError('Цена изменилась. Проверьте новую цену перед запуском.')
+        } else if (result.state === 'rejected' && result.reason === 'POLZA_VIDEO_STORAGE_FULL') { setError('Освободите место в видеогалерее или дождитесь готовности ролика. Списания не было.')
         } else if (result.state !== 'busy') setError('Запрос не принят. Проверьте цену, описание и баланс.')
       } catch {
         setError('Не удалось проверить сохранённый запрос. Новый запрос не запущен.')
@@ -1050,7 +1049,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
         <div className="video-composer-scroll">
           <header className="video-composer-title">
             <h1><Film aria-hidden="true"/>Генерация видео</h1>
-            {config?.videoStorage && <span title="Одновременно хранимые ролики в вашей галерее">{config.videoStorage.used} / {config.videoStorage.limit} в галерее</span>}
+            {config?.videoStorage && <span title="Одновременно хранимые ролики в вашей галерее">{config.videoStorage.used} / {config.videoStorage.limit || (selectedIsPolza && config.plan === 'free' ? 1 : 0)} в галерее</span>}
           </header>
           <div className="video-mode-tabs" role="tablist" aria-label="Способ создания">
             {MODE_META.map((item) => <button key={item.id} type="button" role="tab" aria-selected={mode === item.id} className={mode === item.id ? 'active' : ''} onClick={() => selectMode(item.id)}><strong>{item.label}</strong><small>{item.note}</small></button>)}
@@ -1064,6 +1063,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
             nativeLoading:loading, nativeFailed:!loading && (!config || !!config.providerCataloguePending),
             locked:lockedVideoLinks.length>0 || (!!config?.availability?.[mode]?.enabled && config?.availability?.[mode]?.tariff===0),
             retryNative:()=>{setLoading(true);retryConfig(v=>v+1)},
+            refreshOffer:()=>{if (polzaQuote && accountId) setPolzaPriceOwner(accountId); setPolzaRefresh(n => n + 1)},
             choose:setStudio,current:clip.url}} refresh={onStudioRefresh} preview={clip.show} beginPreview={clip.begin} onVideo={(ready,loaded)=>setStudioMode(ready?mode:loaded?'empty-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
           {!!models.length&&recovery&&<p role="status">{recovery}</p>}
           {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}

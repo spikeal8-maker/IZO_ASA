@@ -109,7 +109,17 @@ export async function applyOne(item:Item,action:Change,plans:string[],retail:Ret
     throw Error('Цена или предел закупки не подтверждены. Проверьте настройки')
   if(studio&&enabled&&(!samePrice(result.quote?.retail,studio.quote?.retail)||!samePrice(result.quote?.cost,studio.quote?.cost)))
     throw Error('Стоимость изменилась. Проверьте настройки')
-  if(native)update.native(id,result)
+  if(native){
+    if(enabled && !result.runtimeState){
+      // Image PUT only confirms persistence. A failed runtime probe must not replay the write.
+      try {
+        const check=await adminFetch('/admin/polza/'+route,{signal,cache:'no-store'})
+        const current=check.ok?await check.json():null
+        if(current?.model===key && current.revision===result.revision)result.runtimeState=current.runtimeState
+      }catch{ /* Keep the saved receipt unconfirmed. */ }
+    }
+    update.native(id,result)
+  }
   else if(studio)update.studio(id,result)
   else update.selection(id,result)
   return retail

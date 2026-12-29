@@ -116,7 +116,8 @@ export default function PolzaImageOffer({ picker, refresh, account, prompt, disa
   const quoted = isPolzaImageModel(picker.external)
   return <PolzaStudio kind="image" account={account} refresh={refresh} picker={{
     ...picker, disabled: disabled || busy || pending, imagePrompt: prompt,
-    refreshQuotes: () => setRun(value => value + 1),
+    refreshQuotes: () => { setOffers({}); setRun(value => value + 1) },
+    quoteMissing: modelIds.every(id=>Object.hasOwn(offers,id)) && !offered.length && !locked.length,
     extra: <>{picker.extra}{lockedRows}</>,
     rows: [...picker.rows, ...offered.map(id => {
       const current = offers[id]
@@ -124,6 +125,8 @@ export default function PolzaImageOffer({ picker, refresh, account, prompt, disa
         description: '1024 × 1024 · до 1200 символов', pick: () => { setNotice(''); picker.switchTo(id) } }
     })],
   }}>
+    {quoted && !pending && !offer && Object.hasOwn(offers,model) &&
+      <small role="status">Не удалось подтвердить цену выбранной модели. Обновите модели или выберите другую.</small>}
     {quoted && <div className="pzs-inline sq-action" aria-label={pending ? 'Проверка предыдущего запроса' : 'Генерация изображений'}>
       <small>{POLZA_IMAGE_MODELS[model]} · 1024 × 1024 · одна строка до 1200 символов</small>
       {pending && <p>Проверка повторно использует предыдущий запрос, без новой покупки.</p>}
