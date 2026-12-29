@@ -1,11 +1,16 @@
 """Explicit media access and paid admission on temporary customer and operator accounts."""
+import asyncio
 from contextlib import closing
+from decimal import Decimal
+from hashlib import sha256
+from types import SimpleNamespace
 from functools import partial
 from uuid import uuid4
 
 import pytest
 
 import main
+from app.integrations.polza_video_uds import VerifiedArtifact
 from app.services import polza_video_runtime as video, polza_video_sale as sale
 from app.services.polza_media_access import PLANS, audiences
 from app.services.polza_video_studio import Request, Studio, VideoStudioError
@@ -59,7 +64,7 @@ def test_role_never_comes_from_a_tariff_name(studio, role, plan, expected):
 
 
 @pytest.mark.parametrize("role,target", [("admin", "pro"), ("user", "free")])
-def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, role, target):
+def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, role, target, tmp_path):
     account(role, "free")
     monkeypatch.setenv(video.ENABLE, "1")
     monkeypatch.setenv(video.ENV, video.SOCKET)
@@ -82,9 +87,9 @@ def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, ro
     assert counts() == (0, 0, 100)
     monkeypatch.setattr(video, "_socket_ready", lambda: True)
 
-    def app():
+    def app(debit=main.charge_generation_tokens):
         reserve = partial(video.reserve_result, main.gallery_quota_for_user, main._video_storage_reservation)
-        return Studio(main.db, video.resolve_sale, reserve, main.charge_generation_tokens)
+        return Studio(main.db, video.resolve_sale, reserve, debit)
 
     with closing(main.db()) as conn:
         user = conn.execute("SELECT * FROM users WHERE id='A'").fetchone()
@@ -99,6 +104,49 @@ def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, ro
     assert result["tokenCost"] == 13 and counts() == (1, 1, 87)
     with pytest.raises(VideoStudioError, match="POLZA_VIDEO_STORAGE_FULL"):
         app().submit("A", Request("Forest"), key="pzv-" + str(uuid4()), quote_id=offer["fingerprint"])
+    assert counts() == (1, 1, 87)
+
+    class Media:
+        sends = 0
+
+        async def ready(self):
+            return True
+
+        async def submit(self, prompt):
+            self.sends += 1
+            return SimpleNamespace(id="fixture_native", state="completed", cost_rub=Decimal("1.62"))
+
+        async def store(self, status, quote, file):
+            # A fixture receipt exercises settlement and ownership, not video decoding.
+            data = b"fixture video result"
+            file.write_bytes(data)
+            return VerifiedArtifact(len(data), sha256(data).hexdigest())
+
+    media = Media()
+    for _ in range(2):
+        state = asyncio.run(video.tick(main.db, "A", result["id"], media=media, directory=tmp_path,
+                                       evict=video.eviction(main._evict_videos_for_new_result)))
+        assert state == "completed"
+    assert media.sends == 1 and counts() == (1, 1, 87)
+    with closing(main.db()) as conn, conn:
+        saved = conn.execute("SELECT user_id, job_id FROM videos WHERE deleted_at IS NULL").fetchall()
+        assert [tuple(row) for row in saved] == [("A", result["id"])]
+        conn.execute("UPDATE users SET plan='mini' WHERE id='A'")
+        sale.write_policy(conn, sale.read_policy(conn)[0], dict(policy, plans=[target, "mini"]),
+                          now_iso=NOW, audit=lambda _: None)
+
+    def expire(conn, owner, *args):
+        conn.execute("UPDATE users SET plan='free' WHERE id=?", (owner,))
+        return main.charge_generation_tokens(conn, owner, *args)
+
+    # Same published quote on both tiers. An expired Mini cannot add a second Free video.
+    new_quote = app().offer("A")["fingerprint"]
+    with pytest.raises(VideoStudioError, match="POLZA_VIDEO_STORAGE_FULL"):
+        app(expire).submit("A", Request("Forest"), key="pzv-" + str(uuid4()), quote_id=new_quote)
+    with closing(main.db()) as conn, conn:
+        conn.execute("UPDATE videos SET is_favorite=1 WHERE user_id='A'")
+    with pytest.raises(VideoStudioError, match="POLZA_VIDEO_STORAGE_FULL"):
+        app().submit("A", Request("Forest"), key="pzv-" + str(uuid4()), quote_id=new_quote)
     assert counts() == (1, 1, 87)
 
 

@@ -139,10 +139,13 @@ class Studio:
             if public["fingerprint"] != quote_id:
                 raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
             self._require_funds(sale, check_funds)
-            user = conn.execute("SELECT * FROM users WHERE id=?",(user_id,)).fetchone()
-            if user is None:
-                raise VideoStudioError(403,"POLZA_VIDEO_UNAVAILABLE")
-            self.reserve_storage(conn,user,user_id)
+            def check_storage():
+                user = conn.execute("SELECT * FROM users WHERE id=?",(user_id,)).fetchone()
+                if user is None:
+                    raise VideoStudioError(403,"POLZA_VIDEO_UNAVAILABLE")
+                self.reserve_storage(conn,user,user_id)
+
+            check_storage()
             job_id = "video_" + uuid4().hex
             billing = {"provider":"polza","model_id":MODEL,"currency":"RUB","unit":"video",
                        "quote_rub":_rub(sale.supplier.clip_rub),"retail_rub":public["priceRub"],
@@ -159,6 +162,7 @@ class Studio:
             # Reconciliation during the debit can expire the owner's paid plan.
             if self._sale(conn,user_id).public()["fingerprint"] != quote_id:
                 raise VideoStudioError(409,"POLZA_VIDEO_QUOTE_CHANGED")
+            check_storage()
             settings = {"model":MODEL,"provider":"polza","duration":1,"resolution":"480p","aspectRatio":"16:9",
                         "generateAudio":False,"tokenCost":sale.credits,"polzaVideoAdmission":snapshot}
             conn.execute(
