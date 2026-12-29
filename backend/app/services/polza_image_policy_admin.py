@@ -8,9 +8,9 @@ import json
 from sqlite3 import Connection
 
 from . import polza_image_quote as quotes
+from .polza_media_access import PLANS as _PLANS
 
 _FIELDS = ("retailRub", "creditRub", "supplierCapRub")
-_PLANS = ("mini", "plus", "pro", "business")
 DEFAULT = {"enabled": False, "plans": [], **dict.fromkeys(_FIELDS, "")}
 
 

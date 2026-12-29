@@ -16,6 +16,7 @@ export type StudioPicker = ModelPicker & {
   switchTo: (id: string) => void
   imagePrompt?: string
   refreshQuotes?: () => void
+  quoteMissing?: boolean
 }
 type Props = {kind:Kind; picker?:StudioPicker; route?:StudioRoute; children?:ReactNode; offline?:boolean; beginPreview?:()=>((url:string)=>void); preview?:(url:string,initial?:boolean)=>void; onVideo?:(available:boolean, loaded:boolean)=>void; textVideo?:boolean; frame?:string; account?:string; signIn?:()=>void; refresh?:()=>void}
 const root='/api/polza/studio/'
@@ -289,6 +290,8 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     }))]}/>
   if(picker && !standalone)return <>
     {selector}
+    {kind==='image' && loaded && !error && !picker.external && !picker.rows.length && !offers.length && picker.quoteMissing &&
+      <small role="status">Нет моделей с подтверждённой ценой. Обновите список в разделе «Качество».</small>}
     {children}
     {kind==='image' && historyFailed && !catalogFailed && !actionError ?
       <div role="status">

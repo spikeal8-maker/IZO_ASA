@@ -1,7 +1,7 @@
 """Media publication audiences for a trusted owner. Billing still uses the real account."""
 from sqlite3 import Connection
 
-PLANS = ("mini", "plus", "pro", "business")
+PLANS = ("free", "mini", "plus", "pro", "business")
 
 
 def audiences(conn: Connection, owner: str) -> tuple[str, ...]:
@@ -14,4 +14,4 @@ def audiences(conn: Connection, owner: str) -> tuple[str, ...]:
     if str(row[1] or "").lower() == "admin":
         return PLANS
     plan = str(row[0] or "").lower()
-    return (plan,) if plan in ("free", *PLANS) else ()
+    return (plan,) if plan in PLANS else ()

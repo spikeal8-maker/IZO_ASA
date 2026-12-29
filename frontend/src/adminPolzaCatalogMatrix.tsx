@@ -30,7 +30,7 @@ export type RetailOpener = (row: CatalogBusinessRow, change: RetailChange) => vo
 // Directly visible categories; utility models stay behind one secondary option.
 const primaryGroups: readonly CatalogGroup[] = ['text', 'image', 'video', 'audio', 'music', '3d']
 const controlGroups: readonly CatalogGroup[] = ['text', 'image', 'video']
-const planLabel: Record<RetailPlan,string> = { mini: "Mini", plus: "Plus", pro: "Pro", business: "Business", admin: "Админ" }
+const planLabel: Record<RetailPlan,string> = { free: "Free", mini: "Mini", plus: "Plus", pro: "Pro", business: "Business", admin: "Админ" }
 
 interface MatrixProps {
   rows: CatalogBusinessRow[]
@@ -235,7 +235,7 @@ export function PolzaCatalogMatrix({
     </div>
     {!showArchive&&<PolzaBatch key={group+':'+catalogRevision} visible={flat.map(info)} selected={selected} pick={pick}
       filter={filter} setFilter={setFilter} order={order} setOrder={setOrder} group={group} locked={locked}
-      busy={busy} running={onBatch} retail={retail} update={{retail:onRetailSaved,studio:studio.reload,selection:access.update,
+      busy={busy} running={onBatch} retail={retail} verify={studio.verify} update={{retail:onRetailSaved,studio:studio.reload,selection:access.update,
         native:(id,n)=>{report(id,n);setEpochs(old=>({...old,[id]:(old[id]||0)+1}))}}}/>}
     {rows.length > 0 && <>
       {marginInput.trim() !== '' && marginBps === null && (

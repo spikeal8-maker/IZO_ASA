@@ -241,11 +241,10 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
     }
     syncAttempt()
     window.addEventListener('storage',syncAttempt)
-    void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) {
-        setPolzaOffer(quote ? { owner: accountId, quote } : null)
-        setPolzaPriceOwner(null)
-      }
+    void fetchPolzaVideoOffer(AbortSignal.any([controller.signal, AbortSignal.timeout(24000)])).then(quote => {
+      if (controller.signal.aborted) return
+      setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      setPolzaPriceOwner(null)
     })
     return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
   }, [authStatus, accountId, polzaPurchases, polzaRefresh])
@@ -1064,6 +1063,7 @@ export default function VideoStudio({ authStatus = 'loading', accountId, onStudi
             nativeLoading:loading, nativeFailed:!loading && (!config || !!config.providerCataloguePending),
             locked:lockedVideoLinks.length>0 || (!!config?.availability?.[mode]?.enabled && config?.availability?.[mode]?.tariff===0),
             retryNative:()=>{setLoading(true);retryConfig(v=>v+1)},
+            refreshOffer:()=>{if (polzaQuote && accountId) setPolzaPriceOwner(accountId); setPolzaRefresh(n => n + 1)},
             choose:setStudio,current:clip.url}} refresh={onStudioRefresh} preview={clip.show} beginPreview={clip.begin} onVideo={(ready,loaded)=>setStudioMode(ready?mode:loaded?'empty-'+mode:'')} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
           {!!models.length&&recovery&&<p role="status">{recovery}</p>}
           {history.some(job=>job.reviewRequired&&job!==shownJob)&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}

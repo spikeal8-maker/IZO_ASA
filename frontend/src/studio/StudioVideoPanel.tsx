@@ -14,6 +14,7 @@ export type StudioRoute = {
   nativeFailed: boolean
   locked: boolean
   retryNative: () => void
+  refreshOffer: () => void
   nativeActive: boolean
   studio: boolean
   choose: (value: boolean) => void
@@ -65,6 +66,7 @@ export default function StudioVideoPanel(p: Props) {
   const loading = !unavailable && (!p.loaded || (draftOnly && route.nativeLoading))
   const message = p.error || (unavailable ? 'Не удалось загрузить модели. Попробуйте ещё раз.' : '')
   const retry = () => {
+    if (p.textVideo && !route.nativeActive) route.refreshOffer()
     if (route.nativeFailed) route.retryNative()
     p.reload()
   }

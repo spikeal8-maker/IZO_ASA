@@ -179,8 +179,13 @@ def admin_rows(conn, economy):
     for model in sorted(set(quotes) | set(policies)):
         previous = policies.get(model, {})
         quote = quotes.get(model)
+        saved = previous.get("quote")
+        # A display rename alone does not revoke publication. Keep the full revision and owner quote.
+        current = bool(quote and isinstance(saved, dict) and isinstance(saved.get("name"), str)
+                       and isinstance(quote["name"], str)
+                       and (saved | {"name": quote["name"]}) == quote)
         result[model] = dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]), enabled=previous.get("enabled") is True,
-                             plans=previous.get("plans", []), current=bool(quote and previous.get("quote") == quote))
+                             plans=previous.get("plans", []), current=current)
     return result
 
 

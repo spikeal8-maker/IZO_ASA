@@ -100,11 +100,10 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
     }
     syncAttempt()
     window.addEventListener('storage',syncAttempt)
-    void fetchPolzaVideoOffer(controller.signal).then(quote => {
-      if (!controller.signal.aborted) {
-        setPolzaOffer(quote ? { owner: accountId, quote } : null)
-        setPolzaPriceOwner(null)
-      }
+    void fetchPolzaVideoOffer(AbortSignal.any([controller.signal, AbortSignal.timeout(24000)])).then(quote => {
+      if (controller.signal.aborted) return
+      setPolzaOffer(quote ? { owner: accountId, quote } : null)
+      setPolzaPriceOwner(null)
     })
     return () => { controller.abort(); window.removeEventListener('storage',syncAttempt) }
   }, [accountId, purchases, offline, polzaRefresh])
@@ -250,6 +249,7 @@ function AccountVideo({offline,accountId,refresh}:VideoProps){
       nativeLoading:configLoading,nativeFailed:!configLoading && (!config || !!config.providerCataloguePending),
       locked:!!config?.modes?.[mode]?.some(entry=>entry.available===false && studioUpgradePlanLabel(entry.requiredPlans, entry.requiredPlanLabels)),
       retryNative:()=>{setConfigLoading(true);retryConfig(v=>v+1)},
+      refreshOffer:()=>{if (polzaQuote && accountId) setPolzaPriceOwner(accountId); setPolzaRefresh(n => n + 1)},
       studio:showStudio,choose:setStudio,current:clip.url}} refresh={refresh} preview={clip.show} beginPreview={clip.begin} kind="video"  textVideo={mode==='text_to_video'} frame={firstFrame} account={accountId} />}
     {history.some(item=>item.reviewRequired&&(clip.url||item!==selected))&&<p role="status">Есть запрос на проверке. Не запускайте его повторно до сверки списания.</p>}
     {!!models.length&&recovery&&<p role="status">{recovery}</p>}

@@ -1,0 +1,58 @@
+manifestVersion = 1
+id = "IZO-POLZA-TARIFF-016"
+baseSha = "d010fed60fb13822dbbb9b03c42ace097f61c7e1"
+goal = "Make per-model publication effective on explicitly selected customer plans, including Free."
+userOutcome = "Current offers are selectable after publication in the studio and chat on phone and desktop."
+beforeScenario = "Free cannot be selected, saved rows can have stale status and video refresh misses a separate offer."
+afterScenario = "Free can be granted and revoked. Quote, wallet, worker and sales checks remain in force. A rename alone no longer removes a model."
+nonGoals = ["Automatic access for existing rows", "Grant credits", "Enable workers, general video sales or new providers"]
+declaredFiles = [
+  "backend/app/services/polza_image_policy_admin.py",
+  "backend/app/services/polza_image_quote.py",
+  "backend/app/services/polza_media_access.py",
+  "backend/app/services/polza_retail_admin.py",
+  "backend/app/services/polza_studio.py",
+  "backend/app/services/polza_video_sale.py",
+  "backend/test_polza_chat_free.py",
+  "backend/test_polza_image_runtime.py",
+  "backend/test_polza_media_access.py",
+  "backend/test_polza_studio_rename.py",
+  "frontend/e2e-polza-batch.mjs",
+  "frontend/e2e-polza-video-refresh.mjs",
+  "frontend/e2e-studio-resilience.mjs",
+  "frontend/src/AdminPolzaImagePolicy.tsx",
+  "frontend/src/PolzaBatch.css",
+  "frontend/src/PolzaBatch.tsx",
+  "frontend/src/PolzaCatalogAccess.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/PolzaStudioAdmin.tsx",
+  "frontend/src/VideoStudio.tsx",
+  "frontend/src/adminPolza.css",
+  "frontend/src/adminPolzaCatalogMatrix.tsx",
+  "frontend/src/phone/features/video/PhoneVideoWorkspace.tsx",
+  "frontend/src/polzaBatchActions.ts",
+  "frontend/src/polzaRetailPolicy.ts",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/polzaImageOfferApi.ts",
+  "frontend/src/useStudioPolicy.ts",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = ["frontend/src/VideoStudio.tsx"]
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 22
+maxChangedLines = 850
+acceptance = [
+  "Selected Free users see published models. Other grants are preserved, and missing grants block delivery",
+  "A disabled service and stale economic terms never become generation permission",
+  "Fake-provider admission, idempotency, ledger and insufficient balance checks pass without production charges",
+  "Desktop and phone recover the direct video offer after an error and retain the draft",
+]
+requiredEvidence = ["Temporary SQLite integration tests", "Synthetic browser checks", "Full exact-head CI and diff review"]
+targetedTests = ["backend/test_polza_chat_free.py","backend/test_polza_image_runtime.py","backend/test_polza_media_access.py","backend/test_polza_studio_rename.py","frontend/e2e-polza-batch.mjs","frontend/e2e-polza-video-refresh.mjs","frontend/e2e-studio-resilience.mjs"]
+fileGrowthExpectations = ["No growth of the desktop video host. Additional checks live in focused test files."]
+forbiddenOperations = ["deployment", "paid-provider-call", "production-data-migration", "change-network"]
+rollbackBoundary = "Remove explicit Free grants through admin controls before reverting the release. Old readers do not accept Free grants. No schema change."

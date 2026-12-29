@@ -13,11 +13,11 @@ from .polza_video_offer import (
     ASPECT, MAX_AGE, PROVIDER, RESOLUTION, SECONDS, SMOKE_SUPPLIER_CAP_RUB, UPSTREAM,
     ExactVideoQuote, UnsupportedOffer, quote,
 )
+from .polza_media_access import PLANS
 from .polza_video_studio import MODEL, Sale
 
 OBSERVED_FIELD = "izoBoundedVideoPricingV1"
 POLICY_KEY = "polza_video_retail_v1"
-PLANS = ("mini","plus","pro","business")
 PRICE = re.compile(r"(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,8})?\Z")
 POLICY_DEFAULT = {"enabled":False,"plans":[],"retailRub":"","creditRub":"","supplierCapRub":""}
 

@@ -30,5 +30,5 @@
 .polza-admin .polza-matrix .pz-tier-name{display:block}
 .polza-admin .polza-matrix tr:has(.pz-tier-name) .api-enabled:before{content:"Показ ";font-size:13px}
 .polza-admin .polza-matrix tr:has(.pz-tier-name)>td[role=status]{grid-column:1/-1}
-.polza-admin .polza-matrix .tier-checks:has(.pz-tier-name){grid-template-columns:repeat(4,1fr)}
+.polza-admin .polza-matrix .tier-checks:has(.pz-tier-name){grid-template-columns:repeat(3,minmax(0,1fr))}
 }

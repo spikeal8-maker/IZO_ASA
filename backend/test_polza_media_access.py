@@ -25,7 +25,7 @@ def test_existing_publication_to_admin_result_and_role_revocation(studio):
     account("admin", "free")
     with client() as c:
         assert not c.get(BASE + "/offers").json()["items"]
-        publish(c, list(PLANS))
+        publish(c, [p for p in PLANS if p != "free"])
         offer, = c.get(BASE + "/offers").json()["items"]
         assert offer["model"] == MODEL and offer["tokens"] == 6
         body = dict(model=MODEL, quote=offer["quote"], prompt="Cup")
@@ -55,8 +55,9 @@ def test_role_never_comes_from_a_tariff_name(studio, role, plan, expected):
         assert audiences(conn, "missing") == ()
 
 
-def test_native_video_admin_uses_same_release_and_price_checks(studio, monkeypatch):
-    account("admin", "free")
+@pytest.mark.parametrize("role,target", [("admin", "pro"), ("user", "free")])
+def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, role, target):
+    account(role, "free")
     monkeypatch.setenv(video.ENABLE, "1")
     monkeypatch.setenv(video.ENV, video.SOCKET)
     monkeypatch.setattr(video, "_socket_ready", lambda: True)
@@ -66,7 +67,7 @@ def test_native_video_admin_uses_same_release_and_price_checks(studio, monkeypat
     with closing(main.db()) as conn, conn:
         catalog.save_refreshed(conn, [{"id": sale.MODEL, "modelType": "video",
                                      sale.OBSERVED_FIELD: profile}], now=NOW)
-        policy = dict(enabled=True, plans=["pro"], retailRub="5", creditRub="0.4", supplierCapRub="3.5")
+        policy = dict(enabled=True, plans=[target], retailRub="5", creditRub="0.4", supplierCapRub="3.5")
         sale.write_policy(conn, sale.read_policy(conn)[0], policy, now_iso=NOW, audit=lambda _: None)
         monkeypatch.setenv(video.SALES, "0")
         assert video.resolve_sale(conn, "A") is None
@@ -76,3 +77,27 @@ def test_native_video_admin_uses_same_release_and_price_checks(studio, monkeypat
         monkeypatch.setattr(video, "_socket_ready", lambda: False)
         assert video.resolve_sale(conn, "A") is None
     assert counts() == (0, 0, 100)
+
+
+def test_free_publication_and_revocation_with_independent_wallet(studio):
+    client, _, fake = studio
+    account("user", "free")
+    with client() as c:
+        publish(c, ["plus"])
+        assert not c.get(BASE + "/offers").json()["items"]
+        publish(c, ["free", "plus"])
+        offer, = c.get(BASE + "/offers").json()["items"]
+        body = dict(model=MODEL, quote=offer["quote"], prompt="Cup")
+        publish(c, ["plus"])
+        assert c.post(BASE + "/generate", json=body).status_code == 403
+        publish(c, ["free", "plus"])
+        with closing(main.db()) as conn, conn:
+            conn.execute("UPDATE users SET token_balance=0 WHERE id='A'")
+        assert c.post(BASE + "/generate", json=body).status_code == 402
+        assert counts() == (0, 0, 0) and fake.sends == 0
+        with closing(main.db()) as conn, conn:
+            conn.execute("UPDATE users SET token_balance=100 WHERE id='A'")
+        result = c.post(BASE + "/generate", json=body)
+        assert result.status_code == 200
+        assert c.post(BASE + "/generate", json=body).json()["id"] == result.json()["id"]
+    assert fake.sends == 1 and counts() == (1, 1, 94)

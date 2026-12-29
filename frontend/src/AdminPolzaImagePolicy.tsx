@@ -5,7 +5,7 @@ import { adminFetch } from './adminApi'
 import { parseRubScaled, providerRubLabel, type CatalogBusinessRow } from './polzaCatalogBusiness.ts'
 import { formatRubTwoDecimals, parseMarginPercent, proposedKopecks, suggestedKopeckLabel } from './polzaAdminQuote.ts'
 
-const tiers = [['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
+const tiers = [['free','Free'],['mini','Мини'],['plus','Плюс'],['pro','Про'],['business','Бизнес']] as const
 type Tier = typeof tiers[number][0]
 type Policy = {enabled: boolean; plans: Tier[]; retailRub: string; supplierCapRub?: string}
 type State = {revision: string; policy: Policy; model: string; supplierRub?: string | null; maximumKnownRub?: string | null; routeReady?: boolean; runtimeState?: string}
