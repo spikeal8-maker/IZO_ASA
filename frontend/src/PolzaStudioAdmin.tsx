@@ -10,8 +10,9 @@ export function StudioPolicyRow({entry,model,name,runtime,busy,reload,rates,sele
   rates:ReactNode; selection?:{enabled:boolean;plans:string[]}; onDirty:(id:string,dirty:boolean)=>void
   entry:Entry; model:string; name:string; runtime:string; busy:boolean; reload:(model:string,entry?:Entry)=>void | Promise<number>
 }) {
-  const [draft,setDraft] = useState(entry)
-  useEffect(()=>setDraft(entry),[entry])
+  const [edit,setEdit] = useState<{base:Entry; draft:Entry} | null>(null)
+  const draft = edit?.base===entry ? edit.draft : entry
+  const setDraft = (next:Entry) => setEdit({base:entry,draft:next})
   const [message,setMessage] = useState('')
   const [saving,setSaving] = useState(false)
   const price = entry.quote

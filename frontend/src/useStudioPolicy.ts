@@ -61,7 +61,7 @@ export function useStudioPolicy(revision: number, margin?: number) {
     return limited
   }
   useEffect(() => {
-    generation.current++
+    const active = ++generation.current
     const controller = new AbortController()
     const timer=window.setTimeout(()=>{controller.abort();setFailure(key)},40000)
     void adminFetch(endpoint, {signal: controller.signal, cache:'no-store'}).then(async response => {
@@ -72,7 +72,7 @@ export function useStudioPolicy(revision: number, margin?: number) {
       if (!controller.signal.aborted){setFailure('');setSnapshot({key,data})}
     }).catch(() => {if(!controller.signal.aborted)setFailure(key)})
       .finally(()=>clearTimeout(timer))
-    return () => {generation.current++;clearTimeout(timer);controller.abort()}
+    return () => {generation.current=active+1;clearTimeout(timer);controller.abort()}
   }, [key])
   return {verify,failed:failure===key,data: snapshot?.key === key ? snapshot.data : null, reload: (model:string,entry?:Entry) => {
     if (!entry) {setAttempt(n => n+1);return}
