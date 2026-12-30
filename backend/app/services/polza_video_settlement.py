@@ -181,7 +181,7 @@ async def tick(connect, owner, job, *, media, directory: Path, evict):
         if marked_id is not None:
             status = await media.poll(marked_id)
         else:
-            status = await media.submit(record.prompt)
+            status = await media.submit(record.prompt, cap=record.quote.clip_rub)
             if not remember_supplier_id(connect,record.owned,grant=grant,supplier_id=status.id):
                 return "unknown_hold"
     except (MediaContractError, sqlite3.Error):

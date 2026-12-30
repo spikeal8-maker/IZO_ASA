@@ -175,6 +175,32 @@ def compile_profile(record):
     return profile,format(cap,"f")
 
 
+def _verified_video_rate(pricing, profile):
+    """Additional evidence for refreshing an existing publication, outside the wire profile."""
+    keys = set(pricing)
+    if keys not in ({"currency", "tiers"}, {"currency", "tiers", "unitParam"}):
+        return False
+    if "unitParam" in pricing and pricing["unitParam"] != "duration":
+        return False
+    defaults = profile["defaults"]
+    if (pricing["currency"] != "RUB" or not isinstance(pricing["tiers"], list)
+            or not re.fullmatch(r"[1-9][0-9]?", str(defaults.get("duration")))
+            or not defaults.get("resolution")):
+        return False
+    seen = set()
+    for tier in pricing["tiers"]:
+        # compile_profile has validated the amounts, input count and price specificity.
+        conditions = tuple(sorted(tier["conditions"]))
+        names = {term.partition("=")[0] for term in conditions}
+        if (len(names) != len(conditions) or conditions in seen
+                or not names <= {"duration", "resolution", "has_video"}
+                or any(not re.fullmatch(r"(?:resolution=[0-9]+[pk]|duration=[1-9][0-9]?|has_video=true|has_video=false)", term)
+                       for term in conditions)):
+            return False
+        seen.add(conditions)
+    return () in seen
+
+
 def extend(raw, rows):
     index={}
     for item in raw.get("data",raw.get("models",[])):
@@ -190,6 +216,8 @@ def extend(raw, rows):
             if item["type"]!=row["modelType"] or row["id"]!="polza:"+key:
                 continue
             row["studioInput"],row["studioCostRub"]=compile_profile(item)
+            if item["type"] == "video" and _verified_video_rate(item["top_provider"]["pricing"], row["studioInput"]):
+                row["studioVideoRateVerified"] = True
         except (TypeError,KeyError,IndexError,AttributeError,ArithmeticError,ValueError):
             continue
     return rows

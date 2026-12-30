@@ -1,0 +1,27 @@
+manifestVersion = 1
+id = "IZO-POLZA-VIDEO-019"
+baseSha = "3f82b896be413c4769633b33277dad8cb13ce3f0"
+goal = "Restore already published text and frame video models with confirmed RUB prices and the configured margin."
+userOutcome = "Users on selected plans can choose the eight configured video models in both supported modes."
+beforeScenario = "Video sales were off and two published profiles had moved to falai with a different price."
+afterScenario = "Require both live handlers, a fresh quote and the same grants. Accept only equivalent duration and parameters for the two reviewed Wan routes. Cap direct submission at the quoted cost."
+nonGoals = ["New tariff grants", "Live paid test", "Changing keys, networks or storage", "New input modes"]
+declaredFiles = ["backend/app/services/polza_auto_prices.py","backend/app/services/polza_profiles.py","backend/app/services/polza_studio.py","backend/app/services/polza_catalog_supplier_rates.py","backend/app/services/polza_video_offer.py","backend/app/services/polza_video_sale.py","backend/app/services/polza_video_settlement.py","backend/app/integrations/polza_video_uds.py","ops/docker/dev/polza_video_relay.py","backend/test_polza_catalog_supplier_rates.py","backend/test_polza_video_runtime.py","backend/test_polza_video_receipt_reporting.py","backend/test_polza_video_reprice.py"]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = []
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 9
+maxChangedLines = 490
+acceptance = [
+ "Reprice at the configured target margin only with confirmed costs and unchanged user-facing options",
+ "Check staff publication, account offers, blocked plans, stale quotes, direct and frame mode readiness",
+ "The backend and the isolated video relay enforce the same admitted supplier maximum without changing the historical job identity",
+]
+requiredEvidence = ["Disposable database, fake transport and CI on the PR", "Read-only offers and intercepted browser requests after authorized publication"]
+targetedTests = ["backend/test_polza_video_reprice.py","backend/test_polza_video_runtime.py","backend/test_polza_profiles.py","backend/test_polza_video_offer.py","backend/test_polza_auto_prices.py"]
+fileGrowthExpectations = ["Keep pricing in services. Change the private relay and client together to enforce the lower job-specific cap."]
+forbiddenOperations = ["paid-provider-test", "production-data-migration", "change-network"]
+rollbackBoundary = "Disable the video sales gates and restore previous application and relay definitions together after queue checks. No schema or policy rewrites."

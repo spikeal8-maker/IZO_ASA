@@ -26,16 +26,36 @@ def sale(cost, bps, precision):
     return (cost * 10000 / (10000 - bps)).quantize(Decimal(precision), rounding=ROUND_CEILING)
 
 
-def studio_current(model, previous, quote):
+def _same_video(model, old, current):
+    if (current.get("operation") != "video" or current.get("uploads") != []
+            or current.get("frame") is not True or current.get("prompt") is not True):
+        return False
+    # Compare canonical JSON to distinguish booleans from numeric parameters.
+    before = {k: v for k, v in old.items() if k != "rateHash"}
+    after = {k: v for k, v in current.items() if k != "rateHash"}
+    if (model in ("alibaba/wan-3.0", "alibaba/wan-3.0-prime")
+            and before.get("route") in ("Alibaba", "openrouter") and after.get("route") == "falai"
+            and before.get("defaults") == {"aspect_ratio": "16:9", "duration": "2", "resolution": "480p"}):
+        before = before | {"route": "falai", "defaults": before["defaults"] | {"duration": 2}}
+    return studio.digest(before) == studio.digest(after)
+
+
+def studio_current(model, previous, quote, *, verified_video=False):
     saved = previous.get("quote")
     plans = previous.get("plans")
     return bool(enabled() and quote and previous.get("enabled") is True
                 and isinstance(plans, list) and plans and all(plan in studio.PLANS for plan in plans)
                 and isinstance(saved, dict) and saved.get("model") == model == quote["model"]
-                and saved.get("kind") == quote["kind"] and quote["kind"] in (
-                    "image", "3d", "chat", "tts", "stt", "music", "classification", "embedding")
-                and isinstance(saved.get("profile"), dict)
-                and _same_inputs(saved["profile"], quote["profile"]))
+                and saved.get("kind") == quote["kind"] and isinstance(saved.get("profile"), dict)
+                and isinstance(quote.get("profile"), dict)
+                and _compatible(model, quote["kind"], saved["profile"], quote["profile"], verified_video))
+
+
+def _compatible(model, kind, old, current, verified_video):
+    if kind == "video":
+        return (verified_video and studio.independent_video() and _same_video(model, old, current))
+    return (kind in ("image", "3d", "chat", "tts", "stt", "music", "classification", "embedding")
+            and _same_inputs(old, current))
 
 
 def _same_inputs(old, current):

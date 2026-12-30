@@ -71,8 +71,12 @@ def validate_body(raw: bytes) -> None:
     if not isinstance(root, dict) or set(root) != {"model", "input", "async", "provider"} or root["async"] is not True:
         raise ValueError("bad shape")
     provider = root["provider"]
-    if (provider != PROFILE_PROVIDER or provider["allow_fallbacks"] is not False
-            or type(provider["max_price"]["request"]) is not Decimal):
+    if not isinstance(provider, dict) or not isinstance(provider.get("max_price"), dict):
+        raise ValueError("bad provider profile")
+    cap = provider["max_price"].get("request")
+    if (type(cap) is not Decimal or not cap.is_finite() or not 0 < cap <= PROFILE_PROVIDER["max_price"]["request"]
+            or cap.as_tuple().exponent < -8 or provider.get("allow_fallbacks") is not False
+            or provider != {**PROFILE_PROVIDER, "max_price": {"request": cap}}):
         raise ValueError("bad provider profile")
     inp = root["input"]
     if (root["model"] != MODEL or not isinstance(inp, dict)

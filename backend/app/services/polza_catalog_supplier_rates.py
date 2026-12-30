@@ -7,7 +7,7 @@ from decimal import Decimal
 from ..integrations.polza import _rub_amount
 
 # Increment when new catalogue-only observation fields must be populated promptly.
-OBSERVATION_VERSION = 3
+OBSERVATION_VERSION = 4
 
 _FIELDS = ("prompt_per_million", "completion_per_million", "image_input_per_million",
            "image_output_per_million", "audio_per_million", "internal_reasoning_per_million",

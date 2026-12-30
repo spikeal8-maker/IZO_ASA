@@ -134,7 +134,8 @@ def _native_observed(owner, supplier_id, job_dir, cost="1.62"):
     status = VideoStatus(supplier_id, "completed", Decimal(cost), "https://s3.polza.ai/f/fixture/out.mp4")
     media = Media(status, store_error=MediaContractError("VIDEO_ARTIFACT_UNAVAILABLE"))
 
-    async def submit(prompt):
+    async def submit(prompt, *, cap):
+        assert cap == Decimal("2")
         return status
 
     media.submit = submit  # first dispatch is granted by the tick itself
