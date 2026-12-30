@@ -1200,7 +1200,7 @@ def create_phone_chat_router(deps: PhoneChatDependencies) -> APIRouter:
             })
         if deps.connect_db is not None and deps.polza_api_key is not None and config.get("enabled") is not False:
             with deps.connect_db() as conn:
-                polza_models = polza_text_route.polza_chat_models(conn, plan, customer_plans=customer_plans)
+                polza_models = polza_text_route.polza_chat_models(conn, plan, customer_plans=customer_plans, system_prompt=_system_prompt(config))
             if polza_models:
                 ready_key, pending_polza = await _healthy_polza_key(request, deps)
                 models_pending = models_pending or pending_polza

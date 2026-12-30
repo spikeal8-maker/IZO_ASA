@@ -32,16 +32,13 @@ def _bounded_cap(value: Any, ceiling: int) -> int | None:
     return value if type(value) is int and 1 <= value <= ceiling else None
 
 
-def polza_retail_entry(conn: sqlite3.Connection, public_model_id: str, plan: str) -> dict[str, Any] | None:
+def polza_retail_entry(conn: sqlite3.Connection, public_model_id: str, plan: str, *, projection=None) -> dict[str, Any] | None:
     """Read only an enabled rule explicitly granting this plan."""
-    row = conn.execute(
-        "SELECT value_json FROM admin_settings WHERE key = ?", (POLZA_RETAIL_SETTINGS_KEY,)
-    ).fetchone()
-    if row is None:
-        return None
     try:
-        document = json.loads(row[0])
-    except (TypeError, ValueError):
+        _, document, accepted = projection or polza_retail_admin.price_projection(conn)
+    except (polza_retail_admin.PolzaRetailAdminError, polza_catalog.PolzaCatalogError):
+        return None
+    if accepted is not None and public_model_id not in accepted:
         return None
     entry = document.get(str(public_model_id)) if isinstance(document, dict) else None
     if not isinstance(entry, dict) or entry.get("enabled") is not True:
@@ -80,14 +77,14 @@ def polza_catalog_row(conn: sqlite3.Connection, public_model_id: str) -> dict[st
     return None
 
 
-def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str, *, row=None) -> dict[str, Any] | None:
+def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str, *, row=None, projection=None) -> dict[str, Any] | None:
     """Resolve the same verified quote for listing and execution."""
     try:
         if polza_public_model_id(public_model_id) != public_model_id:
             return None
     except ValueError:
         return None
-    entry = polza_retail_entry(conn, public_model_id, plan)
+    entry = polza_retail_entry(conn, public_model_id, plan, projection=projection)
     if entry is None:
         return None
     catalog_row = row if row is not None else polza_catalog_row(conn, public_model_id)
@@ -108,16 +105,17 @@ def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str,
     return {"entry": entry, "catalog_row": catalog_row, "quote": quote}
 
 
-def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tuple[str, ...] = (), system_prompt: str = "") -> list[dict[str, Any]]:
     try:
         state = polza_catalog.catalog_state(conn)
         rows = state["rows"] if state["lastError"] is None else []
     except polza_catalog.PolzaCatalogError:
         return []
     try:
-        _revision, rules = polza_retail_admin.read_retail(conn) if customer_plans else (None, {})
-    except polza_retail_admin.PolzaRetailAdminError:
-        rules = {}
+        projection = polza_retail_admin.price_projection(conn)
+        rules = projection[1] if customer_plans else {}
+    except (polza_retail_admin.PolzaRetailAdminError, polza_catalog.PolzaCatalogError):
+        return []
     models = []
     for row in rows:
         model_id = row["id"]
@@ -126,10 +124,14 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tu
         if required_plans and rule.get("enabled") is not True:
             continue
         locked = bool(required_plans and plan not in rule.get("plans", []))
-        result = polza_entitlement(conn, model_id, required_plans[0] if locked else plan, row=row)
+        result = polza_entitlement(conn, model_id, required_plans[0] if locked else plan, row=row, projection=projection)
         if result is None:
             continue
         entry, quote = result["entry"], result["quote"]
+        if projection[2] is not None and quote.max_input_tokens < polza_input_token_ceiling(
+            [{"content": system_prompt}, {"content": "Я"}]
+        ):
+            continue
         input_credits = quote.retail_in_rub / quote.credit_rub
         output_credits = quote.retail_out_rub / quote.credit_rub
         guide = (f"{input_credits:.8g} осн. / 1 млн входных; {output_credits:.8g} осн. / 1 млн выходных. "

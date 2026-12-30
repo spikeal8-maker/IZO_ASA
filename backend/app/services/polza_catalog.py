@@ -135,6 +135,9 @@ async def fetch_private_catalog(
     from .polza_video_sale import enrich_catalog
     from .polza_catalog_supplier_rates import with_catalog_supplier_rates
     from .polza_studio import enrich
+    from . import polza_auto_prices as auto
+    if auto.enabled():
+        rows = auto.unambiguous(parsed, rows)
     return enrich(parsed, with_catalog_supplier_rates(parsed, enrich_catalog(parsed, rows)))
 
 

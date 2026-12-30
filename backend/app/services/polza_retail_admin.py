@@ -121,7 +121,7 @@ def _revision_hash(doc):
     return hashlib.sha256(_canonical_json(doc).encode("utf-8")).hexdigest()
 
 
-def read_retail(conn: Connection):
+def _read_saved(conn: Connection):
     row = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (RETAIL_SETTINGS_KEY,)).fetchone()
     try:
         doc = json.loads(row[0]) if row is not None else {}
@@ -133,6 +133,20 @@ def read_retail(conn: Connection):
     except (ValueError, TypeError, RecursionError, PolzaRetailAdminError):
         raise PolzaRetailAdminError("POLZA_RETAIL_CORRUPT", status_code=503) from None
     return _revision_hash(doc), doc
+
+
+def price_projection(conn: Connection):
+    from . import polza_auto_prices as auto
+    rev, rows = _read_saved(conn)
+    if not (catalog_chat_enabled() and auto.enabled()):
+        return rev, rows, None
+    effective, accepted = auto.effective_chat(conn, rows)
+    return _revision_hash([rev, effective, sorted(accepted)]), effective, accepted
+
+
+def read_retail(conn: Connection):
+    rev, rows, _ = price_projection(conn)
+    return rev, rows
 
 
 def _expand_quick_entry(entry, existing, economy):
@@ -161,12 +175,14 @@ def _expand_quick_entry(entry, existing, economy):
 
 
 def write_retail(conn: Connection, *, revision, model_id, entry, actor, request, record_audit_fn, economy=None):
-    current, rows = read_retail(conn)
+    current, displayed = read_retail(conn)
+    # Never persist derived prices for other models when one row is edited.
+    _, rows = _read_saved(conn)
     if revision != current:
         raise PolzaRetailAdminError("POLZA_RETAIL_STALE", status_code=409)
     model_id = _canonical_model(model_id)
     if isinstance(entry, dict) and set(entry) == {"enabled", "plans", "retailInRub", "retailOutRub"}:
-        entry = _expand_quick_entry(entry, rows.get(model_id), economy)
+        entry = _expand_quick_entry(entry, displayed.get(model_id), economy)
     entry = _validated_entry(entry)
     if entry["enabled"]:
         if not catalog_chat_enabled() and not relay_model_allowed(model_id):
@@ -194,4 +210,4 @@ def write_retail(conn: Connection, *, revision, model_id, entry, actor, request,
         entity_type="provider_config", entity_id="polza",
         after={"modelId": model_id, "enabled": entry["enabled"], "plans": entry["plans"]}, request=request,
     )
-    return _revision_hash(rows), rows
+    return read_retail(conn)
