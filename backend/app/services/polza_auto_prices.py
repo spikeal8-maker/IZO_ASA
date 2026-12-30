@@ -34,7 +34,16 @@ def studio_current(model, previous, quote):
                 and isinstance(saved, dict) and saved.get("model") == model == quote["model"]
                 and saved.get("kind") == quote["kind"] and quote["kind"] in (
                     "image", "3d", "chat", "tts", "stt", "music", "classification", "embedding")
-                and isinstance(saved.get("profile"), dict))
+                and isinstance(saved.get("profile"), dict)
+                and _same_inputs(saved["profile"], quote["profile"]))
+
+
+def _same_inputs(old, current):
+    # Only the supplier route, validated defaults and rate fingerprint can
+    # move. A change to input limits, modality or uploads needs new approval.
+    ignored = {"rateHash", "route", "defaults"}
+    return ({k: v for k, v in old.items() if k not in ignored}
+            == {k: v for k, v in current.items() if k not in ignored})
 
 
 def _from_studio(policy, model):
@@ -65,6 +74,8 @@ def _priced(row, entry, bps):
     budget = credit * entry["maxReserveMilli"] * 1000 - outgoing * entry["maxOutputTokens"]
     if incoming > 0:
         result["maxInputTokens"] = min(entry["maxInputTokens"], int(budget // incoming))
+    if result["maxInputTokens"] < 512:
+        raise ValueError("insufficient input budget")
     return retail._validated_entry(result)
 
 
@@ -113,3 +124,15 @@ def direct_chat_models(conn, policies):
         if previous.get("kind") == "chat" and "polza:" + model in direct:
             migrated.add(model)
     return migrated
+
+
+def unambiguous(payload, rows):
+    """The normalizer keeps the first id. Exclude conflicting raw duplicates."""
+    original, conflicts = {}, set()
+    for entry in payload.get("data", payload.get("models", [])):
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            continue
+        model = entry["id"].removeprefix("polza:")
+        if original.setdefault(model, entry) != entry:
+            conflicts.add(model)
+    return [row for row in rows if row["upstreamId"] not in conflicts]

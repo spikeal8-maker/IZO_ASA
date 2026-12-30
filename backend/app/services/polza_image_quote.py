@@ -86,7 +86,7 @@ def current_image_prices(conn, policy, supplier):
     from . import polza_auto_prices as auto
     retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))
     if auto.enabled():
-        retail = max(cap, _amount(format(auto.sale(supplier, auto.margin(conn), "0.01"), "f")))
+        retail = _amount(format(auto.sale(supplier, auto.margin(conn), "0.01"), "f"))
     return retail, credit, cap
 
 

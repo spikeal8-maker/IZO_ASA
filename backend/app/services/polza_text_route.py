@@ -105,7 +105,7 @@ def polza_entitlement(conn: sqlite3.Connection, public_model_id: str, plan: str,
     return {"entry": entry, "catalog_row": catalog_row, "quote": quote}
 
 
-def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tuple[str, ...] = (), system_prompt: str = "") -> list[dict[str, Any]]:
     try:
         state = polza_catalog.catalog_state(conn)
         rows = state["rows"] if state["lastError"] is None else []
@@ -128,6 +128,10 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tu
         if result is None:
             continue
         entry, quote = result["entry"], result["quote"]
+        if projection[2] is not None and quote.max_input_tokens < polza_input_token_ceiling(
+            [{"content": system_prompt}, {"content": "Я"}]
+        ):
+            continue
         input_credits = quote.retail_in_rub / quote.credit_rub
         output_credits = quote.retail_out_rub / quote.credit_rub
         guide = (f"{input_credits:.8g} осн. / 1 млн входных; {output_credits:.8g} осн. / 1 млн выходных. "

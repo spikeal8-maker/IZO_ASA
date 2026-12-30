@@ -59,7 +59,7 @@ def read_policy(conn: Connection, *, model_id: str = quotes.MODEL_ID) -> dict:
         try:
             supplier, _, _ = quotes.supplier_image_quote(conn, model_id=model_id)
             price, _, cap = quotes.current_image_prices(conn, data, supplier)
-            if supplier <= cap <= price:
+            if supplier <= cap:
                 data["retailRub"] = format(price.normalize(), "f")
                 raw += "|" + data["retailRub"]
         except (ValueError, PolzaCatalogError):
@@ -85,7 +85,15 @@ def save_policy(conn: Connection, payload: object, *, now_iso: str, audit: Calla
     previous = read_policy(conn, model_id=model_id)
     if payload["revision"] != previous["revision"]:
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_STALE", status_code=409)
-    policy = _policy(payload["policy"])
+    raw_policy = payload["policy"]
+    from . import polza_auto_prices as auto
+    if auto.enabled() and previous["policy"]["enabled"] and isinstance(raw_policy, dict):
+        # A tariff-only edit must not persist the live price as a new manual
+        # price or reduce the owner's original supplier cap on a price drop.
+        if all(raw_policy.get(k) == previous["policy"][k] for k in _FIELDS):
+            stored = conn.execute("SELECT value_json FROM admin_settings WHERE key=?", (key,)).fetchone()
+            raw_policy = {**raw_policy, "retailRub": json.loads(stored[0])["retailRub"]}
+    policy = _policy(raw_policy)
     conn.execute("SAVEPOINT image_policy_admin")
     try:
         frozen = json.dumps(policy, ensure_ascii=True, separators=(",", ":"), sort_keys=True)

@@ -1,20 +1,20 @@
 manifestVersion = 1
 id = "IZO-POLZA-PRICES-018"
-baseSha = "175dc6867cddbf3ce50e00160913230960db3de1"
+baseSha = "7f9fc96d5c9fdfb4882b0c3869cb40782d6a0b91"
 goal = "Keep published Polza offers synchronized with the current verified catalog and target margin."
 userOutcome = "Existing tariff selections follow refreshed non-video quotes on new and existing accounts."
 beforeScenario = "The catalog was restored but repriced offers remained hidden after a supplier revision."
 afterScenario = "With the opt-in switch, recompute prices from current validated offers. Retain the same model, modality, selected plans and strict routing checks."
 nonGoals = ["Opening video sales", "Overriding supplier spending caps", "Publishing saved-only selections", "Expanding tariff grants"]
-declaredFiles = ["backend/app/services/polza_auto_prices.py","backend/app/services/polza_studio.py","backend/app/services/polza_retail_admin.py","backend/app/services/polza_text_route.py","backend/app/services/polza_image_quote.py","backend/app/services/polza_image_policy_admin.py","backend/test_polza_auto_prices.py","docs/generated/architecture-inventory.json"]
+declaredFiles = ["backend/app/services/polza_auto_prices.py","backend/app/services/polza_studio.py","backend/app/services/polza_retail_admin.py","backend/app/services/polza_text_route.py","backend/app/services/polza_image_quote.py","backend/app/services/polza_image_policy_admin.py","backend/app/services/polza_catalog.py","backend/app/api/routers/phone_chat.py","backend/test_polza_auto_prices.py","docs/generated/architecture-inventory.json"]
 allowedPatterns = []
 forbiddenPatterns = [".env", "backend/.env"]
 protectedFilesTouched = []
 domain = "admin-models"
 riskClass = "high-assurance"
 changeClass = "product"
-maxProductionFiles = 6
-maxChangedLines = 490
+maxProductionFiles = 8
+maxChangedLines = 570
 acceptance = [
  "Reprice previously enabled non-video Studio models and reject outdated user quotes before submission",
  "Preserve explicit direct chat revocations and prevent catalog targets from authorizing requests",

@@ -45,9 +45,10 @@ def test_repricing_changes_offer_not_plan_or_stored_limit(published):
     smaller = chat.polza_entitlement(db, MODEL_ID, "mini")["entry"]
     assert 0 < smaller["max_input_tokens"] < 1000
     assert smaller["max_reserve_milli"] == 10000
+    assert not chat.polza_chat_models(db, "mini", system_prompt="Я" * 1000)
 
 
-@pytest.mark.parametrize("reason", ["conditional", "old", "duplicate", "missing", "overspend"])
+@pytest.mark.parametrize("reason", ["conditional", "old", "duplicate", "missing", "overspend", "too_small"])
 def test_unconfirmed_rates_never_issue_offers(published, reason):
     db, row = published
     at = NOW
@@ -55,6 +56,8 @@ def test_unconfirmed_rates_never_issue_offers(published, reason):
         at = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
     if reason == "conditional":
         row["pricingConditional"] = True
+    if reason == "too_small":
+        row["inputPerMillionRub"] = "30000"
     if reason == "overspend":
         row["outputPerMillionRub"] = "5000000"
     if reason == "missing":
@@ -106,7 +109,42 @@ def test_image_retail_respects_existing_supplier_limit(published):
     catalog.save_refreshed(db, [row], now=NOW)
     assert images.quote_image(db, plan="mini").tokens == 3
     assert image_admin.read_policy(db)["policy"]["retailRub"] == "6"
+    unit["amount"] = "1"
+    catalog.save_refreshed(db, [row], now=NOW)
+    assert images.quote_image(db, plan="mini").tokens == 1
+    current = image_admin.read_policy(db)
+    assert current["policy"]["retailRub"] == "1.67"
+    image_admin.save_policy(db, {"policy": current["policy"], "revision": current["revision"]},
+                            now_iso=NOW, audit=lambda _: None)
     unit["amount"] = "4.01"
     catalog.save_refreshed(db, [row], now=NOW)
     with pytest.raises(ValueError, match="ABOVE_CONFIGURED_PRICE"):
         images.quote_image(db, plan="mini")
+
+
+def test_catalog_import_discards_conflicting_duplicate_ids(monkeypatch):
+    import asyncio
+    import httpx
+
+    monkeypatch.setenv("IZO_POLZA_REFRESH_PUBLISHED_PRICES", "1")
+    rows = [{"id": name, "name": name, "pricing": {"currency": "RUB", "prompt_per_million": price}}
+            for name, price in (("x/alpha", 1), ("x/alpha", 2), ("x/beta", 2))]
+
+    def reply(_request):
+        return httpx.Response(200, json={"data": rows})
+
+    result = asyncio.run(catalog.fetch_private_catalog(transport=httpx.MockTransport(reply)))
+    assert [r["upstreamId"] for r in result] == ["x/beta"]
+
+
+def test_new_input_requirements_need_new_approval(studio, monkeypatch):
+    monkeypatch.setenv("IZO_POLZA_REFRESH_PUBLISHED_PRICES", "1")
+    client, _, fake = studio
+    with client() as c:
+        enable(c)
+        rows = catalog_rows()
+        rows[0]["studioInput"]["limit"] = 512
+        with closing(main.db()) as db, db:
+            catalog.save_refreshed(db, rows, now=NOW)
+        assert not c.get(BASE + "/offers").json()["items"]
+    assert fake.sends == 0
