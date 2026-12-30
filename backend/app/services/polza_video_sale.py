@@ -94,9 +94,14 @@ def clean_policy(raw):
     return result
 
 
+def _automatic():
+    from . import polza_auto_prices as auto
+    return auto.enabled() and auto.studio.independent_video()
+
+
 def _effective_policy(conn, policy, seen):
     from . import polza_auto_prices as auto
-    if not (policy["enabled"] and auto.enabled() and auto.studio.independent_video()):
+    if not policy["enabled"] or not _automatic():
         return policy
     # Keep the operator's supplier ceiling and denomination. Never raise either.
     retail = auto.sale(seen.highest_known_clip_rub, auto.margin(conn), "0.01")
@@ -110,7 +115,7 @@ def read_policy(conn):
         raise ValueError("VIDEO_POLICY_INVALID")
     policy = clean_policy(json.loads(raw) if row else POLICY_DEFAULT)
     revision = sha256(raw.encode()).hexdigest()
-    if policy["enabled"]:
+    if policy["enabled"] and _automatic():
         try:
             policy = _effective_policy(conn, policy, confirmed_quote(conn))
         except (PolzaCatalogError, ValueError):
@@ -129,7 +134,8 @@ def local_sale(conn, plan, *, runtime_allow: bool, now=None) -> Sale | None:
         seen=confirmed_quote(conn,now=now)
         policy = _effective_policy(conn, policy, seen)
         retail, credit, cap=(_money(policy[k]) for k in ("retailRub","creditRub","supplierCapRub"))
-        if not seen.clip_rub <= seen.highest_known_clip_rub <= cap <= min(retail,SMOKE_SUPPLIER_CAP_RUB):
+        if (not seen.clip_rub <= seen.highest_known_clip_rub <= min(retail, cap)
+                or cap > SMOKE_SUPPLIER_CAP_RUB or (not _automatic() and cap > retail)):
             return None
         credits=int((retail/credit).to_integral_value(rounding=ROUND_CEILING))
         if not 1<=credits<=10000:

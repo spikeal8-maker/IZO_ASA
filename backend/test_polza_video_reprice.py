@@ -68,12 +68,15 @@ def test_repriced_wan(studio, prices, monkeypatch, model, origin, rate, retail, 
     assert fake.sends == 0 and counts() == (0, 0, 100)
 
 
-@pytest.mark.parametrize("variant", ["other-model", "other-route", "duration", "mixed", "override", "duplicate", "off"])
+@pytest.mark.parametrize("variant", [
+    "other-model", "other-route", "duration", "mixed", "override", "duplicate", "off",
+    "missing-unit", "no-resolution", "wrong-origin", "zero", "invalid",
+])
 def test_no_implicit_video_changes(studio, prices, monkeypatch, variant):
     client, _, fake = studio
     mid = "fixture/wan" if variant == "other-model" else "alibaba/wan-3.0"
     with client() as c:
-        publish(c, wan(mid, "Alibaba", "12", "2"))
+        publish(c, wan(mid, "openrouter" if variant == "wrong-origin" else "Alibaba", "12", "2"))
         current = wan(mid, "falai", "6", 2)
         top = current["top_provider"]
         if variant == "other-route":
@@ -86,6 +89,13 @@ def test_no_implicit_video_changes(studio, prices, monkeypatch, variant):
             top["pricing"]["overrides"] = [{"per_request": "25"}]
         if variant == "duplicate":
             top["pricing"]["tiers"].append(deepcopy(top["pricing"]["tiers"][-1]))
+        if variant == "missing-unit":
+            del top["pricing"]["unitParam"]
+        if variant == "no-resolution":
+            top["pricing"]["tiers"].pop()
+        if variant in ("zero", "invalid"):
+            top["pricing"]["tiers"].append(dict(conditions=["resolution=720p"],
+                                                   cost_rub="0" if variant == "zero" else "bad"))
         if variant == "off":
             monkeypatch.setenv("IZO_POLZA_REFRESH_PUBLISHED_PRICES", "0")
         refresh(current)
@@ -110,9 +120,16 @@ def test_native_retail_cap_and_revocation(prices):
         raised["top_provider"]["pricing"]["tiers"][0]["cost_rub"] = "3.10"
         observe(raised)
         assert sale.local_sale(db, "mini", runtime_allow=True) is None
-        for field in (["top_provider"], []):
+        reduced = deepcopy(MODEL)
+        for tier in reduced["top_provider"]["pricing"]["tiers"]:
+            tier["cost_rub"] = "1.50"
+        observe(reduced)
+        assert sale.local_sale(db, "mini", runtime_allow=True).retail_rub == Decimal("2.50")
+        db.execute("INSERT INTO admin_settings VALUES (?,?,?)", (policy.MARGIN, "0", NOW))
+        assert sale.local_sale(db, "mini", runtime_allow=True).retail_rub == Decimal("1.50")
+        for field in ("provider", "model"):
             blocked = deepcopy(MODEL)
-            (blocked["top_provider"] if field else blocked)["disabled"] = True
+            (blocked["top_provider"] if field == "provider" else blocked)["disabled"] = True
             observe(blocked)
             assert sale.local_sale(db, "mini", runtime_allow=True) is None
 

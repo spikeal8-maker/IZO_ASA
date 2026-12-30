@@ -189,7 +189,8 @@ def _verified_video_rate(pricing, profile):
         return False
     seen = set()
     for tier in pricing["tiers"]:
-        # compile_profile has validated the amounts, input count and price specificity.
+        if amount(tier["cost_rub"]) <= 0:
+            return False
         conditions = tuple(sorted(tier["conditions"]))
         names = {term.partition("=")[0] for term in conditions}
         if (len(names) != len(conditions) or conditions in seen
@@ -198,6 +199,9 @@ def _verified_video_rate(pricing, profile):
                        for term in conditions)):
             return False
         seen.add(conditions)
+    if profile["route"] == "falai":
+        return (pricing.get("unitParam") == "duration" and () in seen
+                and ("resolution=" + defaults["resolution"],) in seen)
     return () in seen
 
 

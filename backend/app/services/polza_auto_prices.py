@@ -33,8 +33,8 @@ def _same_video(model, old, current):
     # Compare canonical JSON to distinguish booleans from numeric parameters.
     before = {k: v for k, v in old.items() if k != "rateHash"}
     after = {k: v for k, v in current.items() if k != "rateHash"}
-    if (model in ("alibaba/wan-3.0", "alibaba/wan-3.0-prime")
-            and before.get("route") in ("Alibaba", "openrouter") and after.get("route") == "falai"
+    migrations = {"alibaba/wan-3.0": "Alibaba", "alibaba/wan-3.0-prime": "openrouter"}
+    if (model in migrations and before.get("route") == migrations[model] and after.get("route") == "falai"
             and before.get("defaults") == {"aspect_ratio": "16:9", "duration": "2", "resolution": "480p"}):
         before = before | {"route": "falai", "defaults": before["defaults"] | {"duration": 2}}
     return studio.digest(before) == studio.digest(after)
