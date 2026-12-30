@@ -51,7 +51,7 @@ class Media:
     async def poll(self, media_id):
         return self.status
 
-    async def submit(self, prompt):
+    async def submit(self, prompt, *, cap):
         pytest.fail("dispatch is not expected for an already dispatched job")
 
     async def store(self, status, quote, target):

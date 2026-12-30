@@ -72,9 +72,14 @@ class PrivateVideoMedia:
                 "VIDEO_SUBMIT_OUTCOME_UNKNOWN" if method == "POST" else "VIDEO_STATUS_UNAVAILABLE"
             ) from None
 
-    async def submit(self, prompt: str) -> VideoStatus:
-        """Caller must already own the single durable permit. Never retries."""
-        return await self._status("POST","",body=wire_body(prompt))
+    async def submit(self, prompt: str, *, cap: Decimal) -> VideoStatus:
+        """Send at most the admitted price, even if the supplier reprices mid-queue."""
+        body = wire_body(prompt)
+        ceiling = body["provider"]["max_price"]
+        if not (cap.is_finite() and 0 < cap <= Decimal(str(ceiling["request"])) and Decimal(str(float(cap))) == cap):
+            raise MediaContractError("VIDEO_PRICE_INVALID")
+        ceiling["request"] = float(cap)
+        return await self._status("POST","",body=body)
 
     async def poll(self, media_id: str) -> VideoStatus:
         expected = _media_id(media_id)

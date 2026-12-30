@@ -114,7 +114,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def prices(conn, economy):
+def prices(conn, economy, *, verified_videos=None):
     catalog = catalog_state(conn)
     try:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(catalog["fetchedAt"])
@@ -140,6 +140,8 @@ def prices(conn, economy):
         count = int((retail / credit).to_integral_value(rounding=ROUND_CEILING))
         if not 1 <= count <= 10000:
             continue
+        if verified_videos is not None and row.get("studioVideoRateVerified") is True:
+            verified_videos.add(model)
         result[model] = dict(model=model, name=row.get("name") or model, kind=row["modelType"], profile=row["studioInput"],
                              cost=format(cost, "f"), retail=format(retail, "f"), tokens=count,
                              credit=str(credit), margin=margin)
@@ -174,7 +176,8 @@ def blocked(quote):
 
 def admin_rows(conn, economy):
     from . import polza_auto_prices as auto
-    quotes = prices(conn, economy)
+    verified_videos = set()
+    quotes = prices(conn, economy, verified_videos=verified_videos)
     policies = setting(conn, KEY, {})
     result = {}
     migrated = set()
@@ -188,7 +191,7 @@ def admin_rows(conn, economy):
         current = bool(quote and isinstance(saved, dict) and isinstance(saved.get("name"), str)
                        and isinstance(quote["name"], str)
                        and (saved | {"name": quote["name"]}) == quote)
-        current = current or auto.studio_current(model, previous, quote)
+        current = current or auto.studio_current(model, previous, quote, verified_video=model in verified_videos)
         result[model] = dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]), enabled=previous.get("enabled") is True,
                              plans=previous.get("plans", []), current=current)
     return result

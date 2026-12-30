@@ -57,6 +57,7 @@ def quote(rows: list, *, fetched_at: datetime, now: datetime | None = None) -> E
     top = model.get("top_provider")
     parameters = model.get("parameters")
     if (model.get("type") != "video" or not isinstance(top, dict)
+            or model.get("disabled") or top.get("disabled")
             or top.get("name") != PROVIDER or not isinstance(parameters, dict)
             or not isinstance(endpoints, list) or not all(type(p) is str for p in endpoints)
             or set(endpoints) != ENDPOINTS or len(endpoints) != len(ENDPOINTS)):

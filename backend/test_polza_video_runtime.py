@@ -53,6 +53,8 @@ def test_actual_main_lifespan_advances_without_browser_and_never_uses_legacy(mon
         seen.append((req.method,req.url.path))
         if req.url.path=="/readyz": return httpx.Response(204)
         assert req.headers["authorization"].startswith("Bearer pza_")
+        if req.method == "POST":
+            assert json.loads(req.content)["provider"]["max_price"] == {"request": 1.62}
         if req.url.path.startswith("/api/v1/media"):
             return httpx.Response(200,json={"id":SID,"object":"media.generation","model":MOD,"status":"completed",
                   "data":{"url":"https://s3.polza.ai/f/synthetic/out.mp4"},"usage":{"cost_rub":"1.62"}})

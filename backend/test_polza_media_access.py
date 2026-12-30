@@ -112,7 +112,8 @@ def test_native_video_uses_same_release_and_price_checks(studio, monkeypatch, ro
         async def ready(self):
             return True
 
-        async def submit(self, prompt):
+        async def submit(self, prompt, *, cap):
+            assert cap == Decimal("1.62") and prompt == "Clouds"
             self.sends += 1
             return SimpleNamespace(id="fixture_native", state="completed", cost_rub=Decimal("1.62"))
 
