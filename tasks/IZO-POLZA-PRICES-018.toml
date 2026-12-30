@@ -1,0 +1,28 @@
+manifestVersion = 1
+id = "IZO-POLZA-PRICES-018"
+baseSha = "175dc6867cddbf3ce50e00160913230960db3de1"
+goal = "Keep published Polza offers synchronized with the current verified catalog and target margin."
+userOutcome = "Existing tariff selections follow refreshed non-video quotes on new and existing accounts."
+beforeScenario = "The catalog was restored but repriced offers remained hidden after a supplier revision."
+afterScenario = "With the opt-in switch, recompute prices from current validated offers. Retain the same model, modality, selected plans and strict routing checks."
+nonGoals = ["Opening video sales", "Overriding supplier spending caps", "Publishing saved-only selections", "Expanding tariff grants"]
+declaredFiles = ["backend/app/services/polza_auto_prices.py","backend/app/services/polza_studio.py","backend/app/services/polza_retail_admin.py","backend/app/services/polza_text_route.py","backend/app/services/polza_image_quote.py","backend/app/services/polza_image_policy_admin.py","backend/test_polza_auto_prices.py","docs/generated/architecture-inventory.json"]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = []
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 6
+maxChangedLines = 490
+acceptance = [
+ "Reprice previously enabled non-video Studio models and reject outdated user quotes before submission",
+ "Preserve explicit direct chat revocations and prevent catalog targets from authorizing requests",
+ "Check usage and reserve from verified RUB prices. Decline stale and ambiguous prices",
+ "Retain the supplier cap on the direct image route and keep general video sales disabled",
+]
+requiredEvidence = ["Disposable SQLite", "Fake providers", "CI on integration candidate"]
+targetedTests = ["backend/test_polza_auto_prices.py", "backend/test_polza_chat_free.py", "backend/test_polza_studio_rename.py", "backend/test_polza_retail_admin.py"]
+fileGrowthExpectations = ["Keep automatic price calculation independent of provider credentials and submission"]
+forbiddenOperations = ["paid-provider-call", "production-data-migration", "change-network"]
+rollbackBoundary = "Unset IZO_POLZA_REFRESH_PUBLISHED_PRICES to use the original saved rules. No schema or bulk policy rewrite."

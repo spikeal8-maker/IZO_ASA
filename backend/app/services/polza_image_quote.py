@@ -82,13 +82,21 @@ def published_image_policy(conn: Connection, *, model_id: str = MODEL_ID) -> dic
     return policy
 
 
+def current_image_prices(conn, policy, supplier):
+    from . import polza_auto_prices as auto
+    retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))
+    if auto.enabled():
+        retail = max(cap, _amount(format(auto.sale(supplier, auto.margin(conn), "0.01"), "f")))
+    return retail, credit, cap
+
+
 def quote_image(conn: Connection, *, plan: str, now: datetime | None = None, model_id: str = MODEL_ID) -> ImageQuote:
     """An allowlisted model, one unit, confirmed RUB; no price from a user request."""
     policy = published_image_policy(conn, model_id=model_id)
     if plan not in policy["plans"]:
         raise ValueError("POLZA_IMAGE_PLAN_UNAVAILABLE")
-    retail, credit, cap = map(_amount, (policy["retailRub"], policy["creditRub"], policy["supplierCapRub"]))
     supplier, revision, observed = supplier_image_quote(conn, now=now, model_id=model_id)
+    retail, credit, cap = current_image_prices(conn, policy, supplier)
     if supplier > retail or supplier > cap:
         raise ValueError("POLZA_IMAGE_ABOVE_CONFIGURED_PRICE")
     tokens = int((retail / credit).to_integral_value(rounding=ROUND_CEILING))

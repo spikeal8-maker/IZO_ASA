@@ -1,0 +1,115 @@
+"""Reprice explicit publications from a fresh snapshot, without rewriting admin settings."""
+from __future__ import annotations
+
+import os
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_CEILING
+
+from . import polza_studio as studio
+from . import polza_retail_admin as retail
+from .polza_catalog import catalog_state
+
+
+def enabled():
+    return os.getenv("IZO_POLZA_REFRESH_PUBLISHED_PRICES") == "1"
+
+
+def margin(conn):
+    value = studio.setting(conn, studio.MARGIN, 4000)
+    if not 0 <= value < 10000:
+        raise ValueError("invalid margin")
+    return value
+
+
+def sale(cost, bps, precision):
+    return (cost * 10000 / (10000 - bps)).quantize(Decimal(precision), rounding=ROUND_CEILING)
+
+
+def studio_current(model, previous, quote):
+    saved = previous.get("quote")
+    plans = previous.get("plans")
+    return bool(enabled() and quote and previous.get("enabled") is True
+                and isinstance(plans, list) and plans and all(plan in studio.PLANS for plan in plans)
+                and isinstance(saved, dict) and saved.get("model") == model == quote["model"]
+                and saved.get("kind") == quote["kind"] and quote["kind"] in (
+                    "image", "3d", "chat", "tts", "stt", "music", "classification", "embedding")
+                and isinstance(saved.get("profile"), dict))
+
+
+def _from_studio(policy, model):
+    # Only the historical chat publication can follow its exact id to the
+    # verified text endpoint. A catalog selection by itself is never enough.
+    saved = policy.get("quote")
+    if not isinstance(saved, dict) or saved.get("kind") != "chat" or saved.get("model") != model:
+        return None
+    if policy.get("enabled") is not True or not policy.get("plans") or not isinstance(policy["plans"], list):
+        return None
+    if any(plan not in studio.PLANS for plan in policy["plans"]):
+        return None
+    limit = saved["profile"]["limit"]
+    tokens = saved["tokens"]
+    if type(limit) is not int or not 1 <= limit <= 1024 or type(tokens) is not int or not 1 <= tokens <= 10000:
+        return None
+    return dict(enabled=True, plans=policy["plans"], creditRub=saved["credit"],
+                maxInputTokens=limit * 4 + 1024, maxOutputTokens=512, maxReserveMilli=tokens * 1000)
+
+
+def _priced(row, entry, bps):
+    incoming, outgoing = (sale(retail._supplier_rate(row.get(k)), bps, "0.00000001")
+                          for k in ("inputPerMillionRub", "outputPerMillionRub"))
+    result = dict(entry, retailInRub=format(incoming, "f"), retailOutRub=format(outgoing, "f"))
+    retail.assert_supplier_floor(row, result)
+    # A higher upstream rate must not silently increase the existing reserve.
+    credit = retail._supplier_rate(entry["creditRub"])
+    budget = credit * entry["maxReserveMilli"] * 1000 - outgoing * entry["maxOutputTokens"]
+    if incoming > 0:
+        result["maxInputTokens"] = min(entry["maxInputTokens"], int(budget // incoming))
+    return retail._validated_entry(result)
+
+
+def effective_chat(conn, saved):
+    """Return display rows and the ids that also passed current admission checks."""
+    result = saved.copy()
+    accepted = set()
+    catalog = catalog_state(conn)
+    try:
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(catalog["fetchedAt"])
+        bps = margin(conn)
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return result, accepted
+    if catalog["lastError"] is not None or not timedelta(0) <= age <= timedelta(hours=6):
+        return result, accepted
+    policies = studio.setting(conn, studio.KEY, {})
+    counts = Counter(row.get("id") for row in catalog["rows"] if isinstance(row.get("id"), str))
+    for row in catalog["rows"]:
+        mid = retail.catalog_chat_id(row)
+        if not mid or counts[mid] != 1:
+            continue
+        model = row["upstreamId"]
+        try:
+            # Even a disabled direct rule overrides the historical Studio plan.
+            policy = policies.get(model)
+            entry = saved.get(mid)
+            if mid not in saved and isinstance(policy, dict):
+                entry = _from_studio(policy, model)
+            if entry and entry["enabled"]:
+                result[mid] = _priced(row, entry, bps)
+                accepted.add(mid)
+        except (ValueError, TypeError, KeyError, ArithmeticError, retail.PolzaRetailAdminError):
+            continue
+    return result, accepted
+
+
+def direct_chat_models(conn, policies):
+    """Route the editor with the offer. A saved direct revocation wins on either route."""
+    migrated = {row["upstreamId"] for row in catalog_state(conn)["rows"] if retail.catalog_chat_id(row)}
+    try:
+        _, direct = retail._read_saved(conn)
+    except retail.PolzaRetailAdminError:
+        direct = {}
+    for model, policy in policies.items():
+        previous = policy.get("quote") or {}
+        if previous.get("kind") == "chat" and "polza:" + model in direct:
+            migrated.add(model)
+    return migrated

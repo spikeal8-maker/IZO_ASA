@@ -173,10 +173,14 @@ def blocked(quote):
 
 
 def admin_rows(conn, economy):
+    from . import polza_auto_prices as auto
     quotes = prices(conn, economy)
     policies = setting(conn, KEY, {})
     result = {}
-    for model in sorted(set(quotes) | set(policies)):
+    migrated = set()
+    if auto.enabled() and auto.retail.catalog_chat_enabled():
+        migrated = auto.direct_chat_models(conn, policies)
+    for model in sorted((set(quotes) | set(policies)) - migrated):
         previous = policies.get(model, {})
         quote = quotes.get(model)
         saved = previous.get("quote")
@@ -184,6 +188,7 @@ def admin_rows(conn, economy):
         current = bool(quote and isinstance(saved, dict) and isinstance(saved.get("name"), str)
                        and isinstance(quote["name"], str)
                        and (saved | {"name": quote["name"]}) == quote)
+        current = current or auto.studio_current(model, previous, quote)
         result[model] = dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]), enabled=previous.get("enabled") is True,
                              plans=previous.get("plans", []), current=current)
     return result

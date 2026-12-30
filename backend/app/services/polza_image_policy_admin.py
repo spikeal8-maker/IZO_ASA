@@ -8,6 +8,7 @@ import json
 from sqlite3 import Connection
 
 from . import polza_image_quote as quotes
+from .polza_catalog import PolzaCatalogError
 from .polza_media_access import PLANS as _PLANS
 
 _FIELDS = ("retailRub", "creditRub", "supplierCapRub")
@@ -53,6 +54,16 @@ def read_policy(conn: Connection, *, model_id: str = quotes.MODEL_ID) -> dict:
         data = _policy(json.loads(raw)) if row else {"enabled": False, "plans": [], **dict.fromkeys(_FIELDS, "")}
     except (ValueError, RecursionError):
         raise ImagePolicyError("POLZA_IMAGE_CONFIG_INVALID", status_code=503) from None
+    from . import polza_auto_prices as auto
+    if data["enabled"] and auto.enabled():
+        try:
+            supplier, _, _ = quotes.supplier_image_quote(conn, model_id=model_id)
+            price, _, cap = quotes.current_image_prices(conn, data, supplier)
+            if supplier <= cap <= price:
+                data["retailRub"] = format(price.normalize(), "f")
+                raw += "|" + data["retailRub"]
+        except (ValueError, PolzaCatalogError):
+            pass
     return {"revision": sha256(raw.encode("utf-8")).hexdigest(), "policy": data, "model": model_id}
 
 
