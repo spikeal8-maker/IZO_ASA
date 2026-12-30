@@ -14,7 +14,7 @@ from test_support.browser_origin import BROWSER_ORIGIN
 
 @pytest.mark.parametrize("bots", [False, True])
 def test_standalone_session_repeat_login_and_quote_without_debit(production_db, monkeypatch, bots):
-    monkeypatch.delenv("IZO_PASSWORD_MINI_TRIAL", raising=False)
+    monkeypatch.delenv("IZO_SIGNUP_MINI_TRIAL", raising=False)
     monkeypatch.setattr(main, "bot_login_available", lambda _: bots)
     client = TestClient(main.app)
     address = "Independent@example.com"
@@ -57,7 +57,7 @@ def test_standalone_session_repeat_login_and_quote_without_debit(production_db, 
 
 @pytest.mark.parametrize("iteration", range(2))
 def test_concurrent_signup_has_one_owner(production_db, iteration, monkeypatch):
-    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
     barrier = Barrier(2)
     email = f"parallel-{iteration}@example.com"
 
@@ -109,7 +109,7 @@ def test_failed_registration_rolls_back_identity_and_consents(production_db, mon
 
 
 def test_mini_once_without_false_verification(production_db, monkeypatch):
-    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
     email = "new-mini@example.com"
     client = TestClient(main.app)
     created = register(client, email)
@@ -144,7 +144,7 @@ def test_mini_once_without_false_verification(production_db, monkeypatch):
 
 @pytest.mark.parametrize("iteration", range(2))
 def test_parallel_different_addresses_same_client_get_one_trial(production_db, monkeypatch, iteration):
-    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
     barrier = Barrier(2)
 
     def visit(number):
@@ -158,10 +158,42 @@ def test_parallel_different_addresses_same_client_get_one_trial(production_db, m
 
 
 def test_registration_limits_do_not_prevent_login(production_db, monkeypatch):
-    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
     plans = []
     for i in range(4):
         client = TestClient(main.app, headers={"user-agent": f"client-{i}"})
         assert register(client, f"quota-{i}@example.com").status_code == 200
         plans.append(client.get("/api/me-v2").json()["account"]["plan"])
     assert plans == ["mini", "mini", "mini", "free"]
+
+
+def test_quota_even_if_mini_has_no_monthly_credits(production_db, monkeypatch):
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
+    original = main.get_tariff_config
+
+    def tariffs(*args, **kwargs):
+        config = original(*args, **kwargs)
+        return {**config, "mini": {**config["mini"], "monthly_tokens": 0}}
+
+    monkeypatch.setattr(main, "get_tariff_config", tariffs)
+    for i, expected in enumerate(("mini", "free")):
+        client = TestClient(main.app)
+        assert register(client, f"zero-{i}@example.com").status_code == 200
+        assert client.get("/api/me-v2").json()["account"]["plan"] == expected
+
+
+def test_global_quota_and_expiry(production_db, monkeypatch):
+    from app.security.account_verification import _password_intro_allowed
+    monkeypatch.setenv("IZO_SIGNUP_MINI_TRIAL", "1")
+    now = main.datetime.now(main.timezone.utc)
+    with closing(main.db()) as conn, conn:
+        for i in range(25):
+            assert _password_intro_allowed(conn, now.isoformat(), "other", "desktop")
+            conn.execute(
+                """INSERT INTO user_consents
+                   (id, internal_user_id, consent_type, document_version, accepted, accepted_at, metadata_json)
+                   VALUES (?, ?, 'terms', 'v1', 1, ?, '{"miniAtSignup":true}')""",
+                (str(i), str(i), now.isoformat()),
+            )
+        assert not _password_intro_allowed(conn, now.isoformat(), "other", "desktop")
+        assert _password_intro_allowed(conn, (now + main.timedelta(days=2)).isoformat(), "other", "desktop")

@@ -31,20 +31,18 @@ def _password_intro_allowed(
     The address and browser are only repeat signals, not proof of identity.
     Limit total exposure even across different addresses and browser headers.
     """
-    if os.getenv("IZO_PASSWORD_MINI_TRIAL") != "1" or not ip_address or not user_agent_hash:
+    if os.getenv("IZO_SIGNUP_MINI_TRIAL") != "1" or not ip_address or not user_agent_hash:
         return False
     stamp = datetime.fromisoformat(now)
     day = (stamp - timedelta(days=1)).isoformat()
     month = (stamp - timedelta(days=30)).isoformat()
     recent, same_address, same_client = conn.execute(
         """
-        SELECT COUNT(CASE WHEN g.created_at >= ? THEN 1 END),
-               COUNT(CASE WHEN g.created_at >= ? AND c.ip_address = ? THEN 1 END),
-               COUNT(CASE WHEN c.ip_address = ? AND c.user_agent_hash = ? THEN 1 END)
-        FROM tariff_token_grants AS g
-        JOIN user_consents AS c ON c.internal_user_id = g.internal_user_id
-          AND c.consent_type = 'terms' AND c.accepted_at = g.period_start
-        WHERE g.source = 'signup' AND g.plan = 'mini' AND g.created_at >= ?
+        SELECT COUNT(CASE WHEN accepted_at >= ? THEN 1 END),
+               COUNT(CASE WHEN accepted_at >= ? AND ip_address = ? THEN 1 END),
+               COUNT(CASE WHEN ip_address = ? AND user_agent_hash = ? THEN 1 END)
+        FROM user_consents
+        WHERE consent_type = 'terms' AND metadata_json = '{"miniAtSignup":true}' AND accepted_at >= ?
         """,
         (day, day, ip_address, ip_address, user_agent_hash, month),
     ).fetchone()
@@ -110,10 +108,11 @@ def register_password_account(
                 """
                 INSERT INTO user_consents
                     (id, internal_user_id, consent_type, document_version, accepted, accepted_at,
-                     ip_address, user_agent_hash, platform)
-                VALUES (?, ?, ?, 'v1', 1, ?, ?, ?, ?)
+                     ip_address, user_agent_hash, platform, metadata_json)
+                VALUES (?, ?, ?, 'v1', 1, ?, ?, ?, ?, ?)
                 """,
-                (uuid.uuid4().hex, uid, consent, now, ip_address, user_agent_hash, platform),
+                (uuid.uuid4().hex, uid, consent, now, ip_address, user_agent_hash, platform,
+                 '{"miniAtSignup":true}' if consent == "terms" and production and grant_intro else None),
             )
         on_created(conn, uid)
         return uid, legacy

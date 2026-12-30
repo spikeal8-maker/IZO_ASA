@@ -25,6 +25,7 @@ PASSWORD = "S3cret-Password!"
 
 @pytest.fixture
 def production_db(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("IZO_SIGNUP_MINI_TRIAL", raising=False)
     db_file = tmp_path / "social-verification.sqlite3"
     monkeypatch.setattr(main, "DB_PATH", db_file)
     monkeypatch.setattr(main, "APP_ENV", "production")
