@@ -14,6 +14,7 @@ from test_support.browser_origin import BROWSER_ORIGIN
 
 @pytest.mark.parametrize("bots", [False, True])
 def test_standalone_session_repeat_login_and_quote_without_debit(production_db, monkeypatch, bots):
+    monkeypatch.delenv("IZO_PASSWORD_MINI_TRIAL", raising=False)
     monkeypatch.setattr(main, "bot_login_available", lambda _: bots)
     client = TestClient(main.app)
     address = "Independent@example.com"
@@ -55,7 +56,8 @@ def test_standalone_session_repeat_login_and_quote_without_debit(production_db, 
 
 
 @pytest.mark.parametrize("iteration", range(2))
-def test_concurrent_signup_has_one_owner(production_db, iteration):
+def test_concurrent_signup_has_one_owner(production_db, iteration, monkeypatch):
+    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
     barrier = Barrier(2)
     email = f"parallel-{iteration}@example.com"
 
@@ -68,6 +70,7 @@ def test_concurrent_signup_has_one_owner(production_db, iteration):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(signup, [email, email.upper()])) == [(200, 200), (409, 401)]
     with closing(main.db()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tariff_token_grants WHERE source='signup'").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM users WHERE email=?", (email,)).fetchone()[0] == 1
         assert conn.execute(
             "SELECT COUNT(*) FROM auth_passwords p JOIN auth_identities a "
@@ -103,3 +106,62 @@ def test_failed_registration_rolls_back_identity_and_consents(production_db, mon
             "SELECT 1 FROM auth_identities WHERE provider_user_id=?", (address,),
         ).fetchone()
     assert register(client, address).status_code == 200
+
+
+def test_mini_once_without_false_verification(production_db, monkeypatch):
+    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    email = "new-mini@example.com"
+    client = TestClient(main.app)
+    created = register(client, email)
+    assert created.status_code == 200
+    user = created.json()
+    assert not user["requires_email_verification"]
+    account = client.get("/api/me-v2").json()["account"]
+    assert account["plan"] == "mini" and account["role"] == "user"
+    assert account["token_balance"] > 0
+    start = main.datetime.fromisoformat(account["plan_started_at"])
+    assert main.datetime.fromisoformat(account["plan_expires_at"]) == main.add_calendar_months(start, 1)
+    other = TestClient(main.app)
+    assert login(other, email).status_code == 200
+    assert register(other, email.upper()).status_code == 409
+    with closing(main.db()) as conn, conn:
+        uid = user["internal_user_id"]
+        legacy = user["legacy_user_id"]
+        assert audiences(conn, legacy) == ("mini",)
+        assert not conn.execute("SELECT email_verified_at FROM users WHERE id=?", (legacy,)).fetchone()[0]
+        assert not conn.execute(
+            "SELECT verified_at FROM auth_identities WHERE internal_user_id=?", (uid,),
+        ).fetchone()[0]
+        assert main.email_otp_upsert_identity(conn, email, main.datetime.now(main.timezone.utc).isoformat()) == (uid, legacy)
+        row = conn.execute(
+            "SELECT plan_started_at,plan_expires_at,token_balance FROM users WHERE id=?", (legacy,),
+        ).fetchone()
+        assert tuple(row) == (account["plan_started_at"], account["plan_expires_at"], account["token_balance"])
+        assert conn.execute(
+            "SELECT COUNT(*) FROM tariff_token_grants WHERE internal_user_id=? AND source='signup'", (uid,),
+        ).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("iteration", range(2))
+def test_parallel_different_addresses_same_client_get_one_trial(production_db, monkeypatch, iteration):
+    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    barrier = Barrier(2)
+
+    def visit(number):
+        client = TestClient(main.app)
+        barrier.wait(timeout=10)
+        assert register(client, f"separate-{iteration}-{number}@example.com").status_code == 200
+        return client.get("/api/me-v2").json()["account"]["plan"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(visit, [1, 2])) == ["free", "mini"]
+
+
+def test_registration_limits_do_not_prevent_login(production_db, monkeypatch):
+    monkeypatch.setenv("IZO_PASSWORD_MINI_TRIAL", "1")
+    plans = []
+    for i in range(4):
+        client = TestClient(main.app, headers={"user-agent": f"client-{i}"})
+        assert register(client, f"quota-{i}@example.com").status_code == 200
+        plans.append(client.get("/api/me-v2").json()["account"]["plan"])
+    assert plans == ["mini", "mini", "mini", "free"]

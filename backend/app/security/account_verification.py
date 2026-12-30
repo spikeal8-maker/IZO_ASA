@@ -7,6 +7,7 @@ an explicit deferred proof record retain their trial and retention rules.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -20,6 +21,34 @@ from .trial_access import TRIAL_REMINDER_SECONDS, trial_payload
 SOCIAL_VERIFICATION_REMINDER_SECONDS = TRIAL_REMINDER_SECONDS
 SOCIAL_VERIFICATION_DELETE_SECONDS = 30 * 24 * 60 * 60
 SocialProvider = Literal["max", "telegram"]
+
+
+def _password_intro_allowed(
+    conn: sqlite3.Connection, now: str, ip_address: str | None, user_agent_hash: str | None,
+) -> bool:
+    """Bound unverified grants under the signup writer lock. Never deny a login.
+
+    The address and browser are only repeat signals, not proof of identity.
+    Limit total exposure even across different addresses and browser headers.
+    """
+    if os.getenv("IZO_PASSWORD_MINI_TRIAL") != "1" or not ip_address or not user_agent_hash:
+        return False
+    stamp = datetime.fromisoformat(now)
+    day = (stamp - timedelta(days=1)).isoformat()
+    month = (stamp - timedelta(days=30)).isoformat()
+    recent, same_address, same_client = conn.execute(
+        """
+        SELECT COUNT(CASE WHEN g.created_at >= ? THEN 1 END),
+               COUNT(CASE WHEN g.created_at >= ? AND c.ip_address = ? THEN 1 END),
+               COUNT(CASE WHEN c.ip_address = ? AND c.user_agent_hash = ? THEN 1 END)
+        FROM tariff_token_grants AS g
+        JOIN user_consents AS c ON c.internal_user_id = g.internal_user_id
+          AND c.consent_type = 'terms' AND c.accepted_at = g.period_start
+        WHERE g.source = 'signup' AND g.plan = 'mini' AND g.created_at >= ?
+        """,
+        (day, day, ip_address, ip_address, user_agent_hash, month),
+    ).fetchone()
+    return recent < 25 and same_address < 3 and same_client == 0
 
 
 def register_password_account(
@@ -39,9 +68,8 @@ def register_password_account(
 ) -> tuple[str, str] | None:
     """Claim a new address exactly once. Existing identities require a separate login.
 
-    Without delivery, production can issue a password session on Free. This
-    cannot establish mailbox ownership or activate the introductory allowance.
-    Keep the local demo allowance and leave existing verification rows alone.
+    When mail is offline, a limited Mini offer is independent of verification.
+    Existing accounts and pending verification flows never use this path.
     """
     local_intro = not production and not require_email_code
     with closing(connect()) as conn, conn:
@@ -62,8 +90,12 @@ def register_password_account(
                 on_orphan(conn, existing["internal_user_id"])
             return None
 
+        grant_intro = local_intro or (
+            production and not require_email_code
+            and _password_intro_allowed(conn, now, ip_address, user_agent_hash)
+        )
         uid, legacy = create_identity(
-            conn, email, now, verified=local_intro, initialize_intro=local_intro,
+            conn, email, now, verified=local_intro, initialize_intro=grant_intro,
         )
         conn.execute(
             """
