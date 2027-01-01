@@ -41,6 +41,8 @@ def http_app(database):
             self.wfile.write(data)
 
         def do_POST(self):
+            # Unread POST data can turn a local 401 into WSAECONNABORTED on close.
+            body = self.rfile.read(int(self.headers["Content-Length"]))
             if self.path != "/api/generate":
                 return self.send_json(404, {"error": "not found"})
             user = {"session=alice-test": "alice", "session=bob-test": "bob"}.get(
@@ -48,7 +50,7 @@ def http_app(database):
             )
             if user is None:
                 return self.send_json(401, {"error": "authentication required"})
-            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            payload = json.loads(body)
             try:
                 if state.barrier is not None:
                     state.barrier.wait(timeout=5)
@@ -256,7 +258,9 @@ def test_failed_refunded_job_is_replayed_without_new_charge_or_dispatch(http_app
 
 
 def test_an_unknown_session_cannot_start_admission(http_app):
-    status, _ = post(http_app, user="unknown")
-    assert status == 401 and http_app.calls == 0
+    for payload in (None, {"prompt": "x" * 131072}, None):
+        status, response = post(http_app, user="unknown", payload=payload)
+        assert (status, response) == (401, {"error": "authentication required"})
+        assert http_app.calls == 0 and not http_app.enqueued
     with closing(connect(http_app.path)) as conn:
         assert counts(conn) == (0, 0, 0)
