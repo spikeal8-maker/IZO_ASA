@@ -1,0 +1,441 @@
+{
+  "schema_version": 1,
+  "usage": {
+    "operator": "Trusted admin GET /api/admin/polza/health?view=workers returns local evidence only. No account or provider call.",
+    "coverage": "generation-consumer, its separately bound polza-image-consumer, polza-video-consumer scheduler and polza-catalog-autorefresh on this application instance.",
+    "limits": "Unknown means no recent evidence. Not started can be intentional. A successful cycle does not certify external delivery or eligibility. A blocked event loop needs an external probe. Other components below have separate evidence, not live samples from this endpoint. queueDepth is only in-process wakeups, excluding in-flight or database-only work.",
+    "recovery": "No automatic restart, duplicate submission, pricing or gate changes. Use owned lifecycle stop and durable recovery. Public /api/health readiness remains a database guard.",
+    "inventory": "python tools/generate_runtime_health.py emits the joined inventory. --check validates ownership, coverage and waiver expiry without starting the application."
+  },
+  "components": [
+    {
+      "kind": "worker",
+      "id": "generation-consumer",
+      "owner": "backend.app.services.application_lifespan.GenerationConsumerOwner",
+      "retry": "Receipt and history guards control replay. Never infer retry permission from a timed-out cycle.",
+      "healthEvidence": "Queue work outcome and last success/error ages. Empty queues without recent completions are unknown.",
+      "degraded": "Worker error, unexpected exit, startup over 45s or processing over 900s.",
+      "shutdown": "Lifespan cancels and awaits. Acknowledge every dequeued item in finally. Reconcile durable jobs at startup.",
+      "waiver": {
+        "issue": "#119",
+        "owner": "backend.app.services.application_lifespan.GenerationConsumerOwner",
+        "rationale": "An independent restart without an admission handoff risks duplicate work. Review out-of-process stall detection before enabling restart.",
+        "expires": "2027-04-01"
+      },
+      "recoveryTests": [
+        "backend/test_application_lifespan.py::test_repeated_lifespan_resolves_callbacks_and_runs_exactly_one_consumer",
+        "backend/test_runtime_worker_health.py::test_queue_progress_stalled_degraded_failure_and_fresh_restart"
+      ]
+    },
+    {
+      "kind": "worker",
+      "id": "generation-consumer-compatibility",
+      "owner": "backend.app.services.generation_queue",
+      "retry": "One caller-owned start flag. Same history and receipt rules as primary queue.",
+      "healthEvidence": "Legacy caller must inspect completion and durable job progress. No built-in live probe.",
+      "degraded": "Unobserved task or stale jobs require inspection. Not an additional production consumer.",
+      "shutdown": "Explicit caller must retain and await the task. Recover from SQLite, never from queue length."
+    },
+    {
+      "kind": "worker",
+      "id": "bot-polling",
+      "owner": "backend.app.services.bot_workers",
+      "retry": "One active owner per provider. Retry polling with persisted cursor. Never reset cursor or change webhook automatically.",
+      "healthEvidence": "Runtime polling snapshot, last provider cycle/error and persisted marker progress when updates exist.",
+      "degraded": "Repeated provider failure, dead loop or competing receiver. Polling disabled in webhook mode is intentional.",
+      "shutdown": "Cancel and await provider tasks. Leave committed cursor and webhook intact.",
+      "waiver": {
+        "issue": "#119",
+        "owner": "backend.app.services.bot_workers",
+        "rationale": "A second receiver can race the cursor or conflict with webhook delivery. External takeover needs explicit provider handoff.",
+        "expires": "2027-04-01"
+      }
+    },
+    {
+      "kind": "worker",
+      "id": "polza-video-readiness",
+      "owner": "backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER",
+      "retry": "Repeat local probe every two seconds only when sales are enabled. No submission.",
+      "healthEvidence": "Seven-second monotonic relay window, configuration, socket and sales checks. No external readiness guarantee.",
+      "degraded": "Expired observation, relay missing or stopped TaskGroup closes readiness.",
+      "shutdown": "Cancel with consumer and clear readiness window in finally."
+    },
+    {
+      "kind": "worker",
+      "id": "polza-video-consumer",
+      "owner": "backend.app.services.polza_video_runtime.POLZA_VIDEO_CONSUMER",
+      "retry": "70-second claim lease. Poll by known receipt only. Hold ambiguous submits for review.",
+      "healthEvidence": "Scheduler claim/query and advance cycles, last success/error ages. Relay and sales checked separately.",
+      "degraded": "Busy database, admission review, missing relay, unhandled exit or cycle beyond lease.",
+      "shutdown": "Cancel and drain TaskGroup. Let interrupted leases expire. Never refund or resend unknown outcomes.",
+      "recoveryTests": [
+        "backend/test_runtime_worker_health.py::test_interrupted_video_lease_recovers_once_after_expiry",
+        "backend/test_polza_video_scheduler.py::test_one_live_job_lease_while_distinct_paid_jobs_continue"
+      ]
+    },
+    {
+      "kind": "worker",
+      "id": "polza-catalog-autorefresh",
+      "owner": "backend.app.services.polza_catalog_autorefresh.OWNER",
+      "retry": "Compare-and-save only if snapshot unchanged. Retry failure in 900s.",
+      "healthEvidence": "Last successful refresh/check and last error ages. A superseded save yields to a newer edit.",
+      "degraded": "Retry retains previous snapshot. Check stalled when normal or retry interval exceeds its 45s grace.",
+      "shutdown": "Cancel loop. Shield and await in-flight bounded SQLite save.",
+      "recoveryTests": [
+        "backend/test_runtime_worker_health.py::test_catalog_retry_wait_and_progress_survive_graceful_stop",
+        "backend/test_polza_catalog_autorefresh.py::test_concurrent_manual_refresh_is_never_overwritten"
+      ]
+    },
+    {
+      "kind": "worker",
+      "id": "feed-video-publication",
+      "owner": "backend.main",
+      "retry": "Start only eligible preparing rows outside sealed history. Recheck publication status before preparation.",
+      "healthEvidence": "Preparing backlog age and persisted transitions to published/failed. No autonomous heartbeat.",
+      "degraded": "Old preparing rows or unexpected task exit need operator review.",
+      "shutdown": "Reject new enqueues, discard pending wakeups, send sentinel and await current preparation. Durable preparing rows are requeued on startup.",
+      "waiver": {
+        "issue": "#119",
+        "owner": "backend.main",
+        "rationale": "Independent task replacement during threaded preparation can race the existing file writer. Review a fenced lease and progress probe before restart.",
+        "expires": "2027-04-01"
+      },
+      "recoveryTests": [
+        "backend/test_feed_v2.py::test_feed_video_worker_shutdown_waits_for_active_derivative",
+        "backend/test_feed_v2.py::test_feed_video_publication_worker_recovers_preparing_row_on_startup"
+      ]
+    },
+    {
+      "kind": "worker",
+      "id": "admin-notification-delivery",
+      "owner": "backend.app.services.admin_notification_delivery.AdminNotificationDeliveryWorker",
+      "retry": "Claim pending/retry or expired lease, cap attempts. External send may precede commit.",
+      "healthEvidence": "Trusted notification worker last success/error, overdue leases and terminal failures.",
+      "degraded": "Repeated send failure or aging outbox despite a running task.",
+      "shutdown": "Cancel and await owner task. Keep processing rows recoverable by lease."
+    },
+    {
+      "kind": "worker",
+      "id": "social-telegram-delivery",
+      "owner": "backend.app.services.social_delivery.SocialDeliveryWorker",
+      "retry": "One leased outbox claim per attempt. Retry boundedly. Check ambiguous Telegram deliveries.",
+      "healthEvidence": "Trusted social worker last success/error, retries and terminal failures.",
+      "degraded": "Overdue or failed delivery despite a live process.",
+      "shutdown": "Cancel and await task. Committed outbox state survives."
+    },
+    {
+      "kind": "worker",
+      "id": "unverified-account-retention",
+      "owner": "backend.app.services.account_retention.AccountRetentionWorker",
+      "retry": "Re-read overdue pending state in bounded batches. Skip verified and terminal accounts.",
+      "healthEvidence": "Cleanup reports, security events, last failure type and overdue account backlog.",
+      "degraded": "Scan failures or overdue backlog growing across intervals.",
+      "shutdown": "Set stop event, await current batch and clear owned handle."
+    },
+    {
+      "kind": "worker",
+      "id": "power-telemetry",
+      "owner": "backend.app.services.energy_telemetry.PowerTelemetryWorker",
+      "retry": "Isolate sample errors. Reconcile generation summaries by job.",
+      "healthEvidence": "Age of latest valid sample and sampling errors.",
+      "degraded": "Missing or stale power samples do not imply zero consumption.",
+      "shutdown": "Cancel and await task. Keep committed samples for reconciliation."
+    },
+    {
+      "kind": "worker",
+      "id": "ollama-residency",
+      "owner": "backend.app.services.assistant_runtime.OllamaResidencyController",
+      "retry": "Verify configured model before rewarming. Retry failed checks with capped backoff.",
+      "healthEvidence": "Periodic model checks, last failure log and request-time verification.",
+      "degraded": "Residency or configuration mismatch, failed model probe.",
+      "shutdown": "Cancel and await residency task. Do not stop externally managed service."
+    },
+    {
+      "kind": "listener",
+      "id": "frontend-edge",
+      "owner": "Caddy edge",
+      "startup": "Owner-controlled required local listener per inventory command and evidence files.",
+      "persistence": "Versioned frontend and reviewed configuration",
+      "retry": "Check process ownership and socket binding before restart. Do not start a competing listener.",
+      "recovery": "Restore previous approved edge release",
+      "healthEvidence": "Read-only edge GET plus proxied API version",
+      "degraded": "Wrong release or inaccessible upstream",
+      "watchdog": "Runtime listener guard checks ownership only. Service evidence required separately.",
+      "shutdown": "Owner-controlled service stop. Backend does not terminate external processes."
+    },
+    {
+      "kind": "listener",
+      "id": "api",
+      "owner": "Backend lifespan",
+      "startup": "Owner-controlled required local listener per inventory command and evidence files.",
+      "persistence": "Single SQLite writer and application media",
+      "retry": "Check process ownership and socket binding before restart. Do not start a competing listener.",
+      "recovery": "Drain application lifespan and reconcile owned work",
+      "healthEvidence": "Database guard, version and separate worker progress",
+      "degraded": "Guard failed or critical worker unavailable",
+      "watchdog": "Runtime listener guard checks ownership only. Service evidence required separately.",
+      "shutdown": "Stop accepting work and drain lifespan before releasing the writer."
+    },
+    {
+      "kind": "listener",
+      "id": "qwen-asr",
+      "owner": "ASR service",
+      "startup": "Owner-controlled optional local listener per inventory command and evidence files.",
+      "persistence": "Model files and transient transcription requests",
+      "retry": "Check process ownership and socket binding before restart. Do not start a competing listener.",
+      "recovery": "Restart via ASR owner and reload model",
+      "healthEvidence": "Service health and successful bounded transcription",
+      "degraded": "Unloaded model or transcript timeout",
+      "watchdog": "Runtime listener guard checks ownership only. Service evidence required separately.",
+      "shutdown": "Owner-controlled service stop. Backend does not terminate external processes."
+    },
+    {
+      "kind": "listener",
+      "id": "comfyui",
+      "owner": "ComfyUI service",
+      "startup": "Owner-controlled optional local listener per inventory command and evidence files.",
+      "persistence": "External prompt queue and model files",
+      "retry": "Check process ownership and socket binding before restart. Do not start a competing listener.",
+      "recovery": "Reconcile known prompt IDs before dispatch",
+      "healthEvidence": "Source readiness plus accepted prompt progress",
+      "degraded": "Queue stall, probe failure or unavailable source",
+      "watchdog": "Runtime listener guard checks ownership only. Service evidence required separately.",
+      "shutdown": "Owner-controlled service stop. Backend does not terminate external processes."
+    },
+    {
+      "kind": "listener",
+      "id": "ollama",
+      "owner": "Local model service",
+      "startup": "Owner-controlled optional local listener per inventory command and evidence files.",
+      "persistence": "Model store and transient residency",
+      "retry": "Check process ownership and socket binding before restart. Do not start a competing listener.",
+      "recovery": "Recheck and rewarm selected model",
+      "healthEvidence": "Model availability and residency checks",
+      "degraded": "Endpoint responds but required model unavailable",
+      "watchdog": "Runtime listener guard checks ownership only. Service evidence required separately.",
+      "shutdown": "Owner-controlled service stop. Backend does not terminate external processes."
+    },
+    {
+      "kind": "integration",
+      "id": "comfyui",
+      "owner": "backend/app/integrations/comfyui_client.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Managed source and job prompt IDs",
+      "retry": "Probe before dispatch. Reconcile known prompt ID.",
+      "recovery": "Read external prompt status before using persisted job evidence.",
+      "healthEvidence": "Source probe, queue progress and result media",
+      "degraded": "Unavailable source or missing output",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "ollama",
+      "owner": "backend/app/integrations/ollama.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Configured model and transient requests",
+      "retry": "Retry residency checks, never silently change requested model.",
+      "recovery": "Load the configured model and revalidate residency.",
+      "healthEvidence": "Model verification and request outcome",
+      "degraded": "Residency failure or timeout",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "qwen-asr",
+      "owner": "backend/app/integrations/qwen_asr.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Request-scoped audio and model configuration",
+      "retry": "Return failure on timeout and require a new request.",
+      "recovery": "Discard interrupted input, reload model before next transcription.",
+      "healthEvidence": "ASR health and transcript result",
+      "degraded": "Invalid or missing transcript",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "openrouter",
+      "owner": "backend/app/integrations/openrouter.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Policy, jobs and accounting receipts",
+      "retry": "Revalidate key and quote. No blind resend of paid work.",
+      "recovery": "Recover jobs and receipts. Refresh expired observations on demand.",
+      "healthEvidence": "Key check, pricing freshness and completion outcome",
+      "degraded": "Missing access, stale quote or failed request",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "telegram",
+      "owner": "backend/app/integrations/telegram.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Bot cursor and delivery outbox",
+      "retry": "Resume committed cursor or lease under one delivery owner.",
+      "recovery": "Restart one receiver and reconcile outstanding delivery leases.",
+      "healthEvidence": "Polling/webhook outcomes and delivery timestamps",
+      "degraded": "Provider error, lagging cursor or lease",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "max",
+      "owner": "backend/app/integrations/max_client.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Bot marker and configured delivery mode",
+      "retry": "Resume cursor under one receiver. Do not delete webhook.",
+      "recovery": "Restore configured mode, retaining last persisted marker.",
+      "healthEvidence": "Receiver status and last delivery outcome",
+      "degraded": "Conflicting receiver or failed delivery",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "yookassa",
+      "owner": "backend/app/integrations/yookassa.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Payment records and provider payment IDs",
+      "retry": "Reconcile existing payment ID before issuing another operation.",
+      "recovery": "Reconcile pending records with authenticated processor evidence.",
+      "healthEvidence": "Configured payment readiness and verified provider status",
+      "degraded": "Unverified callback or ambiguous payment",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "smtp",
+      "owner": "backend/app/integrations/smtp.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Mail configuration and notification state",
+      "retry": "Use caller retry policy. Check ambiguous send before resend.",
+      "recovery": "Preserve committed outbox rows and resume eligible delivery.",
+      "healthEvidence": "Transport outcome and notification failures",
+      "degraded": "Authentication, transport or delivery failure",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "runtime-alert-webhook",
+      "owner": "backend/main.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Ephemeral dispatch and stored runtime event",
+      "retry": "Best effort only. Inspect recorded incident after restart.",
+      "recovery": "Inspect persisted runtime incidents. No replay guarantee.",
+      "healthEvidence": "Webhook outcome separate from recorded incident",
+      "degraded": "Dispatch failed or endpoint unset",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "integration",
+      "id": "frp-domain-transport",
+      "owner": "tools/start-production-stack.ps1",
+      "startup": "Separate operator-managed tunnel.",
+      "persistence": "Operator-managed tunnel configuration",
+      "retry": "External owner restores transport. No backend retry of remote writes.",
+      "recovery": "Validate expected public edge release after reconnection.",
+      "healthEvidence": "End-to-end domain and edge version checks",
+      "degraded": "Domain fails despite reachable local edge",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-account",
+      "owner": "backend/app/integrations/polza_health.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Short-lived per-app account snapshot",
+      "retry": "Coalesce refreshes and discard obsolete-key evidence.",
+      "recovery": "Require fresh account probe after restart.",
+      "healthEvidence": "Recent balance probe with stale/error classification",
+      "degraded": "Expired, rejected or indeterminate key observation",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-catalog",
+      "owner": "backend/app/services/polza_catalog.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Last valid catalog in SQLite",
+      "retry": "Refresh through private transport with compare-and-save.",
+      "recovery": "Consume last successful snapshot subject to freshness checks.",
+      "healthEvidence": "Snapshot freshness and auto-refresh cycle",
+      "degraded": "Missing catalog, stale prices or failed refresh",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-chat",
+      "owner": "backend/app/services/polza_text_route.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Turn admission and attempt receipts",
+      "retry": "Claim attempt before submission. No provider fallback or unverified replay.",
+      "recovery": "Use recorded attempt outcome and hold uncertain turns.",
+      "healthEvidence": "Verified entitlement, quote and recorded attempt outcome",
+      "degraded": "Receipt uncertainty or failed transport",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-image",
+      "owner": "backend/app/services/polza_image_runtime.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Admitted job, dispatch fence and provider receipt",
+      "retry": "Resume eligible images by receipt only. Hold unknown outcomes.",
+      "recovery": "Load eligible resumable images outside sealed history.",
+      "healthEvidence": "Private relay, admission, processing and verified artifact",
+      "degraded": "Stale quote, failed readiness or missing artifact",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-video",
+      "owner": "backend/app/services/polza_video_runtime.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Admitted job, schedule lease and result receipt",
+      "retry": "Recover expired claims, poll by known ID and hold unknown submission.",
+      "recovery": "Reclaim eligible schedules only after lease expiry.",
+      "healthEvidence": "Private relay, mode and access gates, scheduled progress",
+      "degraded": "Relay failure, scheduler stall or settlement review",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "adapter",
+      "id": "polza-studio",
+      "owner": "backend/app/integrations/polza_studio.py",
+      "startup": "Activated by owning request or configured worker.",
+      "persistence": "Studio admission, account and generated artifacts",
+      "retry": "Check recorded admission and result before retrying.",
+      "recovery": "Check persisted receipt and verified result. Do not retry unknown submissions automatically.",
+      "healthEvidence": "Mode-specific offers, relay checks and result validation",
+      "degraded": "Unsupported mode, failed transport or invalid artifact",
+      "watchdog": "Review adapter evidence on request or through its owning worker. No independent application process.",
+      "shutdown": "Caller ends local work. Remote outcome must be reconciled separately when applicable."
+    },
+    {
+      "kind": "instance",
+      "id": "polza-image-consumer",
+      "parent": "generation-consumer",
+      "owner": "backend.app.services.application_lifespan.GenerationConsumerOwner",
+      "startup": "main.startup starts a separate queue for resumed or explicitly enabled images.",
+      "persistence": "Eligible SQLite jobs and image admission receipts.",
+      "retry": "Requeue only to the same active queue. Reconcile dispatch fence before any retry.",
+      "recovery": "Use generation_recovery.resumable_polza_images outside sealed history.",
+      "healthEvidence": "Independent queue cycle outcome and success/error ages in the admin report.",
+      "degraded": "Readiness failure, failed job or stalled advance.",
+      "watchdog": "Generation pulse observes the dedicated owner independently of the primary queue. Same external restart waiver applies.",
+      "shutdown": "Cancel and await the separate owner. Committed jobs survive."
+    }
+  ]
+}
