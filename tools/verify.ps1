@@ -275,6 +275,7 @@ $quickTests = @(
     "tools/test_agent_sandbox.py",
     "tools/test_agent_enforce.py",
     "tools/test_agent_verify.py",
+    "tools/test_offline_image_rehearsal.py",
     "tools/test_frontend_release_identity.py",
     "tools/test_release_verification_receipt.py",
     "tools/test_launchers.py",

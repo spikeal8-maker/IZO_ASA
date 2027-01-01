@@ -8,7 +8,7 @@ related_domains: ["unknown"]
 forbidden_paths: ["unknown"]
 owner: release-ops
 context_role: scoped-domain-map
-updated: 2026-09-19
+updated: 2027-01-01
 ---
 # Context: release operations
 
@@ -131,6 +131,23 @@ Live service lifecycle требует отдельного approved release-ops 
 - Не менять network/tunnel/VPN configuration.
 - Не использовать production secrets.
 - Один failed promotion не повторять циклом.
+
+## Сохранность данных перед выпуском
+
+- Восстановление резервной копии и файлов Studio проверяет
+  `backend/test_restore_readiness.py`. Политика набора файлов принадлежит
+  `backend/app/storage/backup_manifest.py`. Восстановление очереди ComfyUI
+  отвечает за зависшие задания и не подтверждает наличие медиаданных.
+- Для отдельной проверки на Linux с локальным Docker запустить из доверенного
+  checkout от root `bash tools/offline_image_rehearsal.sh CANDIDATE_ID PREVIOUS_ID`.
+  Оба параметра — полные локальные ID проверенных образов API ИЗО вида sha256
+  с 64 шестнадцатеричными цифрами. Образы должны быть собраны без секретов.
+  Скрипт создаёт только временные тома, без сети, реальных поставщиков и портов.
+  Требуются четыре SHADOW_OK с одним заданием и вызовами имитатора 1, 0, 0, 0.
+  В отчёте различать повторный запуск одного ID и откат на другую версию.
+  Нулевой расход не подтверждает корректность платного тарифа.
+- Это отдельная проверка данных. Полная приёмка площадки требует также браузер,
+  сравнение с исходной средой и проверку разрешённых интеграций.
 
 ## Unknowns
 
