@@ -250,7 +250,8 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
         setVersion(v=>v+1)
       }else if(response.status===422)setError('Проверьте формат файлов, длину текста и уберите переносы строк.')
       else throw Error()
-      sessionStorage.removeItem(cacheKey)
+      // A late response from a previous workspace must not erase a newer command.
+      if(storedCommand(cacheKey)===key)sessionStorage.removeItem(cacheKey)
       setPending('')
     }catch{
       setVersion(v=>v+1)
