@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "reviewIncreasePercent": 15,
+  "decision": "Report median increases above the upper review band in #120. No elapsed time or size is a hard limit. Confirm on repeated same-environment runs and inspect variance before proposing a gate.",
+  "repeat": "Backend discards a complete warmup and retains five independent database runs. Vite emits one observation per ordinary build. Repeat the same candidate CI to confirm one-shot trends. Compare only successful runs.",
+  "scope": "Local CPU, disk and ASGI only. No live providers, bots, mail, GPU, external services or production traffic. The existing test-health receipt owns whole-shard pytest and CI times.",
+  "usage": "Collect IZO_PERFORMANCE lines from the backend and build shards in one log per run. Use python -m tools.performance_baseline candidate.log --baseline reference.log. Increment version in both emitters before changing workloads or units.",
+  "suites": {
+    "backend": {
+      "warmup": 1,
+      "samples": 5,
+      "environment": ["os", "release", "arch", "cpus", "python", "sqlite"],
+      "metrics": {
+        "bootstrap_ns": "DB preflight, fresh schema initialization, schema guard and first ASGI /api/health. Excludes module imports, network and background services.",
+        "health_ns": "Mean per request for eight additional /api/health calls via the same in-process client.",
+        "gallery_ns": "Mean per active gallery count over 64 owner queries on a mixed 64-image SQLite fixture.",
+        "backlog_ns": "Eight queued Polza image jobs through the actual queue, one synthetic pending poll each, terminal delivery and SQLite persistence.",
+        "sqlite_bytes": "Logical main SQLite pages after each bounded workload, excluding WAL and temporary files.",
+        "test_phase_ns": "One complete fixture test iteration with setup, assertions, all measured work and teardown."
+      }
+    },
+    "frontend": {
+      "warmup": 0,
+      "samples": 1,
+      "environment": ["os", "release", "arch", "cpus", "node", "vite"],
+      "metrics": {
+        "vite_ns": "Vite buildStart through writeBundle. Excludes TypeScript, dependency installation and preview.",
+        "bundle_bytes": "Raw emitted bytes including HTML and assets. Excludes static files copied from public.",
+        "javascript_bytes": "Raw bytes of all JavaScript chunks.",
+        "css_bytes": "Raw bytes of all emitted stylesheets."
+      }
+    }
+  }
+}

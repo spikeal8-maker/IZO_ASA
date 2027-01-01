@@ -4,13 +4,14 @@ from contextlib import closing
 import json
 
 import pytest
+from fastapi import HTTPException
 
 import main
 from app.services import polza_studio_jobs as jobs
 from app.services import polza_text_route as chat
 from app.services import polza_video_runtime as video, polza_video_sale as sale
 from test_polza_auto_prices import published
-from test_polza_studio import BASE, MODEL, NOW, catalog, catalog_rows, counts, enable, policy, studio
+from test_polza_studio import ADMIN, BASE, MODEL, NOW, catalog, catalog_rows, counts, enable, policy, studio
 
 
 def trace_catalog(statements):
@@ -164,3 +165,112 @@ def test_mixed_studio_history_has_per_workspace_results_and_global_recovery(stud
     with closing(main.db()) as conn:
         assert [row[0] for row in conn.execute("SELECT delta FROM token_ledger WHERE user_id='A' ORDER BY delta")]==[-5,-3]
     assert fake.sends==0 and identity["legacy_user_id"]=="A"
+
+
+@pytest.mark.parametrize("auto_prices", ["0", "1"])
+def test_one_admin_save_prices_one_model_and_keeps_revision_guard(studio, monkeypatch, auto_prices):
+    monkeypatch.setenv("IZO_POLZA_REFRESH_PUBLISHED_PRICES", auto_prices)
+    monkeypatch.setenv("IZO_POLZA_CHAT_CATALOG_ENABLED", "1")
+    client, _, fake = studio
+    extras = [dict(id=f"polza:synthetic/{i}", upstreamId=f"synthetic/{i}", modelType="image",
+                   studioCostRub="4", studioInput={"route": "fixture", "limit": 256}) for i in range(374)]
+    connect = main.db
+    with closing(connect()) as db, db:
+        catalog.save_refreshed(db, [*catalog_rows(), *extras], now=NOW)
+    reads, costs = [], []
+    original = policy.money
+
+    def counted():
+        db = connect()
+        db.set_trace_callback(trace_catalog(reads))
+        return db
+
+    def observed(value):
+        if value in ("6.01", "4"):
+            costs.append(value)
+        return original(value)
+
+    monkeypatch.setattr(main, "db", counted)
+    monkeypatch.setattr(policy, "money", observed)
+    with client() as c:
+        initial = c.get(ADMIN).json()["models"]
+        assert len(initial) == len(costs) == 375
+        row = initial[MODEL]
+        for enabled, plans in ((True, ["free", "mini"]), (True, ["plus"]), (False, [])):
+            change = dict(model=MODEL, enabled=enabled, plans=plans, revision=row["revision"])
+            reads.clear()
+            costs.clear()
+            saved = c.put(ADMIN, json=change)
+            assert saved.status_code == 200 and saved.json()["plans"] == plans
+            assert len(reads) == 1 and costs == ["6.01"]
+            stale = c.put(ADMIN, json=change)
+            assert stale.status_code == 409 and stale.json()["detail"] == "POLZA_STUDIO_PRICE_CHANGED"
+            fresh = c.get(ADMIN).json()["models"]
+            row = fresh.pop(MODEL)
+            assert saved.json() == row
+            assert fresh == {k: v for k, v in initial.items() if k != MODEL}
+        with closing(connect()) as db, db:
+            catalog.save_refreshed(db, [*catalog_rows("9"), *extras], now=NOW)
+        changed = c.put(ADMIN, json=dict(model=MODEL, enabled=True, plans=["plus"], revision=row["revision"]))
+        assert changed.status_code == 409
+        assert c.get(ADMIN).json()["models"][MODEL]["enabled"] is False
+    assert counts() == (0, 0, 100) and not fake.sends
+
+
+def test_removed_model_allows_revocation_but_cannot_be_republished(studio):
+    client, _, fake = studio
+    with client() as c:
+        enable(c)
+        previous = c.get(ADMIN).json()["models"][MODEL]
+        with closing(main.db()) as db, db:
+            catalog.save_refreshed(db, [], now=NOW)
+        row = c.get(ADMIN).json()["models"][MODEL]
+        assert row["enabled"] and not row["current"] and row["quote"] is None
+        change = dict(model=MODEL, enabled=True, plans=["plus"], revision=previous["revision"])
+        assert c.put(ADMIN, json=change).status_code == 409
+        change.update(revision=row["revision"])
+        unavailable = c.put(ADMIN, json=change)
+        assert unavailable.status_code == 409
+        assert unavailable.json()["detail"] == "POLZA_STUDIO_PRICE_UNCONFIRMED"
+        revoked = c.put(ADMIN, json=dict(change, enabled=False, plans=[]))
+        assert revoked.status_code == 200 and not revoked.json()["enabled"]
+        assert revoked.json() == c.get(ADMIN).json()["models"][MODEL]
+        assert not c.get(BASE + "/offers").json()["items"]
+    assert counts() == (0, 0, 100) and not fake.sends
+
+
+@pytest.mark.parametrize("direct_enabled", [False, True])
+def test_new_studio_chat_cannot_shadow_existing_direct_rule(published, direct_enabled):
+    from app.services import polza_retail_admin as retail
+
+    db, row = published
+    model = row["upstreamId"]
+    model_id = row["id"]
+    if not direct_enabled:
+        rev, entries = retail.read_retail(db)
+        retail.write_retail(db, revision=rev, model_id=model_id, entry=dict(entries[model_id], enabled=False),
+                            actor={}, request=None, record_audit_fn=lambda *a, **k: None)
+    previous = retail._read_saved(db)
+    assert previous[1][model_id]["enabled"] is direct_enabled
+    incoming = dict(row, modelType="chat", catalogChatRoute=False,
+                    studioInput={"route": "fixture", "limit": 256}, studioCostRub="4")
+    catalog.save_refreshed(db, [incoming], now=NOW)
+
+    def economy():
+        return {"tokenRub": 2}
+
+    entry = policy.admin_rows(db, economy)[model]
+    body = dict(model=model, revision=entry["revision"], enabled=True, plans=["mini"])
+    before = db.total_changes
+    with pytest.raises(HTTPException) as error:
+        policy.publish_with_row(db, body, economy)
+    assert (error.value.status_code, error.value.detail) == (409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
+    assert db.total_changes == before and not policy.setting(db, policy.KEY, {})
+    assert retail._read_saved(db) == previous
+    assert policy.admin_rows(db, economy)[model] == entry
+
+    # Without a direct rule, the same Studio publication must survive a fresh read.
+    db.execute("DELETE FROM admin_settings WHERE key=?", (retail.RETAIL_SETTINGS_KEY,))
+    _, saved = policy.publish_with_row(db, body, economy)
+    assert saved["enabled"] and saved["current"] and saved["plans"] == ["mini"]
+    assert policy.admin_rows(db, economy)[model] == saved

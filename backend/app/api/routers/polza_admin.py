@@ -571,9 +571,7 @@ def create_polza_admin_router(
 
     def publish_studio(conn, payload):
         conn.execute("BEGIN IMMEDIATE")
-        updated = polza_studio.publish(conn, payload, deps.openrouter_economy_settings)
-        rows = polza_studio.admin_rows(conn, deps.openrouter_economy_settings)
-        return updated, rows[payload["model"]]
+        return polza_studio.publish_with_row(conn, payload, deps.openrouter_economy_settings)
 
     async def mark_saved_limit(request, entry):
         # A batch save must not issue a remote check for every row or depend
