@@ -3,13 +3,13 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: 61afb54c80a8971460af02aec397c94a611eae4a
-last_verified_main: 61afb54c80a8971460af02aec397c94a611eae4a
+source_main_at_status_update: 2e596c4f9a132292439c006a9de6bc4a485284fe
+last_verified_main: 2e596c4f9a132292439c006a9de6bc4a485284fe
 production_release_sha: 0bbfc147653f0bea7334ec62178a66f789fad685
 production_release_verified_at: 2027-01-01T13:16:00+00:00
-completed_package: AI-VERIFY-001
-active_package: STAB-ADMISSION-HTTP-001
-active_task_contract: tasks/STAB-ADMISSION-HTTP-001.toml
+completed_package: STAB-ADMISSION-HTTP-001
+active_package: STAB-RECREATE-001
+active_task_contract: tasks/STAB-RECREATE-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
 next_candidate: AI-EVAL-001
@@ -27,13 +27,13 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `AI-VERIFY-001` (#482).
-Active: `STAB-ADMISSION-HTTP-001`.
+Completed: `STAB-ADMISSION-HTTP-001` (#483).
+Active: `STAB-RECREATE-001`.
 Next: `AI-EVAL-001`.
-Contract: `tasks/STAB-ADMISSION-HTTP-001.toml`.
+Contract: `tasks/STAB-RECREATE-001.toml`.
 
-Проверка локального HTTP-отказа на Windows. Затем #123.
-Подбор тестов — `tools/agent.ps1 verify`, запуск — с параметром -Run.
+Повторная проверка API в изоляции с откатом образа. Порядок в release-ops.
+Далее независимая оценка #123.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
