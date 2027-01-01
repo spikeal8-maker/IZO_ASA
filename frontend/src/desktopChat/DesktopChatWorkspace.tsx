@@ -5,7 +5,7 @@ import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCirc
 import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, refreshChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
 import { chatUpgradePlanLabel } from '../phone/features/chat/format.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
-import { loadImageModels, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/features/image/api.ts'
+import { loadImageModels, textImageChoices, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/core/imageCatalogue.ts'
 import { loadPhoneVideoConfig, type PhoneVideoModel, type PhoneVideoConfig } from '../phone/features/video/api.ts'
 import { polzaVoiceModels } from '../publicVoicePolza.ts'
 import { usePolzaVoiceDraft } from '../usePolzaVoiceDraft.ts'
@@ -295,8 +295,8 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       })
     const applyImages = (catalogue: PhoneImageCatalogue) => {
       if (controller.signal.aborted) return
-      const modes = Object.values(catalogue.modes || {})
-      setImageModels(mergeMediaPreview(modes.flatMap((mode) => mode.publishedModels || []), modes.flatMap((mode) => mode.models || [])))
+      const { published, models } = textImageChoices(catalogue)
+      setImageModels(mergeMediaPreview(published, models))
     }
     const applyVideos = (catalogue: PhoneVideoConfig) => {
       if (controller.signal.aborted) return
@@ -431,6 +431,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       setArtifact(null)
       setError('')
       inputRef.current?.focus()
+      return thread
     } catch (caught) {
       if (selection === threadLoadSequence.current)
         setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
@@ -529,12 +530,10 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
   }
 
   const chooseMediaModel = async (category: 'image' | 'video', id: string) => {
-    if (!current) {
-      setModelOpen(false)
-      return
-    }
+    const target = current ?? await newThread()
+    if (!target || target.id !== currentIdRef.current) return
     try {
-      const updated = await updateChatThread(current.id, category === 'image' ? { imageModelId: id } : { videoModelId: id })
+      const updated = await updateChatThread(target.id, category === 'image' ? { imageModelId: id } : { videoModelId: id })
       setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
       setModelOpen(false)
     } catch (caught) {

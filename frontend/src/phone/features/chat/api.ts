@@ -1,3 +1,4 @@
+import { loadImageModels, selectTextImageModel } from '../../core/imageCatalogue.ts'
 import { PhoneTransportError, phoneFetch } from '../../core/http.ts'
 import { waitForPhoneJob } from '../../core/jobs.ts'
 
@@ -281,10 +282,7 @@ export async function runChatImageTool(tool: PhoneChatTool, onChange: (tool: Pho
     '1:1': ['sq-hd', 1024, 1024], '9:16': ['v-hd', 720, 1280],
     '16:9': ['h-hd', 1280, 720], '3:2': ['p-hd', 1152, 768],
   }
-  const access = await phoneFetch<{ modes?: Record<string, { models?: Array<{ id: string; provider: 'comfyui' | 'openrouter'; modelProfile: string }>; presets?: { fast?: string } }> }>('/api/model-access')
-  const row = access.modes?.text_to_image
-  const models = row?.models || []
-  const selected = models.find((item) => item.id === preferredModelId) || models.find((item) => item.id === row?.presets?.fast) || models[0] || { id: 'server:local_flux_klein', provider: 'comfyui' as const, modelProfile: 'local_flux_klein' }
+  const selected = selectTextImageModel(await loadImageModels(), preferredModelId)
   const [resolutionId, width, height] = sizes[tool.aspectRatio || '1:1'] || sizes['1:1']
   const started = await phoneFetch<{ id?: string; jobId?: string }>('/api/generate', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },

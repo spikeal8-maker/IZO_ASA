@@ -1,13 +1,11 @@
-export type PhoneTokenKind = 'daily' | 'main'
+import type { TokenVisualKind } from '../../tokenVisual.ts'
+export { phoneTokenClass } from '../../tokenVisual.ts'
+export type PhoneTokenKind = TokenVisualKind
 
 export type PhoneBillingQuote = {
   tokens: number
   tokenKind: PhoneTokenKind
   label: string
-}
-
-export function phoneTokenClass(kind: PhoneTokenKind): string {
-  return kind === 'daily' ? 'phone-token phone-token--daily' : 'phone-token phone-token--main'
 }
 
 export function phoneBillingLabel(quote: PhoneBillingQuote): string {
