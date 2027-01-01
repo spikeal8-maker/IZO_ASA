@@ -6,7 +6,7 @@ userOutcome = "Catch lost files, crossed users, repeated jobs and duplicate ledg
 beforeScenario = "Only one isolated startup is covered by the synthetic restore receipt."
 afterScenario = "Recreate, roll back and start the candidate again using only marked disposable data."
 nonGoals = ["Provider, price, storage or secret changes", "Changing safety thresholds"]
-declaredFiles = ["tools/offline_image_rehearsal.py","tools/test_offline_image_rehearsal.py","tools/offline_image_rehearsal.sh","docs/context/release-ops.md","tools/verify.ps1","docs/NOW.md","architecture/drift-policy.json"]
+declaredFiles = ["tools/offline_image_rehearsal.py","tools/test_offline_image_rehearsal.py","tools/offline_image_rehearsal.sh","docs/context/release-ops.md","tools/verify.ps1","docs/NOW.md","architecture/drift-policy.json","docs/generated/context-index.json","docs/generated/context-index.md"]
 allowedPatterns = []
 forbiddenPatterns = ["backend/**", "ops/**", ".env", ".github/**"]
 protectedFilesTouched = []
@@ -21,3 +21,13 @@ targetedTests = ["pytest -q tools/test_offline_image_rehearsal.py","bash tools/o
 fileGrowthExpectations = ["No protected growth. New handwritten modules stay under 500 lines."]
 forbiddenOperations = ["deploy", "network-change", "provider-call", "secret-access"]
 rollbackBoundary = "Revert this package as one unit and recheck canonical evidence."
+
+[[scopeExpansions]]
+path = "docs/generated/context-index.json"
+reason = "Context generator requires the new review date of the release card in both outputs."
+recordedAtUtc = "2027-01-01T14:48:44Z"
+
+[[scopeExpansions]]
+path = "docs/generated/context-index.md"
+reason = "Context generator requires the new review date of the release card in both outputs."
+recordedAtUtc = "2027-01-01T14:48:44Z"
