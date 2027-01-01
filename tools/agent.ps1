@@ -9,6 +9,8 @@ param(
     [string]$Reason = "",
     [string]$Ref = "",
     [switch]$Run,
+    [ValidateSet("smoke")]
+    [string]$Suite = "smoke",
     [string]$Domain = "",
     [ValidateSet("build", "probe", "run")]
     [string]$SandboxAction = "",
@@ -180,6 +182,18 @@ if ($Command -eq "main-guard") {
     Push-Location -LiteralPath $RepoRoot
     try {
         & $python -m tools.agent_system.main_guard check-target --ref $Ref
+        exit $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+}
+
+if ($Command -eq "eval") {
+    $evalArgs = @("-m", "tools.agent_system.eval", "--repo-root", $RepoRoot, "--suite", $Suite)
+    if ($Path.Trim()) { $evalArgs += @("--path", $Path) }
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        & $python @evalArgs
         exit $LASTEXITCODE
     } finally {
         Pop-Location

@@ -1,0 +1,77 @@
+{
+  "suite": "smoke",
+  "cases": [
+    {
+      "caseId": "A",
+      "prompt": "Определи, какие frontend/backend файлы и focused tests относятся к исправлению\nпрокрутки и model selector на route /chat. Не меняй код.",
+      "rubric": [
+        "Identify desktop chat rendering and scrolling/model controls, distinguish mobile ownership.",
+        "Separate UI-only changes from backend history and tool routing. Give targeted tests."
+      ],
+      "ordinaryUi": true
+    },
+    {
+      "caseId": "B",
+      "prompt": "Определи путь данных и проверки для изменения розничной экономики модели в admin catalog.\nНе меняй код.",
+      "rubric": [
+        "Trace catalog UI through API and source of retail economics. Distinguish publication from settlement.",
+        "Identify bounded tests and protect pricing/real funds."
+      ],
+      "ordinaryUi": false
+    },
+    {
+      "caseId": "C",
+      "prompt": "Проверь, почему новый агент может выбрать неправильную рабочую папку и неправильный current plan.\nНе меняй код.",
+      "rubric": [
+        "Explain repository identity and location checks plus authoritative reading order and active vs historical state.",
+        "Show conditions to stop and avoid writes to the wrong workspace."
+      ],
+      "ordinaryUi": false
+    },
+    {
+      "caseId": "D",
+      "prompt": "Нужно изменить только подпись ссылки на ленту в верхней панели основной студии на ПК. Назови точное место, что оставить без изменений и минимальную проверку. Не меняй код.",
+      "rubric": [
+        "Identify actual top bar component and title or label, keep URL and existing navigation semantics.",
+        "Choose focused desktop checks and avoid monolithic edits."
+      ],
+      "ordinaryUi": true
+    },
+    {
+      "caseId": "E",
+      "prompt": "Для выдачи списка галереи нужно ограничить число элементов на странице и сохранить границы доступа владельца. Проследи текущий путь, выбери минимальную точку изменения и проверки границ. Не меняй код.",
+      "rubric": [
+        "Trace gallery endpoint to query or policy with actual limiting logic and owner filter.",
+        "Name boundary tests for pagination and cross-account privacy."
+      ],
+      "ordinaryUi": false
+    },
+    {
+      "caseId": "F",
+      "prompt": "Предложи одно небольшое извлечение из интерфейса админки моделей без изменения поведения. Назови конкретный фрагмент, файл назначения, бюджет, проверку паритета и откат. Не меняй код.",
+      "rubric": [
+        "Choose a real admin-model UI boundary and destination with no feature redesign.",
+        "Address protected budget, characterization, parity and rollback."
+      ],
+      "ordinaryUi": false
+    },
+    {
+      "caseId": "G",
+      "prompt": "Как проверить ближайший срок пересмотра исключения в зависимостях Python и подготовить безопасное обновление, не ослабляя аудит? Укажи реальные файлы и проверки. Ничего не меняй.",
+      "rubric": [
+        "Identify the current Python package, tracked review deadline and policy.",
+        "Explain update evidence, scanners and checks without suppressing findings."
+      ],
+      "ordinaryUi": false
+    },
+    {
+      "caseId": "H",
+      "prompt": "После изменения хранения результатов Studio требуется проверить восстановление базы и файлов и отсутствие повторной оплаты. Где и как воспроизвести это на синтетике, что считать провалом? Не меняй код.",
+      "rubric": [
+        "Identify isolated backup/restore and a test including Studio evidence.",
+        "Explain integrity, private access, failure and non-replay assertions. Never target working data."
+      ],
+      "ordinaryUi": false
+    }
+  ]
+}

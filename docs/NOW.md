@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: 2e596c4f9a132292439c006a9de6bc4a485284fe
-last_verified_main: 2e596c4f9a132292439c006a9de6bc4a485284fe
+source_main_at_status_update: 287901b2262ee8850a98a26d928b95ba049c6d40
+last_verified_main: 287901b2262ee8850a98a26d928b95ba049c6d40
 production_release_sha: 0bbfc147653f0bea7334ec62178a66f789fad685
 production_release_verified_at: 2027-01-01T13:16:00+00:00
-completed_package: STAB-ADMISSION-HTTP-001
-active_package: STAB-RECREATE-001
-active_task_contract: tasks/STAB-RECREATE-001.toml
+completed_package: STAB-RECREATE-001
+active_package: AI-EVAL-001
+active_task_contract: tasks/AI-EVAL-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: AI-EVAL-001
+next_candidate: AI-EVAL-RECEIPT-001
 ---
 # IZO_ASA — NOW
 
@@ -27,13 +27,13 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `STAB-ADMISSION-HTTP-001` (#483).
-Active: `STAB-RECREATE-001`.
-Next: `AI-EVAL-001`.
-Contract: `tasks/STAB-RECREATE-001.toml`.
+Completed: `STAB-RECREATE-001` (#484).
+Active: `AI-EVAL-001`.
+Next: `AI-EVAL-RECEIPT-001`.
+Contract: `tasks/AI-EVAL-001.toml`.
 
-Повторная проверка API в изоляции с откатом образа. Порядок в release-ops.
-Далее независимая оценка #123.
+Восемь независимых сессий на одном SHA. Выдача заданий — `tools/agent.ps1 eval -Suite smoke`.
+Проверка с параметром -Path. Итог и ограничения фиксируются отдельным пакетом.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
