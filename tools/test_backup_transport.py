@@ -90,3 +90,48 @@ def test_local_manifest_index_is_created_before_completion(tmp_path: Path) -> No
     created = create_backup(database, media, backup_root, require_separate_volume=False)
     indexed = backup_root / "manifests" / f"{created.snapshot_id}.json"
     assert indexed.read_bytes() == (created.snapshot_dir / "manifest.json").read_bytes()
+
+
+def _completed_studio(database, clip):
+    ident = "pzs_" + "a" * 40
+    filename = ident + "-0.mp4"
+    studio = database.parent / "polza-studio"
+    studio.mkdir()
+    if clip:
+        (studio / filename).write_bytes(b"synthetic-studio-clip")
+    (studio / "must-not-be-exported.key").write_bytes(b"not-a-real-key")
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE jobs(id TEXT, status TEXT, provider TEXT, settings_json TEXT)")
+        connection.execute("INSERT INTO jobs VALUES(?,?,?,?)",
+                           (ident, "completed", "polza", json.dumps({"files": [filename]})))
+    return filename
+
+
+def test_studio_v2_round_trip_and_old_restore(tmp_path):
+    from app.storage.backup import restore_snapshot
+    database, media, backup_root = source(tmp_path)
+    filename = _completed_studio(database, True)
+    old = create_backup(database, media, backup_root, require_separate_volume=False)
+    old_restored = tmp_path / "restored-old"
+    restore_snapshot(backup_root, old_restored, old.snapshot_id)
+    assert not (old_restored / "polza-studio").exists()
+    new = create_backup(database, media, backup_root, require_separate_volume=False, include_studio=True)
+    assert new.media_files == 3 and new.copied_objects == 1
+    cloud = tmp_path / "transport"
+    assert stage_snapshot(backup_root, cloud, new.snapshot_id).media_files == 3
+    replica = tmp_path / "receiver"
+    assert receive_snapshot(cloud, replica, new.snapshot_id).media_files == 3
+    restored = tmp_path / "restored-v2"
+    restore_snapshot(replica, restored, new.snapshot_id)
+    assert (restored / "media" / "one.webp").read_bytes() == b"image-one"
+    assert (restored / "polza-studio" / filename).read_bytes() == b"synthetic-studio-clip"
+    assert list((restored / "polza-studio").iterdir()) == [restored / "polza-studio" / filename]
+
+
+def test_studio_v2_missing_artifact_never_completes(tmp_path):
+    from app.storage.backup import completed_snapshots
+    database, media, backup_root = source(tmp_path)
+    _completed_studio(database, False)
+    with pytest.raises(BackupError, match="studio_history_artifact_missing"):
+        create_backup(database, media, backup_root, require_separate_volume=False, include_studio=True)
+    assert completed_snapshots(backup_root) == []

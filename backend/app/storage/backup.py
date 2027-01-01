@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import string
 import shutil
 import sqlite3
@@ -21,6 +22,9 @@ from typing import Any
 
 
 MANIFEST_VERSION = 1
+STUDIO_MANIFEST_VERSION = 2
+SUPPORTED_MANIFEST_VERSIONS = {MANIFEST_VERSION, STUDIO_MANIFEST_VERSION}
+_STUDIO_SUFFIX = r'[01]\.(?:glb|wav|mp3|mp4|png|jpeg|webp)'
 COMPLETE_MARKER = "COMPLETED"
 RESTORE_COMPLETE_MARKER = "RESTORE_COMPLETED"
 
@@ -210,12 +214,69 @@ def _copy_stable_media_object(
     raise BackupError("media_file_changed_during_backup")
 
 
+def _studio_snapshot_files(database: Path) -> set[str]:
+    """Read completed Studio file references from the SQLite snapshot, not live state."""
+    files: set[str] = set()
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'").fetchone() is None:
+            return files
+        rows = connection.execute(
+            "SELECT id,settings_json FROM jobs WHERE status='completed' "
+            "AND provider='polza' AND id GLOB 'pzs_*'"
+        )
+        for job_id, payload in rows:
+            try:
+                names = json.loads(payload)["files"]
+            except (KeyError, TypeError, ValueError) as exc:
+                raise BackupError("studio_history_files_invalid") from exc
+            if not isinstance(names, list):
+                raise BackupError("studio_history_files_invalid")
+            for name in names:
+                if not isinstance(name, str) or not re.fullmatch(
+                    re.escape(job_id) + "-" + _STUDIO_SUFFIX, name
+                ) or not re.fullmatch(r"pzs_[a-f0-9]{40}", job_id):
+                    raise BackupError("studio_history_filename_invalid")
+                files.add(name)
+    return files
+
+
+def backup_destination_for_entry(path: str, version: int) -> tuple[str, Path]:
+    """Return a fixed restore root and a validated relative path."""
+    safe = _safe_relative_path(path)
+    if version == MANIFEST_VERSION:
+        return "media", safe
+    if len(safe.parts) < 2:
+        raise BackupError("manifest_media_namespace_invalid")
+    prefix, *parts = safe.parts
+    if prefix == "gallery":
+        return "media", Path(*parts)
+    if prefix == "polza-studio" and len(parts) == 1 and re.fullmatch(
+        r"pzs_[a-f0-9]{40}-" + _STUDIO_SUFFIX, parts[0]
+    ):
+        return "polza-studio", Path(parts[0])
+    raise BackupError("manifest_media_namespace_invalid")
+
+
+def verify_studio_references(database: Path, manifest: dict[str, Any]) -> None:
+    if manifest["version"] != STUDIO_MANIFEST_VERSION:
+        return
+    present = {
+        rel.as_posix()
+        for entry in manifest["media"]["files"]
+        for root, rel in [backup_destination_for_entry(entry["path"], STUDIO_MANIFEST_VERSION)]
+        if root == "polza-studio"
+    }
+    if present != _studio_snapshot_files(database):
+        raise BackupError("studio_history_artifact_mismatch")
+
+
 def create_backup(
     database: Path,
     media_root: Path,
     backup_root: Path,
     *,
     require_separate_volume: bool = True,
+    include_studio: bool = False,
 ) -> BackupResult:
     database = database.expanduser().resolve()
     media_root = media_root.expanduser().resolve()
@@ -225,6 +286,16 @@ def create_backup(
         media_root,
         require_separate_volume=require_separate_volume,
     )
+    studio_root = database.parent / "polza-studio"
+    if include_studio:
+        if studio_root.is_symlink() or (studio_root.exists() and not studio_root.is_dir()):
+            raise BackupError("studio_root_invalid")
+        if root.is_relative_to(studio_root) or studio_root.is_relative_to(root):
+            raise BackupError("backup_root_conflicts_with_studio_root")
+        if studio_root.is_relative_to(media_root) or media_root.is_relative_to(studio_root):
+            raise BackupError("studio_and_media_roots_overlap")
+        if require_separate_volume and _same_storage_volume(root, studio_root):
+            raise BackupError("backup_root_must_use_separate_volume")
     root.mkdir(parents=True, exist_ok=True)
     snapshots = root / "snapshots"
     manifests = root / "manifests"
@@ -241,7 +312,15 @@ def create_backup(
     reused_objects = 0
     media_bytes = 0
     verified_objects: set[str] = set()
-    for relative, source in _relative_media_files(media_root):
+    sources = _relative_media_files(media_root)
+    if include_studio:
+        sources = [("gallery/" + relative, source) for relative, source in sources]
+        for name in sorted(_studio_snapshot_files(completed / "database.sqlite3")):
+            source = studio_root / name
+            if not source.is_file() or source.is_symlink():
+                raise BackupError("studio_history_artifact_missing")
+            sources.append(("polza-studio/" + name, source))
+    for relative, source in sources:
         checksum, size, copied = _copy_stable_media_object(source, object_store, verified_objects)
         copied_objects += int(copied)
         reused_objects += int(not copied)
@@ -249,7 +328,7 @@ def create_backup(
         media_entries.append({"path": relative, "size": size, "sha256": checksum})
 
     manifest = {
-        "version": MANIFEST_VERSION,
+        "version": STUDIO_MANIFEST_VERSION if include_studio else MANIFEST_VERSION,
         "snapshot_id": snapshot_id,
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "database": database_metadata,
@@ -340,7 +419,7 @@ def load_manifest(snapshot_dir: Path) -> dict[str, Any]:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise BackupError("manifest_unreadable") from exc
-    if manifest.get("version") != MANIFEST_VERSION or manifest.get("snapshot_id") != snapshot_dir.name:
+    if manifest.get("version") not in SUPPORTED_MANIFEST_VERSIONS or manifest.get("snapshot_id") != snapshot_dir.name:
         raise BackupError("manifest_identity_invalid")
     return manifest
 
@@ -369,7 +448,7 @@ def verify_snapshot(backup_root: Path, snapshot: str = "latest") -> Verification
     total_bytes = 0
     for entry in entries:
         relative = str(entry.get("path", ""))
-        _safe_relative_path(relative)
+        backup_destination_for_entry(relative, manifest["version"])
         if relative in seen:
             raise BackupError("manifest_media_path_duplicate")
         seen.add(relative)
@@ -385,6 +464,7 @@ def verify_snapshot(backup_root: Path, snapshot: str = "latest") -> Verification
         total_bytes += size
     if len(entries) != media.get("total_files") or total_bytes != media.get("total_bytes"):
         raise BackupError("manifest_media_totals_mismatch")
+    verify_studio_references(database_path, manifest)
     return VerificationResult(
         snapshot_id=snapshot_dir.name,
         database_bytes=database_path.stat().st_size,
@@ -413,11 +493,14 @@ def restore_snapshot(backup_root: Path, destination: Path, snapshot: str = "late
     shutil.copy2(snapshot_dir / manifest["database"]["file"], restored_database)
     media_destination = destination / "media"
     media_destination.mkdir()
+    if manifest["version"] == STUDIO_MANIFEST_VERSION:
+        (destination / "polza-studio").mkdir()
     for entry in manifest["media"]["files"]:
-        relative = _safe_relative_path(entry["path"])
-        target = (media_destination / relative).resolve()
+        root_name, relative = backup_destination_for_entry(entry["path"], manifest["version"])
+        entry_root = destination / root_name
+        target = (entry_root / relative).resolve()
         try:
-            target.relative_to(media_destination.resolve())
+            target.relative_to(entry_root.resolve())
         except ValueError as exc:
             raise BackupError("unsafe_manifest_media_path") from exc
         target.parent.mkdir(parents=True, exist_ok=True)

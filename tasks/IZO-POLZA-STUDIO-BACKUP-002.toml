@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-POLZA-STUDIO-BACKUP-002"
+baseSha = "c4dfa62bdabd103f1921854e2ca1ba6657a2df4b"
+goal = "Preserve completed Polza Studio results in opt-in recoverable snapshots."
+userOutcome = "Restore the media file, history, debit, and saved published policy without copying provider keys."
+beforeScenario = "SQLite and gallery are backed up, but Studio files stored beside SQLite are omitted."
+afterScenario = "Explicit Studio snapshots still restore old gallery data and verify completed Studio file references."
+nonGoals = [
+  "No production job, payment, secret, schedule or provider changes.",
+]
+declaredFiles = [
+  "backend/app/storage/backup.py",
+  "tools/backup_production.py",
+  "tools/backup_transport.py",
+  "tools/test_backup_transport.py",
+  "docs/backup-restore-runbook-20260713.md",
+  "tasks/IZO-POLZA-STUDIO-BACKUP-002.toml",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".github/**",
+  "ops/**",
+  "frontend/**",
+  "backend/main.py",
+  "docs/admin-mutation-audit.md",
+]
+protectedFilesTouched = [
+]
+domain = "backup-recovery"
+riskClass = "high-assurance"
+changeClass = "bounded-recovery"
+maxProductionFiles = 5
+maxChangedLines = 235
+acceptance = [
+  "Restore v1 unchanged; validate v2 end to end with a settled media file; do not write COMPLETED on missing evidence.",
+]
+requiredEvidence = [
+  "Offline backup, transport and retention tests; exact synthetic MP4 readback plus history, debit and policy.",
+]
+targetedTests = [
+  "tools/test_backup_restore.py",
+  "tools/test_backup_transport.py",
+  "tools/test_backup_retention.py",
+]
+fileGrowthExpectations = [
+  "Use the existing object store, validation and restore primitives; no new service or scheduler.",
+]
+forbiddenOperations = [
+  "No production changes, secrets, uploads, paid tests or use of real records.",
+]
+rollbackBoundary = "Opt-in format; keep v1 reader, no in-place restore; revert feature without rewriting backups."
