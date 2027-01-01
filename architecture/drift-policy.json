@@ -65,7 +65,7 @@
     "ca41f92d5b276f52b83d14fac21345d6871474e8\tfrontend/src/adminModels.tsx",
     "85752e0d3940310b853c68e9647d00ebfbb0d0e5\tfrontend/src/adminModelsRoutes.ts",
     "8ce5edc7ce5e2e9e815adb7664214d0454244a19\tfrontend/src/adminTextModelCatalog.tsx",
-    "badc0f95930e7ee86940127b4c6a056ede1b84c4\tfrontend/src/desktopChat/DesktopChatWorkspace.tsx",
+    "cc9ccc1da73f7c47b7dde561083f751c77c5cf64\tfrontend/src/desktopChat/DesktopChatWorkspace.tsx",
     "25de0c0e1f68f5de5f93b245ef2a4361f98dc5cc\tfrontend/src/newUi.tsx",
     "962ed5aa09d1767f3eb33cc7d9cff75df59c6b89\tfrontend/src/phone/core/billing.ts",
     "5a75757b4d02f804b743ca97cc298f5be3d6765a\tfrontend/src/phone/features/audio/PhoneAudioWorkspace.tsx",

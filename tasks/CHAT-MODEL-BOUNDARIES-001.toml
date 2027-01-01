@@ -7,7 +7,7 @@ beforeScenario = "Chat imports generation and billing features. Missing choices 
 afterScenario = "A common catalogue supplies eligible choices. Billing remains separate from token visuals."
 nonGoals = ["Provider, price, storage or secret changes", "Changing safety thresholds"]
 declaredFiles = ["frontend/src/desktopChat/DesktopChatWorkspace.tsx","frontend/src/phone/features/chat/PhoneChatWorkspace.tsx","frontend/src/phone/features/chat/api.ts","frontend/src/phone/features/image/api.ts","frontend/src/phone/core/imageCatalogue.ts","frontend/src/phone/core/billing.ts","frontend/src/tokenVisual.ts","frontend/phoneChat.test.ts","tools/verify.ps1","docs/context/chat.md","architecture/drift-policy.json","docs/generated/frontend-map.json","docs/generated/frontend-map.md","docs/NOW.md"]
-allowedPatterns = []
+allowedPatterns = ["docs/generated/architecture-inventory.md","docs/generated/architecture-inventory.json","frontend/e2e-studio-quality.mjs"]
 forbiddenPatterns = ["backend/**", "ops/**", ".env", ".github/**"]
 protectedFilesTouched = []
 domain = "chat"
@@ -21,3 +21,18 @@ targetedTests = ["node --test phoneChat.test.ts phoneCore.test.ts phoneImage.tes
 fileGrowthExpectations = ["No protected growth. New handwritten modules stay under 500 lines."]
 forbiddenOperations = ["deploy", "network-change", "provider-call", "secret-access"]
 rollbackBoundary = "Revert this package as one unit and recheck canonical evidence."
+
+[[scopeExpansions]]
+path = "frontend/e2e-studio-quality.mjs"
+reason = "Independent review reproduced a first-choice race on Enter. Exercise a stalled model update in the existing isolated browser suite."
+recordedAtUtc = "2027-01-01T13:25:00Z"
+
+[[scopeExpansions]]
+path = "docs/generated/architecture-inventory.json"
+reason = "Canonical inventory check requires the shared /api/model-access source in this release."
+recordedAtUtc = "2027-01-01T13:26:00Z"
+
+[[scopeExpansions]]
+path = "docs/generated/architecture-inventory.md"
+reason = "Canonical inventory check requires the shared /api/model-access source in this release."
+recordedAtUtc = "2027-01-01T13:26:00Z"

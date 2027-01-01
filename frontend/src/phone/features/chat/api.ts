@@ -66,10 +66,11 @@ export async function listChatThreads(signal?: AbortSignal): Promise<PhoneChatTh
   return Array.isArray(payload.threads) ? payload.threads : []
 }
 
-export async function createChatThread(modelId: string, signal?: AbortSignal): Promise<PhoneChatThread> {
+export async function createChatThread(modelId: string, signal?: AbortSignal,
+  media?: Partial<Pick<PhoneChatThread, 'imageModelId' | 'videoModelId'>>): Promise<PhoneChatThread> {
   const payload = await phoneFetch<{ thread: PhoneChatThread }>('/api/phone/chat/threads', {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Новый чат', chatModelId: modelId, contextChars: 60000 }),
+    body: JSON.stringify({ title: 'Новый чат', chatModelId: modelId, contextChars: 60000, imageModelId: media?.imageModelId, videoModelId: media?.videoModelId }),
   })
   return payload.thread
 }

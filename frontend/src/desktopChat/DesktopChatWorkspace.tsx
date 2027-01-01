@@ -403,7 +403,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
     }
   }, [resizingArtifact, sidebarOpen])
 
-  const newThread = async () => {
+  const newThread = async (media?: { imageModelId?: string; videoModelId?: string }) => {
     if (!authed) return onRequireAuth()
     if (creatingThread.current) return
     creatingThread.current = true
@@ -420,7 +420,13 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       if (refresh.signal.aborted || selection !== threadLoadSequence.current) return
       const freshDefault = freshDefaultModel(catalog)
       setModels(catalog.models)
-      const thread = await createChatThread(freshDefault)
+      const selected = media && modelId ? modelId : freshDefault
+      if (!catalog.models.some(item => item.id === selected && item.available !== false))
+        throw new Error('Сначала выберите доступную модель чата.')
+      const thread = media ? await createChatThread(selected, refresh.signal, media) : await createChatThread(freshDefault)
+      if ((media?.imageModelId && media.imageModelId !== thread.imageModelId) ||
+          (media?.videoModelId && media.videoModelId !== thread.videoModelId))
+        throw new Error('Выбор не сохранён. Обновите список и повторите.')
       if (refresh.signal.aborted) return
       setThreads((items) => [thread, ...items.filter((item) => item.id !== thread.id)])
       if (selection !== threadLoadSequence.current) return
@@ -430,8 +436,8 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       setMessages([])
       setArtifact(null)
       setError('')
+      if (media) setModelOpen(false)
       inputRef.current?.focus()
-      return thread
     } catch (caught) {
       if (selection === threadLoadSequence.current)
         setError(caught instanceof Error ? caught.message : 'Не удалось создать чат.')
@@ -530,14 +536,28 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
   }
 
   const chooseMediaModel = async (category: 'image' | 'video', id: string) => {
-    const target = current ?? await newThread()
-    if (!target || target.id !== currentIdRef.current) return
+    if (busy || creatingThread.current) return
+    const media = category === 'image' ? { imageModelId: id } : { videoModelId: id }
+    if (!current) return newThread(media)
+    if (current.id !== currentIdRef.current) return
+    const selection = threadLoadSequence.current
+    creatingThread.current = true
+    setThreadCreating(true)
     try {
-      const updated = await updateChatThread(target.id, category === 'image' ? { imageModelId: id } : { videoModelId: id })
+      const updated = await updateChatThread(current.id, media)
+      if (updated.id !== current.id || (category === 'image' ? updated.imageModelId : updated.videoModelId) !== id)
+        throw new Error('Выбор не сохранён. Обновите список и повторите.')
       setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
-      setModelOpen(false)
+      if (selection === threadLoadSequence.current) {
+        setError('')
+        setModelOpen(false)
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
+      if (selection === threadLoadSequence.current)
+        setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
+    } finally {
+      creatingThread.current = false
+      setThreadCreating(false)
     }
   }
 
@@ -1193,7 +1213,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                   <span className="dc-model-control">
                     <small>Модель</small>
                     <button
-                      className="dc-model-button"
+                      className="dc-model-button" disabled={threadCreating || busy}
                       type="button"
                       aria-expanded={modelOpen}
                       onClick={() => {
@@ -1300,7 +1320,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               {modelCategory === 'chat' ? (
                 visibleModels.length ? (
                   visibleModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseModel(model)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseModel(model)}>
                       <span className="dc-model-icon model-item-icon">
                         <Sparkles />
                       </span>
@@ -1317,7 +1337,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               ) : modelCategory === 'image' ? (
                 visibleImageModels.length ? (
                   visibleImageModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('image', model.id)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('image', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <ImagePlus />
                       </span>
@@ -1334,7 +1354,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               ) : modelCategory === 'video' ? (
                 visibleVideoModels.length ? (
                   visibleVideoModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('video', model.id)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('video', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <Video />
                       </span>

@@ -213,6 +213,7 @@ export async function verifyQuality(browser, origin){
       await page.locator('.sq-back').click()
       assert.match(await current.innerText(),/Собеседник/)
       assert.equal(posts.length,7)
+      if(!mobile)await verifyChatImageChoice(page,origin)
       assert.deepEqual(errors,[])
       console.log('studio quality OK',mobile?'phone':'desktop','video, image, music, 3d, chat, pro, quote binding, partial catalogue')
     }catch(error){
@@ -220,4 +221,67 @@ export async function verifyQuality(browser, origin){
       throw error
     }finally{await page.close()}
   }
+}
+
+async function verifyChatImageChoice(page,origin){
+  const first={...local,id:'first',label:'Первая',modelProfile:'first',provider:'openrouter'}
+  const second={...first,id:'second',label:'Вторая',modelProfile:'second'}
+  const thread={id:'chat-image-test',title:'Тест',chatModelId:chat.id,contextChars:5000,
+    createdAt:'2026-08-26T00:00:00Z',updatedAt:'2026-08-26T00:00:00Z'}
+  const writes=[],jobs=[]
+  let hold=Promise.withResolvers(),messages=0
+  await page.route('**/api/**',async r=>{
+    const req=r.request(),url=new URL(req.url()),p=url.pathname
+    if(url.origin!==origin)return r.abort()
+    const send=json=>r.fulfill({json})
+    if(p.endsWith('/model-access'))return send({plan:'plus',modes:{
+      text_to_image:{models:[first,second],presets:{fast:'first'}},edit:{models:[{...first,id:'edit',label:'Правка'}]}}})
+    if((p.endsWith('/chat/threads')&&req.method()==='POST')||(p.endsWith('/'+thread.id)&&req.method()==='PATCH')){
+      const body=req.postDataJSON()
+      writes.push([req.method(),body.imageModelId])
+      await hold.promise
+      Object.assign(thread,body)
+      return send({ok:true,thread})
+    }
+    if(p.endsWith('/phone/chat')&&req.method()==='POST'){
+      messages++
+      return send({reply:'Хорошо',modelId:chat.id,chargedTokens:0,tokenKind:'daily',
+        tools:[{name:'generate_image',status:'requested',prompt:'Пейзаж'}]})
+    }
+    if(p==='/api/generate'){
+      jobs.push(req.postDataJSON().modelProfile)
+      return r.fulfill({status:400,json:{detail:'Тест остановлен'}})
+    }
+    return r.fallback()
+  })
+  try{
+    await page.goto(origin+'/chat',{waitUntil:'networkidle'})
+    const prompt=page.locator('.dc-composer textarea')
+    await prompt.fill('Пейзаж')
+    for(const i of [0,1]){
+      hold=Promise.withResolvers()
+      await page.locator('.dc-model-button').click()
+      await page.locator('.dc-model-popover .model-filter').getByText('Изображение',{exact:true}).click()
+      const buttons=page.locator('.dc-model-popover .dc-model-list button.model-item')
+      await buttons.nth(1).waitFor()
+      assert.equal(await buttons.count(),2)
+      const pending=page.waitForRequest(r=>r.url().includes('/phone/chat/threads')&&r.method()===(i?'PATCH':'POST'))
+      await buttons.nth(i).click()
+      await pending
+      await page.locator('.dc-send:disabled').waitFor({state:'attached'})
+      await prompt.press('Enter')
+      assert.equal(await buttons.first().isDisabled(),true)
+      assert.equal(messages,0)
+      assert.equal(jobs.length,0)
+      hold.resolve()
+      await page.locator('.dc-model-popover').waitFor({state:'detached'})
+    }
+    assert.deepEqual(writes,[['POST','first'],['PATCH','second']])
+    const generated=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/generate')
+    await prompt.press('Enter')
+    await generated
+    assert.equal(messages,1)
+    assert.deepEqual(jobs,['second'])
+    console.log('chat image choice OK: guarded create and patch, one selected submission')
+  }finally{hold.resolve()}
 }
