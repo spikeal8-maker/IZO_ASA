@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 import main
 from app.security.account_verification import upsert_web_email_identity
-from test_support.browser_origin import BROWSER_ORIGIN
+from test_support.browser_origin import BROWSER_ORIGIN, BROWSER_ORIGIN_VALUE
 
 
 PASSWORD = "Synthetic-Beta-Password-42!"
@@ -56,11 +56,17 @@ def beta_client(monkeypatch):
     monkeypatch.setattr(main, "schedule_avatar_cache", lambda *_args: None)
     monkeypatch.setattr(main, "send_email_otp", forbidden)
     main.init_db()
-    client = TestClient(main.app, headers=BROWSER_ORIGIN)
+    client = TestClient(main.app, headers=dict(BROWSER_ORIGIN))
     try:
         yield client
     finally:
         client.close()
+
+
+def test_beta_client_keeps_shared_origin_clean(beta_client):
+    # TestClient sets a default User-Agent in its input dict. A shared default
+    # would override the distinct browser signals in Mini registration tests.
+    assert BROWSER_ORIGIN == {"Origin": BROWSER_ORIGIN_VALUE}
 
 
 def snapshot():
