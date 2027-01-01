@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from .backup_manifest import (
-    MANIFEST_VERSION, STUDIO_VERSION, BackupError, destination_for, studio_sources, supported, verify_studio,
+    MANIFEST_VERSION, STUDIO_VERSION, BackupError, destination_for, studio_identity, studio_sources,
+    supported, verify_studio,
 )
 
 
@@ -252,8 +253,12 @@ def create_backup(
             raise BackupError("backup_root_must_use_separate_volume")
         sources = [("gallery/" + name, path) for name, path in sources] + studio
     for relative, source in sources:
-        destination_for(relative, STUDIO_VERSION if studio else MANIFEST_VERSION)
+        folder, _ = destination_for(relative, STUDIO_VERSION if studio else MANIFEST_VERSION)
+        # A long gallery copy can outlive the Studio directory scan.
+        identity = studio_identity(source) if folder == "polza-studio" else None
         checksum, size, copied = _copy_stable_media_object(source, object_store, verified_objects)
+        if identity and (size != identity[2] or studio_identity(source) != identity):
+            raise BackupError("studio_file_changed_during_backup")
         copied_objects += int(copied)
         reused_objects += int(not copied)
         media_bytes += size
@@ -431,7 +436,7 @@ def restore_snapshot(backup_root: Path, destination: Path, snapshot: str = "late
     shutil.copy2(snapshot_dir / manifest["database"]["file"], restored_database)
     (destination / "media").mkdir()
     if manifest["version"] == STUDIO_VERSION:
-        (destination / "polza-studio").mkdir()
+        (destination / "polza-studio").mkdir(mode=0o700)
     for entry in manifest["media"]["files"]:
         folder, relative = destination_for(entry["path"], manifest["version"])
         media_destination = destination / folder

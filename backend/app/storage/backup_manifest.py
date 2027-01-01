@@ -70,6 +70,15 @@ def studio_names(database: Path) -> set[str]:
     return names
 
 
+def studio_identity(source: Path) -> tuple[int, int, int, int]:
+    if source.is_symlink() or source.resolve() != source or not source.is_file():
+        raise BackupError("studio_history_artifact_missing")
+    info = source.stat()
+    if not info.st_size:
+        raise BackupError("studio_history_artifact_missing")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 def studio_sources(database: Path, folder: Path) -> list[tuple[str, Path]]:
     names = studio_names(database)
     if folder.is_symlink() or folder.resolve() != folder or (folder.exists() and not folder.is_dir()):
@@ -77,17 +86,18 @@ def studio_sources(database: Path, folder: Path) -> list[tuple[str, Path]]:
     sources = []
     for name in sorted(names):
         source = folder / name
-        if not source.is_file() or source.is_symlink() or source.stat().st_size == 0:
-            raise BackupError("studio_history_artifact_missing")
+        studio_identity(source)
         sources.append(("polza-studio/" + name, source))
     return sources
 
 
 def verify_studio(database: Path, manifest: dict) -> None:
     if manifest["version"] == STUDIO_VERSION:
-        present = {
-            entry["path"].removeprefix("polza-studio/")
-            for entry in manifest["media"]["files"] if entry["path"].startswith("polza-studio/")
-        }
+        present = set()
+        for entry in manifest["media"]["files"]:
+            if entry["path"].startswith("polza-studio/"):
+                if not entry["size"]:
+                    raise BackupError("studio_history_artifact_missing")
+                present.add(entry["path"].removeprefix("polza-studio/"))
         if present != studio_names(database):
             raise BackupError("studio_history_artifact_mismatch")

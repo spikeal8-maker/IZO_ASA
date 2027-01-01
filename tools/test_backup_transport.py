@@ -218,3 +218,29 @@ def test_publication_during_backup_uses_only_snapshotted_jobs(tmp_path, monkeypa
         destination = tmp_path / saved.snapshot_id
         backup.restore_snapshot(root, destination, saved.snapshot_id)
         assert {file.name for file in (destination / "polza-studio").iterdir()} == expected
+
+@pytest.mark.parametrize("when", ["after-listing", "after-copy"])
+def test_studio_truncation_cannot_publish_empty_result(tmp_path, monkeypatch, when):
+    from app.storage import backup
+    database, media, root = source(tmp_path)
+    name = _completed_studio(database, True)
+    source_file = database.parent / "polza-studio" / name
+    listing = backup._relative_media_files
+    copy = backup._copy_stable_media_object
+
+    def scan(folder):
+        if when == "after-listing":
+            source_file.write_bytes(b"")
+        return listing(folder)
+
+    def transfer(path, *args):
+        result = copy(path, *args)
+        if when == "after-copy" and path == source_file:
+            source_file.write_bytes(b"")
+        return result
+
+    monkeypatch.setattr(backup, "_relative_media_files", scan)
+    monkeypatch.setattr(backup, "_copy_stable_media_object", transfer)
+    with pytest.raises(BackupError, match="studio_history_artifact_missing"):
+        create_backup(database, media, root, require_separate_volume=False)
+    assert backup.completed_snapshots(root) == []

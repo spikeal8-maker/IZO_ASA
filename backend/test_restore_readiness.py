@@ -128,7 +128,7 @@ def test_restored_application_database(tmp_path, monkeypatch, damage):
     monkeypatch.setattr(main, "jobs", {})
     monkeypatch.setattr(main, "queue", None)
     monkeypatch.setattr(main, "polza_image_queue", None)
-    asyncio.run(probe_restored_app(monkeypatch, expected))
+    recovered_at = asyncio.run(probe_restored_app(monkeypatch, expected))
     with closing(main.db()) as db:
         assert [row[0] for row in db.execute(
             "SELECT delta FROM token_ledger WHERE user_id='demo-restore' AND reason='generation'"
@@ -137,7 +137,7 @@ def test_restored_application_database(tmp_path, monkeypatch, damage):
     assert main.feed_video_publication_worker_task is None
     print("RESTORE_REHEARSAL", json.dumps({
         "scope": "synthetic", "snapshot": result.snapshot_id, "ready": True,
-        "rpoSeconds": recovery_point_age, "rtoSeconds": perf_counter() - start,
+        "rpoSeconds": recovery_point_age, "rtoSeconds": recovered_at - start,
         "lastCommitUtc": committed.isoformat(), "mediaFiles": result.media_files,
         "studioFiles": 1, "foreignAccess": 404, "chargesReplayed": 0,
     }, sort_keys=True))
@@ -175,4 +175,6 @@ async def probe_restored_app(monkeypatch, expected):
                 assert "private" in response.headers["Cache-Control"]
                 actor.update(legacy_user_id="demo-other", internal_user_id="demo-other")
                 assert (await client.get(path)).status_code == 404
+                recovered_at = perf_counter()
     assert not attempts
+    return recovered_at
