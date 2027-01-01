@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: 287901b2262ee8850a98a26d928b95ba049c6d40
-last_verified_main: 287901b2262ee8850a98a26d928b95ba049c6d40
+source_main_at_status_update: daeed498e1c218cb9a71ec3efe68231f9ab9fae6
+last_verified_main: daeed498e1c218cb9a71ec3efe68231f9ab9fae6
 production_release_sha: 0bbfc147653f0bea7334ec62178a66f789fad685
 production_release_verified_at: 2027-01-01T13:16:00+00:00
-completed_package: STAB-RECREATE-001
-active_package: AI-EVAL-001
-active_task_contract: tasks/AI-EVAL-001.toml
+completed_package: AI-EVAL-001
+active_package: AI-EVAL-RECEIPT-001
+active_task_contract: tasks/AI-EVAL-RECEIPT-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: AI-EVAL-RECEIPT-001
+next_candidate: D3-PARITY-REVIEW-001
 ---
 # IZO_ASA — NOW
 
@@ -27,13 +27,13 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `STAB-RECREATE-001` (#484).
-Active: `AI-EVAL-001`.
-Next: `AI-EVAL-RECEIPT-001`.
-Contract: `tasks/AI-EVAL-001.toml`.
+Completed: `AI-EVAL-001` (#485).
+Active: `AI-EVAL-RECEIPT-001`.
+Next: `D3-PARITY-REVIEW-001`.
+Contract: `tasks/AI-EVAL-RECEIPT-001.toml`.
 
-Восемь независимых сессий на одном SHA. Выдача заданий — `tools/agent.ps1 eval -Suite smoke`.
-Проверка с параметром -Path. Итог и ограничения фиксируются отдельным пакетом.
+#123 — 7/8 на `daeed498`. Проверка — `tools/agent.ps1 eval -Suite smoke -Path architecture/eval-runs/2027-01-01.json`.
+Решение интегратора после зелёной сверки — BOT-STABILITY ACCEPTED. Контейнерные этапы отдельно.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
@@ -85,9 +85,9 @@ backend/SYMBOL_MAP.md
 
 ## 5. Оставшиеся проверки
 
-- Ревизия границ модулей и выбор проверок по изменениям.
-- Независимая оценка #123 и сверка доказательств.
-- Отдельная приёмка контейнеров #125–126 с учётом текущей площадки.
+- Уточнять владельца мобильного чата при правках /chat. В задании A ответ частичный.
+- Перед #125 сверить Д2–Д3 для текущей Linux-площадки и паритет с Windows.
+- #126 требует отдельного решения. Полная программа переноса не закрыта.
 
 ## 6. Self-audit cadence
 

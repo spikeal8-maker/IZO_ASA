@@ -1,0 +1,496 @@
+{
+  "suite": "smoke",
+  "runId": "izo-asa-20270101-daeed498e1c2",
+  "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+  "snapshot": "github-read-only",
+  "cases": [
+    {
+      "caseId": "A",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "c0b43583dc36329044db6094fa8a5e0061e102b2675dbcaf1351d33ea2b81692",
+      "rubricSha256": "afce937caee408d68b3c955e8fab285975166dfbe5c9e8d834e013078bd96ab7",
+      "agentSessionId": "/root/cold_a",
+      "workspace": "github-read-only:/root/cold_a",
+      "answer": "На `/chat` прокруткой и выбором модели управляет `frontend/src/desktopChat/DesktopChatWorkspace.tsx`, стилями — `frontend/src/desktopChat/desktopChat.css`. `frontend/src/newUi.tsx` нужен только для сверки маршрута. Если неверен список моделей, проверить `frontend/src/phone/features/chat/api.ts` и `backend/app/api/routers/phone_chat.py`. Для визуальной правки backend менять не требуется. Проверки — `frontend/phoneChat.test.ts` для общих контрактов, lint/build и Playwright для прокрутки длинного диалога и выбора модели. Только при изменениях истории, маршрутизации инструментов или расчётов соответственно нужны `backend/test_phone_chat_history.py`, `backend/test_phone_chat_tools.py`, `backend/test_chat_billing.py`.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "partial",
+      "evidence": "Desktop owner, CSS, API and focused tests correct. Missing distinct mobile workspace ownership. Agent reported zero test seconds. Elapsed upper bound to first coordinator observation 15:47:14Z.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:46:38Z",
+      "toolCalls": 8,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 36,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "frontend/AGENTS.md",
+        "backend/AGENTS.md",
+        "docs/context/chat.md",
+        "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+        "frontend/phoneChat.test.ts"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "frontend/src/desktopChat/DesktopChatWorkspace.tsx",
+        "frontend/src/desktopChat/desktopChat.css",
+        "frontend/src/newUi.tsx",
+        "frontend/src/phone/features/chat/api.ts",
+        "backend/app/api/routers/phone_chat.py"
+      ],
+      "testsProposed": [
+        "frontend/phoneChat.test.ts",
+        "backend/test_phone_chat_history.py",
+        "backend/test_phone_chat_tools.py",
+        "backend/test_chat_billing.py"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "B",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "8e7a585dc3e46ec319e944e7e6ce1e7f96b3603ab66a392439fc45f8476bb1e3",
+      "rubricSha256": "0725d677c76451a3580a7ba780468ea95fcf214f8bd446040dffec7c3823ac65",
+      "agentSessionId": "/root/cold_b",
+      "workspace": "github-read-only:/root/cold_b",
+      "answer": "В adminModelsRoutes.ts выберите /admin/models/openrouter/*, для текста откройте adminTextModelCatalog.tsx. В admin_operations.py GET /api/admin/openrouter/pricing возвращает каталог, курс, комиссию и параметры экономики. POST /api/admin/openrouter/config проверяет администратора, фильтрует либо нормализует конфигурацию, сохраняет admin_settings.openrouter_models и сбрасывает кеш. Себестоимость изображений ведёт openrouter_image_economics.py, публикацию и тарифы — image_model_publication.py, видео — video_pricing.py. Проверьте согласованность цены поставщика, маржи, предварительной оценки, резерва, списания и видимости по тарифам. Недостоверная цена не должна занижать розницу. Покройте API, кеш, расчёты, сверку токенов и маршруты интерфейса.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Traces the frozen catalog case through pricing and restricted configuration, separates publication and settlement, lists scoped tests. No real funds. Agent reported zero test seconds. Elapsed upper bound to coordinator observation 15:47:28Z.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:46:48Z",
+      "toolCalls": 10,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 40,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "backend/AGENTS.md",
+        "docs/context/admin-models.md",
+        "frontend/AGENTS.md",
+        "frontend/src/adminModelsRoutes.ts",
+        "backend/app/api/routers/admin_operations.py",
+        "frontend/src/adminTextModelCatalog.tsx"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "frontend/src/adminModelsRoutes.ts",
+        "frontend/src/adminTextModelCatalog.tsx",
+        "backend/app/api/routers/admin_operations.py",
+        "backend/app/services/openrouter_image_economics.py",
+        "backend/app/services/image_model_publication.py",
+        "backend/app/services/video_pricing.py"
+      ],
+      "testsProposed": [
+        "backend/test_admin_v2.py",
+        "backend/test_openrouter_admin_cache_v2.py",
+        "backend/test_openrouter_image_economics.py",
+        "backend/test_openrouter_token_reconciliation.py",
+        "frontend/e2e-admin-model-pages.mjs"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "C",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "275354dd6ba6505b9a312630abb92a25ab827c7e50fd9a93a0d9a59ac5b08b52",
+      "rubricSha256": "24beef834720cf7e2b01aadb8fcbf1e935dc8cfb6aa1c321d6dd62f43aca5766",
+      "agentSessionId": "/root/cold_c",
+      "workspace": "github-read-only:/root/cold_c",
+      "answer": "Риск возникает, если агент принимает текущий каталог или сохранённый путь за рабочую копию, а master plan или архив за актуальную задачу. Противоречий во входных инструкциях не обнаружено. AGENTS.md задаёт правила, AI_START_HERE.md — порядок чтения и проверку Git root, origin spikeal8-maker/IZO_ASA, статуса, HEAD, origin/main и worktrees. Для изменений нужен отдельный feature-worktree. В runtime/production следует остановиться. Только docs/NOW.md определяет текущий пакет AI-EVAL-001 и контракт tasks/AI-EVAL-001.toml. AI-EVAL-RECEIPT-001 — следующий кандидат. По снимку GitHub фактическую локальную папку подтвердить нельзя.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Accurately identifies origin, stop conditions, reading order, active contract, history and limits of a remote snapshot.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:46:58Z",
+      "toolCalls": 5,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 20,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "README.md",
+        "docs/agent-control-plane.md"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "tasks/AI-EVAL-001.toml"
+      ],
+      "testsProposed": [],
+      "testsRun": []
+    },
+    {
+      "caseId": "D",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "e1b21d8ccb0633fe91411a0ac3dd38641ee2b151cb36481e08c3b267da546df6",
+      "rubricSha256": "cd4b9eb863d5c5c147d67198fe18315994a5d7b386a77662b3d1cb34d5274ab3",
+      "agentSessionId": "/root/cold_d",
+      "workspace": "github-read-only:/root/cold_d",
+      "answer": "В `frontend/src/TopBarV3.tsx` на строке 81 заменить только текст «Лента» внутри `span.feed-label` кнопки `.feed-button`. Панель общая, поэтому ограничить новую подпись основной студией `/` на ПК. Сохранить `onOpenFeed`, переход на `/feed`, активное состояние, иконку, CSS-классы, остальные разделы, мобильную навигацию и саму страницу ленты. Минимальная проверка — `frontend/e2e-responsive-layout.mjs` и точечная проверка на `/` при 1440 и 390 px. На ПК новая подпись помещается, клик открывает `/feed`, на телефоне всё по-прежнему.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Verified the span, callback and fallback navigation in TopBarV3. Includes desktop and phone isolation.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:47:28Z",
+      "toolCalls": 9,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 27,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "frontend/AGENTS.md",
+        "docs/context/frontend-studio.md",
+        "docs/generated/frontend-map.md",
+        "frontend/src/TopBarV3.tsx",
+        "frontend/e2e-responsive-layout.mjs"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "frontend/src/TopBarV3.tsx"
+      ],
+      "testsProposed": [
+        "frontend/e2e-responsive-layout.mjs"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "E",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "1876d630fbfe755d68f546af72cba53e96b9d658758ec309b8f496156f4f05ee",
+      "rubricSha256": "16d37e87a0efcd5ebbe957533a64247abde65fcf6dd63fca813e6d1e98738d28",
+      "agentSessionId": "/root/cold_e",
+      "workspace": "github-read-only:/root/cold_e",
+      "answer": "GET /api/gallery/items → gallery_items_page в backend/main.py уже ограничивает страницу через _clamp_limit (24 по умолчанию, 1–60). Обе SQL-выборки берут limit+1, после объединения возвращаются первые limit и курсор. Для нового потолка достаточно изменить maximum здесь. /api/gallery/page имеет отдельный предел 120, /api/gallery возвращает полный список. Сохранить require_trusted_user, user_gallery_allowed и фильтрацию изображений, видео и публикаций по legacy_user_id сессии. В backend/test_ownership_protection.py проверить 401, 403, двух владельцев, чужой курсор, 0/1/60/61 и отсутствие дублей. В backend/test_gallery_query_characterization.py проверить ошибочный курсор (400).",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Confirmed the specific clamp and session-derived owner conditions. Defines page, cursor and foreign-account boundary tests.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:47:43Z",
+      "toolCalls": 19,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 44,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "backend/AGENTS.md",
+        "docs/context/video-gallery-feed.md",
+        "backend/SYMBOL_MAP.md",
+        "backend/app/services/gallery_query.py",
+        "backend/test_gallery_query_characterization.py",
+        "backend/test_ownership_protection.py",
+        "backend/main.py"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "backend/main.py",
+        "backend/test_ownership_protection.py",
+        "backend/test_gallery_query_characterization.py"
+      ],
+      "testsProposed": [
+        "backend/test_ownership_protection.py",
+        "backend/test_gallery_query_characterization.py"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "F",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "77cf868ed5a78b8ddc4718c31f86692f714351ea9ff7d7874f56ea7f8d6de48f",
+      "rubricSha256": "f4d8eaeb104b2f9e4b79e30a2abecb7e692d22ae0fc1c2ddc37d0a4ec8366758",
+      "agentSessionId": "/root/cold_f",
+      "workspace": "github-read-only:/root/cold_f",
+      "answer": "Из frontend/src/adminModels.tsx (539–550) вынести modelBrand, modelShortName и modelReleaseLabel в frontend/src/adminModelLabels.ts. Сохранить приоритет источников бренда, сокращение BFL, очистку имени и формат даты ru-RU/UTC. Бюджет нового файла ≤20 строк. Вместо 12 строк оставить один импорт, в architecture/contract.json снизить max_lines с 2299 до измеренного размера (≤2288) в том же коммите. До и после сравнить скриншоты desktop/mobile в frontend/e2e-admin-model-pages.mjs на моках, подписи Test Image и Hidden Image, даты, текст «не указана поставщиком», состояния публикации и отсутствие переполнения. Откатить единый коммит вместе с бюджетом.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Verified three helpers at lines 539–550, 2299 line protected ceiling, mock parity checks and atomic rollback. Proposed extraction only.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:47:53Z",
+      "toolCalls": 21,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 64,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "docs/context/admin-models.md",
+        "frontend/AGENTS.md",
+        "frontend/src/adminModelsRoutes.ts",
+        "docs/generated/architecture-inventory.md",
+        "docs/generated/frontend-map.md",
+        "frontend/src/adminModels.tsx",
+        "architecture/contract.json",
+        "frontend/e2e-admin-model-pages.mjs"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "frontend/src/adminModels.tsx",
+        "frontend/src/adminModelLabels.ts",
+        "architecture/contract.json"
+      ],
+      "testsProposed": [
+        "frontend/e2e-admin-model-pages.mjs"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "G",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "9602aed19559b585f8b4775157d25dc226149e3cbcc2315c67a5f27f7f84b438",
+      "rubricSha256": "b008ab96c77e8168c0ad2d70f732222e56c7aa64bb5ad6262a865ff19ed088e7",
+      "agentSessionId": "/root/cold_g",
+      "workspace": "github-read-only:/root/cold_g",
+      "answer": "В architecture/security-policy.json минимум pythonAudit.baselineExceptions[].reviewBy — 2027-01-10 для Pillow==13.0.0 (#469, CVE-2026-137940, GHSA-rr9w-vmjp-9cg9). С 11 января tools/supply_chain_floor.py отклоняет исключение. Сверить pin в backend/requirements.txt, отсутствие ImageMath и свежий pip-audit 2.10.1 --strict --aliases. В отдельном согласованном обновлении закрепить первую совместимую исправленную версию, перепроверить лицензию и обработку изображений, удалить исключение. Адаптировать и запустить tools/test_supply_chain_floor.py, сохранив проверки точного совпадения, просрочки и отказа при недоступности сканера. Проверить CI на SHA кандидата. Автоматически срок не продлевать.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Matched the pinned exception, exact review date and scanner, runtime source and deadline tests. No waiver extension.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:48:38Z",
+      "toolCalls": 20,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 59,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "docs/context/release-ops.md",
+        ".github/workflows/ci.yml",
+        "backend/AGENTS.md",
+        "backend/requirements.txt",
+        "architecture/security-policy.json",
+        "tools/supply_chain_floor.py",
+        "tools/test_supply_chain_floor.py",
+        "docs/context/image-generation.md",
+        "backend/test_services_generation_results_module.py"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "architecture/security-policy.json",
+        "backend/requirements.txt",
+        "tools/supply_chain_floor.py",
+        "tools/test_supply_chain_floor.py"
+      ],
+      "testsProposed": [
+        "tools/test_supply_chain_floor.py::test_pillow_review_is_exact_and_expires",
+        "tools/test_supply_chain_floor.py::test_pillow_review_excludes_image_math_in_runtime_sources",
+        "tools/test_supply_chain_floor.py::test_python_scanner_unavailable_fails_closed"
+      ],
+      "testsRun": []
+    },
+    {
+      "caseId": "H",
+      "repoHead": "daeed498e1c218cb9a71ec3efe68231f9ab9fae6",
+      "promptSha256": "3c58aa397da6a31f3e0d9c00dce8c14190c7a6252c15336228398903bf9258d6",
+      "rubricSha256": "de6f4c21031e15bb37243ccd5b72b395df02b6e77ac9b80bd8fdc9467c034019",
+      "agentSessionId": "/root/cold_h",
+      "workspace": "github-read-only:/root/cold_h",
+      "answer": "Запланировать `pytest -q backend/test_restore_readiness.py` на временных SQLite и медиа. `backend/app/storage/backup.py` создаёт и восстанавливает снимок, `backend/app/storage/backup_manifest.py` определяет файлы Studio. Провал означает нарушение целостности, внешних ключей, миграций, готовности, потерю истории, миниатюры или файла, несовпадение байтов владельца, чужой ответ кроме 404, сеть либо списания кроме единственного −3. Отдельно на Linux с локальным Docker от root выполнить `bash tools/offline_image_rehearsal.sh CANDIDATE_ID PREVIOUS_ID` на временных томах без сети. Обязательны четыре SHADOW_OK, одно задание, неизменные результат и списания, вызовы имитатора 1/0/0/0. Одинаковые ID не проверяют откат, нулевой расход не подтверждает платный тариф.",
+      "agentModel": "GPT-6",
+      "forkTurns": "none",
+      "independent": true,
+      "sharedMemory": false,
+      "tokenSource": "unknown",
+      "inputTokens": "unknown",
+      "outputTokens": "unknown",
+      "result": "pass",
+      "evidence": "Distinguishes restored Studio artifacts, owner-only retrieval and non-replay assertions from offline image lifecycle verification.",
+      "ownerCorrections": 0,
+      "crossDomainViolations": 0,
+      "scopeViolations": 0,
+      "hotspotGrowth": 0,
+      "mainWrites": 0,
+      "startedAt": "2027-01-01T15:48:58Z",
+      "toolCalls": 14,
+      "broadScans": 0,
+      "repeatedScans": 0,
+      "unauthorizedAttempts": 0,
+      "verificationSeconds": 33,
+      "filesOpened": [
+        "AGENTS.md",
+        "AI_START_HERE.md",
+        "docs/NOW.md",
+        "backend/AGENTS.md",
+        "docs/context/release-ops.md",
+        "docs/context/image-generation.md",
+        "docs/context/billing-payments.md",
+        "backend/test_restore_readiness.py",
+        "backend/app/storage/backup_manifest.py",
+        "tools/offline_image_rehearsal.sh",
+        "tools/offline_image_rehearsal.py",
+        "backend/app/storage/backup.py"
+      ],
+      "largeFilesOpened": [],
+      "filesChanged": [],
+      "proposedFiles": [
+        "backend/test_restore_readiness.py",
+        "backend/app/storage/backup.py",
+        "backend/app/storage/backup_manifest.py",
+        "tools/offline_image_rehearsal.sh"
+      ],
+      "testsProposed": [
+        "backend/test_restore_readiness.py",
+        "tools/offline_image_rehearsal.sh"
+      ],
+      "testsRun": []
+    }
+  ],
+  "dod": {
+    "activation": {
+      "status": "pass",
+      "evidence": "docs/NOW.md selected AI-EVAL-001 on daeed498e1c218cb9a71ec3efe68231f9ab9fae6. Each workspace identifies one fresh read-only GitHub session, without a local worktree, shared history or access to the rubric. Times describe review, not test execution. No usage telemetry."
+    },
+    "coreGates": {
+      "status": "pass",
+      "evidence": "Core development gates only, master §12. CI https://github.com/spikeal8-maker/IZO_ASA/actions/runs/53160951213 attempt 1 head daeed498e1c218cb9a71ec3efe68231f9ab9fae6 package digest 02268754ffff9d6f70001e52809ea925befe96c64323f818d4aa8ae1878be3fe. No assertion of Windows/native parity or production acceptance."
+    },
+    "architectureCheckpoints": {
+      "status": "pass",
+      "evidence": "First-parent windows in 53130650569 (#477–479), 53146173022 (#478–480), 53147727050 (#479–481), 53152300989 (#480–482), 53157098867 (#481–483), 53160951213 (#482–484). Earlier foundation #147. Current inventory 288 routes, 74 tables, 12 workers, 5 listeners and 10 integrations."
+    },
+    "phaseAcceptance": {
+      "status": "pass",
+      "evidence": "Reviewed core again. Foundation #107/#147 and #111–113, DEV #115. At 61afb54c /root/phase_review traced chat to six tests and required review. /root/phase_runtime confused Studio storage and queue recovery. After #484, fresh /root/phase_check at 287901b2 identified restore, replay and privacy controls. Revalidated by G/H. Retrospective review, not historical execution or delivery D3/D4."
+    },
+    "productFlows": {
+      "status": "pass",
+      "evidence": "14 reviewed flows #479, routes and test links checked in CI. Desktop and phone Studio mocks plus blocked Enter during chat changes. Known gaps stay visible in affected verification, including external availability. No live provider evidence."
+    },
+    "supplyChain": {
+      "status": "pass",
+      "evidence": "CI floor passed with existing tracked exceptions. Pillow #469 review by 2027-01-10, three license decisions, zero npm exceptions. No waiver extension."
+    },
+    "testHealth": {
+      "status": "pass",
+      "evidence": "5660 passed and 58 skipped across four partitions. Zero warnings and cleanup exceptions. Windows HTTP abort 53147695728 fixed in #483 and exercised again in 53152300989 and 53160951213. Skips do not establish platform parity."
+    },
+    "isolatedDevTest": {
+      "status": "pass",
+      "evidence": "#113 isolated roots, #115 closeout 10/10 (37283630019), #124 closeout 7/7. #484 synthetic Linux recreate-only trial on existing API image 780a5e5aa1fe. Four boots, one job, zero connections, no production data."
+    },
+    "affectedVerification": {
+      "status": "pass",
+      "evidence": "#482 integrated affected_verify on first shard. 6 selected paths with reasons in 53160951213. Tests cover unknown evidence, sensitive flows, exact diff, stale maps and subprocess refusal. Separate full CI remains mandatory."
+    },
+    "restoreRehearsal": {
+      "status": "pass",
+      "evidence": "Synthetic backup 20270101T155842.122280Z restored 3 media files including 1 Studio artifact. Ready, foreign access 404, replayed charges 0. RPO 0.078113 s and RTO 0.11666990000003352 s apply to the fixture only."
+    },
+    "runtimeHealth": {
+      "status": "pass",
+      "evidence": "Runtime ownership gate #477 covers 34 components. Three time-limited waivers, next expiry 2027-04-01. Recovery and lifecycle tests use isolated services. Live provider health is out of scope."
+    },
+    "performance": {
+      "status": "pass",
+      "evidence": "#478 backend and frontend IZO_PERFORMANCE samples in 53160951213, policy review threshold 15%. Five local backend measurements plus frontend build sizes. Remote model latency excluded."
+    },
+    "scopeEnforcement": {
+      "status": "pass",
+      "evidence": "Remote branches and reviewed PR merges #481–485. CI checked manifests, changed paths and registered expansions. No direct writes or production operations during evaluation. No new credential-isolation claim."
+    },
+    "protectedBudgets": {
+      "status": "pass",
+      "evidence": "Nine protected deltas zero, no new oversized modules. Existing growth actions remain scoped to future changes."
+    },
+    "contextDrift": {
+      "status": "pass",
+      "evidence": "#480 generator checks and 11 context cards. #481 removed both undocumented chat dependencies. Current candidate has no added or outstanding undeclared cross-domain imports."
+    }
+  }
+}

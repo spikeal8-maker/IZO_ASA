@@ -490,6 +490,8 @@ Invoke-NativeStep -Name "frontend_map_check" -FilePath $node -ArgumentList @($fr
 if ($runsPackageAudit) {
     if ($CIWindowsPartition) {
         Invoke-NativeStep -Name "eval_suite" -FilePath $python -ArgumentList @("-m", "tools.agent_system.eval", "--repo-root", $resolvedRoot, "--suite", "smoke") -WorkingDirectory $resolvedRoot
+        # Replay the frozen evidence only on the full-history CI partition.
+        Invoke-NativeStep -Name "eval_receipt" -FilePath $python -ArgumentList @("-m", "tools.agent_system.eval", "--repo-root", $resolvedRoot, "--suite", "smoke", "--path", "architecture/eval-runs/2027-01-01.json") -WorkingDirectory $resolvedRoot
         Invoke-NativeStep -Name "affected_verify" -FilePath $python -ArgumentList @("-m", "tools.agent_system.verify", "--ci") -WorkingDirectory $resolvedRoot
     }
     $auditArgs = @("-m", "tools.agent_system.audit")
