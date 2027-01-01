@@ -1,0 +1,52 @@
+manifestVersion = 1
+id = "IZO-STUDIO-CHOOSER-NO-PRICE-015"
+baseSha = "7f1e7963e6254c8eda96f35d49e677a4618b7407"
+goal = "Keep amount labels in Profile, not in public studio chooser, actions or inline status."
+userOutcome = "Users choose eligible models without seeing token or ruble prices in generation controls."
+beforeScenario = "Quality controls, the Pro model list and the selected label expose prices or price labels."
+afterScenario = "Chooser shows model names and availability; pricing, consent, profile and actual charges remain unchanged."
+nonGoals = [
+  "Change plan access, model catalogue, quotes, estimates, charges, consent, profile, deployment",
+]
+declaredFiles = [
+  "frontend/src/PolzaInputs.tsx",
+  "frontend/src/PolzaStudio.tsx",
+  "frontend/src/creative/CreativeWorkspace.tsx",
+  "frontend/src/studio/StudioVideoPanel.tsx",
+  "frontend/src/studio/PolzaImageOffer.tsx",
+  "frontend/e2e-studio-quality.mjs",
+]
+allowedPatterns = [
+]
+forbiddenPatterns = [
+  ".env",
+  "backend/.env",
+]
+protectedFilesTouched = [
+]
+domain = "product-media"
+riskClass = "standard"
+changeClass = "product"
+maxProductionFiles = 5
+maxChangedLines = 135
+acceptance = [
+  "Desktop and phone chooser do not expose price in presets, names, tooltip selected label, generation button or reserve hint",
+  "Existing routing, quote binding and selected-model ranking remain intact",
+]
+requiredEvidence = [
+  "Focused desktop and phone browser with synthetic data",
+  "TypeScript and Vite build",
+  "CI and independent review before integration",
+]
+targetedTests = [
+  "frontend/e2e-studio-quality.mjs",
+]
+fileGrowthExpectations = [
+  "No growth of protected hotspots",
+]
+forbiddenOperations = [
+  "deployment",
+  "paid-provider-call",
+  "production-data",
+]
+rollbackBoundary = "Revert the frontend-only change; no live data changes."
