@@ -1,0 +1,28 @@
+manifestVersion = 1
+id = "IZO-STUDIO-READS-020"
+baseSha = "1c2065482a4f1f283265444dfce77418ea938c36"
+goal = "Bound redundant work in the Studio offers and owner history reads from UI through SQLite."
+userOutcome = "Reopening an audio or 3D result remains possible after unrelated videos. Ordinary submissions no longer trigger duplicate reads."
+beforeScenario = "One full Studio offers request with frame video and automatic pricing reads the catalog ten times. The last 25 mixed jobs require 26 queries and can hide all results for another workspace."
+afterScenario = "Read each catalog snapshot once per verification phase and history in one bounded statement per workspace. Keep owner checks, fresh post-probe checks and pending recovery."
+nonGoals = ["Cross-request caching", "Alter pricing, workers, authorization or billing", "Deploy or use production data", "Bulk merge old PRs"]
+declaredFiles = ["backend/app/services/polza_studio.py","backend/app/services/polza_auto_prices.py","backend/app/services/polza_video_runtime.py","backend/app/services/polza_video_sale.py","backend/app/services/polza_text_route.py","backend/app/services/polza_retail_admin.py","backend/app/services/polza_studio_jobs.py","backend/app/api/routers/polza_studio.py","backend/test_polza_studio.py","backend/test_polza_studio_reads.py","frontend/src/PolzaStudio.tsx","frontend/e2e-studio-quality.mjs","frontend/e2e-polza-creative.mjs","docs/NOW.md"]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env"]
+protectedFilesTouched = []
+domain = "admin-models"
+riskClass = "high-assurance"
+changeClass = "product"
+maxProductionFiles = 9
+maxChangedLines = 520
+acceptance = [
+ "One catalog read per phase, two across asynchronous availability checks. Do not retain a stale quote",
+ "One catalog read for the chat list. Preserve enabled plans and provider gates",
+ "Bound Studio history to the trusted owner, provider and workspace. Preserve legacy access, active job and pending lookup",
+ "Avoid duplicate history and offer reads on submission. Exercise lost responses and ordinary failures on PC and mobile",
+]
+requiredEvidence = ["SQLite trace counts on synthetic data", "Mixed workspaces and two owners using the #441 regression", "CI and isolated browser fixtures"]
+targetedTests = ["backend/test_polza_studio_reads.py", "backend/test_polza_studio.py", "backend/test_polza_auto_prices.py", "backend/test_polza_video_reprice.py", "frontend/e2e-studio-quality.mjs", "frontend/e2e-polza-creative.mjs"]
+fileGrowthExpectations = ["Keep new test files and source modules below 500 lines. Leave protected main and frontend entrypoints unchanged."]
+forbiddenOperations = ["paid-provider-call", "production-write", "deploy", "change-network"]
+rollbackBoundary = "Revert this package without changing persisted jobs, settings or tariff selections. The unfiltered history contract remains supported."

@@ -99,11 +99,12 @@ def _priced(row, entry, bps):
     return retail._validated_entry(result)
 
 
-def effective_chat(conn, saved):
+def effective_chat(conn, saved, *, catalog=None):
     """Return display rows and the ids that also passed current admission checks."""
     result = saved.copy()
     accepted = set()
-    catalog = catalog_state(conn)
+    if catalog is None:
+        catalog = catalog_state(conn)
     try:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(catalog["fetchedAt"])
         bps = margin(conn)
@@ -132,9 +133,9 @@ def effective_chat(conn, saved):
     return result, accepted
 
 
-def direct_chat_models(conn, policies):
+def direct_chat_models(conn, policies, *, catalog):
     """Route the editor with the offer. A saved direct revocation wins on either route."""
-    migrated = {row["upstreamId"] for row in catalog_state(conn)["rows"] if retail.catalog_chat_id(row)}
+    migrated = {row["upstreamId"] for row in catalog["rows"] if retail.catalog_chat_id(row)}
     try:
         _, direct = retail._read_saved(conn)
     except retail.PolzaRetailAdminError:

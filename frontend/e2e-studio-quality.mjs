@@ -22,7 +22,10 @@ export async function verifyQuality(browser, origin){
   for(const mobile of [false,true]){
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:920},isMobile:mobile,hasTouch:mobile})
     page.setDefaultTimeout(12000)
-    const posts=[],errors=[]
+    const posts=[],errors=[],reads=[]
+    let holdSubmit, lostCommand
+    let dropResponse=false
+    const render=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
     let historyOutage=false
     page.on('pageerror',err=>errors.push(err.message))
     await page.route('**/*',async r=>{
@@ -38,7 +41,14 @@ export async function verifyQuality(browser, origin){
       if(p.endsWith('/video/estimate'))return send({chargedTokens:2})
       if(p.endsWith('/chat/models'))return send({models:[chat,{...chat,id:'locked',available:false,name:'Нельзя'}],defaultModel:chat.id})
       if(p.endsWith('/chat/threads'))return send({threads:[]})
+      if(p.endsWith('/studio/offers')||p.endsWith('/studio/history')){
+        reads.push([p,url.searchParams.get('workspace'),req.headers()['x-izo-pending']])
+      }
       if(p.endsWith('/studio/offers'))return send({items})
+      if(p.endsWith('/studio/history')&&lostCommand&&req.headers()['x-izo-pending']===lostCommand){
+        return send({accepted:true,items:[{kind:'chat',model:'fixture/chat2',id:'recovered',status:'completed',
+          prompt:'Тест выбора',answer:'Ответ из истории',files:[]}]})
+      }
       if(p.endsWith('/studio/history'))return historyOutage
         ? r.fulfill({status:503,json:{detail:'synthetic history outage'}}) : send({items:[]})
       if(p.endsWith('/generate')&&req.method()==='POST'){
@@ -47,6 +57,12 @@ export async function verifyQuality(browser, origin){
           return data.modelProfile===seed ? send({model:seed,unit:'image',quote,priceRub:'2.00',tokens:5}) : send({})
         }
         posts.push({data,headers:req.headers(),p})
+        if(holdSubmit)await holdSubmit.promise
+        if(dropResponse){
+          dropResponse=false
+          lostCommand=req.headers()['idempotency-key']
+          return r.abort()
+        }
         return r.fulfill({status:402,json:{detail:'Not enough tokens.'}})
       }
       return send({ok:true,items:[]})
@@ -82,8 +98,29 @@ export async function verifyQuality(browser, origin){
     }
     const submit=async(kind,i)=>{
       const before=posts.length
-      await page.locator('.pzs-submit:visible').first().click()
+      const start=reads.length
+      const expected=kind==='chat'?'tools':kind
+      assert.equal(reads.findLast(([path])=>path.endsWith('/history'))?.[1],expected)
+      holdSubmit=Promise.withResolvers()
+      const button=page.locator('.pzs-submit:visible').first()
+      try{
+        await button.click()
+        await button.filter({hasText:'Отправляем'}).waitFor()
+        await render()
+        if(kind==='video'){
+          await page.evaluate(()=>sessionStorage.setItem('izo.studio.pending.test.video','newer-command'))
+        }
+        assert.deepEqual(reads.slice(start),[],kind+' must not race a pending POST')
+      }finally{
+        holdSubmit.resolve()
+        holdSubmit=undefined
+      }
       await page.getByText(/Недостаточно токенов на основном балансе/).first().waitFor()
+      await render()
+      if(kind==='video'){
+        assert.equal(await page.evaluate(()=>sessionStorage.getItem('izo.studio.pending.test.video')),'newer-command')
+      }
+      assert.deepEqual(reads.slice(start),[],kind+' must not reload on a definite rejection')
       assert.equal(posts.length,before+1)
       const {p,data,headers}=posts.at(-1)
       assert.ok(headers['idempotency-key'])
@@ -163,9 +200,19 @@ export async function verifyQuality(browser, origin){
       await list.selectOption('studio:fixture/chat2')
       await page.locator('.sq-action textarea').first().fill('Тест выбора')
       await submit('chat',2)
+      const beforeLoss=reads.length
+      dropResponse=true
+      await page.locator('.sq-action .pzs-submit:visible').click()
+      const answer=page.locator('.sq-action textarea[readonly]')
+      await answer.waitFor()
+      assert.equal(await answer.inputValue(),'Ответ из истории')
+      assert.equal(await page.evaluate(()=>sessionStorage.getItem('izo.studio.pending.test.tools')),null)
+      assert.ok(lostCommand)
+      assert.deepEqual(reads.slice(beforeLoss).filter(([path])=>path.endsWith('/history')),
+        [['/api/polza/studio/history','tools',lostCommand]])
       await page.locator('.sq-back').click()
       assert.match(await current.innerText(),/Собеседник/)
-      assert.equal(posts.length,6)
+      assert.equal(posts.length,7)
       assert.deepEqual(errors,[])
       console.log('studio quality OK',mobile?'phone':'desktop','video, image, music, 3d, chat, pro, quote binding, partial catalogue')
     }catch(error){

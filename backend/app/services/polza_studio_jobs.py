@@ -20,13 +20,14 @@ def job_id(owner, key):
     return "pzs_" + policy.digest([owner, key])[:40]
 
 
+def _decode(row):
+    return dict(id=row[0], status=row[1], prompt=row[2], **json.loads(row[3]))
+
+
 def read(conn, owner, ident):
     row = conn.execute("SELECT id,status,prompt_original,settings_json FROM jobs "
                        "WHERE user_id=? AND id=? AND provider='polza' AND id GLOB 'pzs_*'", (owner, ident)).fetchone()
-    if not row:
-        return None
-    data = json.loads(row[3])
-    return dict(id=row[0], status=row[1], prompt=row[2], **data)
+    return _decode(row) if row else None
 
 
 def visible(job):
@@ -153,8 +154,31 @@ def checkpoint(connect, owner, ident, state, *, debit=None, **changes):
         return read(conn, owner, ident)
 
 
-def history(connect, owner):
+HISTORY_GROUPS = {
+    "image": ("image",), "video": ("video",), "3d": ("3d",),
+    "music": ("music", "tts", "stt"), "tools": ("embedding", "classification", "chat"),
+}
+
+
+def history(connect, owner, group=None):
+    """Use one SQLite snapshot for the last 25 results and any account-wide lock."""
+    if group is not None and group not in HISTORY_GROUPS:
+        raise HTTPException(422, "POLZA_STUDIO_HISTORY_GROUP")
+    base = ("SELECT id,status,prompt_original,settings_json,created_at FROM jobs "
+            "WHERE user_id=? AND provider='polza' AND id GLOB 'pzs_*'")
+    order = " ORDER BY created_at DESC, id DESC"
+    sql, args = base + order + " LIMIT 25", (owner,)
+    if group is not None:
+        kinds = HISTORY_GROUPS[group]
+        placeholders = ",".join("?" for _ in kinds)
+        # A long run of unrelated jobs must not hide a result or an older active job.
+        # UNION deduplicates the active job if it is already in this workspace's page.
+        sql = (
+            f"WITH recent AS ({base} AND CASE WHEN json_valid(settings_json) "
+            f"THEN json_extract(settings_json,'$.kind') END IN ({placeholders}){order} LIMIT 25), "
+            f"active AS ({base} AND status IN ('processing','submitting','review'){order} LIMIT 1) "
+            f"SELECT * FROM recent UNION SELECT * FROM active{order}"
+        )
+        args = (owner, *kinds, owner)
     with closing(connect()) as conn:
-        keys = conn.execute("SELECT id FROM jobs WHERE user_id=? AND provider='polza' AND id GLOB 'pzs_*' "
-                            "ORDER BY created_at DESC LIMIT 25", (owner,)).fetchall()
-        return [visible(read(conn, owner, key[0])) for key in keys]
+        return [visible(_decode(row)) for row in conn.execute(sql, args)]
