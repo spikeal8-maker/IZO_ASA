@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite'
+import { availableParallelism, release } from 'node:os'
+import { defineConfig, type Plugin, version as viteVersion } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const exactAllowedHosts = ['izo.alikinas.ru'] as const
@@ -23,9 +24,46 @@ const releaseMetaPlugin = {
   },
 }
 
+// Measure the existing production build. Do not write receipts into dist.
+function performanceReceipt(): Plugin {
+  let started = 0n
+  return {
+    name: 'izo-performance-receipt',
+    apply: 'build',
+    buildStart() {
+      started = process.hrtime.bigint()
+    },
+    writeBundle(_options, bundle) {
+      const elapsed = Number(process.hrtime.bigint() - started)
+      let total = 0
+      let javascript = 0
+      let css = 0
+      for (const output of Object.values(bundle)) {
+        const bytes = Buffer.byteLength(output.type === 'chunk' ? output.code : output.source)
+        total += bytes
+        if (output.type === 'chunk') javascript += bytes
+        else if (output.fileName.endsWith('.css')) css += bytes
+      }
+      console.log('IZO_PERFORMANCE ' + JSON.stringify({
+        version: 1, suite: 'frontend',
+        head: process.env.IZO_EXPECTED_HEAD_SHA || 'local',
+        run: process.env.GITHUB_RUN_ID || 'local',
+        attempt: process.env.GITHUB_RUN_ATTEMPT || '1',
+        environment: {
+          os: process.platform, release: release(), arch: process.arch, cpus: availableParallelism(),
+          node: process.version, vite: viteVersion,
+        },
+        samples: {
+          vite_ns: [elapsed], bundle_bytes: [total], javascript_bytes: [javascript], css_bytes: [css],
+        },
+      }))
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), releaseMetaPlugin],
+  plugins: [react(), releaseMetaPlugin, performanceReceipt()],
   define: {
     __APP_RELEASE__: JSON.stringify(appRelease),
   },
