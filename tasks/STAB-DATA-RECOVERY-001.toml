@@ -1,0 +1,27 @@
+manifestVersion = 1
+id = "STAB-DATA-RECOVERY-001"
+baseSha = "626b41a73491c2eaca72ee4040323af3b7d7dc2c"
+goal = "Include completed Studio files in the SQLite snapshot contract and rehearse isolated recovery."
+userOutcome = "A restored job still has its original private result. A missing artifact prevents a false success."
+beforeScenario = "The gallery and SQLite restore successfully while media beside SQLite is absent."
+afterScenario = "Derive the exact file set from the backup DB, transport and verify it, then exercise readiness and owner access."
+nonGoals = ["Deploy", "Change host backup schedules", "Restore production", "Change storage layout in the application"]
+declaredFiles = ["backend/app/storage/backup.py","tools/backup_production.py","tools/backup_transport.py","tools/test_backup_transport.py","docs/backup-restore-runbook-20260713.md","backend/test_restore_readiness.py","backend/app/storage/backup_manifest.py","docs/NOW.md"]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env", "ops/**", ".github/**","backend/main.py"]
+protectedFilesTouched = []
+domain = "backup-restore"
+riskClass = "high-assurance"
+changeClass = "bounded-recovery"
+maxProductionFiles = 4
+maxChangedLines = 680
+acceptance = [
+ "Preserve v1 reads. Include only completed Studio references from the frozen database, refuse missing files and mismatched manifests",
+ "Stage, receive and restore a synthetic v2 snapshot. Verify history, one receipt and private file access with two identities",
+ "Rehearse isolated startup, migration ledger and media consistency. Record observed synthetic recovery times and cleanup",
+]
+requiredEvidence = ["Tests derived from #442", "Isolated readiness and JSON receipt", "CI and independent review"]
+targetedTests = ["tools/test_backup_restore.py", "tools/test_backup_transport.py", "tools/test_backup_retention.py", "backend/test_restore_readiness.py"]
+fileGrowthExpectations = ["Keep each new module below 500 lines. Leave the protected application entry point unchanged."]
+forbiddenOperations = ["production-write", "read-production-backup", "deploy", "change-network", "provider-call"]
+rollbackBoundary = "Keep a v2-capable reader for Studio backups. Revert package only before adoption, never relabel v2 as v1."

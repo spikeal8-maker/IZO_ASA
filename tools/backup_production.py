@@ -20,6 +20,7 @@ from app.storage.backup import (  # noqa: E402
     BackupError,
     create_backup,
     media_source_totals,
+    studio_sources,
     validate_backup_destination,
 )
 
@@ -79,9 +80,14 @@ def main() -> int:
         validate_backup_destination(backup_root, database, media)
         if args.plan:
             media_files, media_bytes = media_source_totals(media)
+            # Estimates only. Creation uses the stable SQLite snapshot.
+            studio = studio_sources(database, database.parent / "polza-studio")
+            media_files += len(studio)
+            media_bytes += sum(path.stat().st_size for _, path in studio)
             print(
                 f"BACKUP_PLAN_OK sourceDrive={database.drive or '/'} targetDrive={backup_root.drive or '/'} "
-                f"databaseBytes={database.stat().st_size} mediaFiles={media_files} mediaBytes={media_bytes}"
+                f"databaseBytes={database.stat().st_size} mediaFiles={media_files} mediaBytes={media_bytes} "
+                f"studioFiles={len(studio)}"
             )
             return 0
         result = create_backup(database, media, backup_root)
