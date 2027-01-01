@@ -274,6 +274,7 @@ $quickTests = @(
     "tools/test_agent_package.py",
     "tools/test_agent_sandbox.py",
     "tools/test_agent_enforce.py",
+    "tools/test_agent_verify.py",
     "tools/test_frontend_release_identity.py",
     "tools/test_release_verification_receipt.py",
     "tools/test_launchers.py",
@@ -361,6 +362,7 @@ if ($PlanOnly) {
     Write-Host "VERIFY_PLAN_STEP contract_graph_check command=python tools/generate_contract_graph.py --check"
     Write-Host "VERIFY_PLAN_STEP frontend_map_check command=node tools/generate_frontend_map.mjs --check"
     if ($runsPackageAudit) {
+        if ($CIWindowsPartition) { Write-Host "VERIFY_PLAN_STEP affected_verify command=python -m tools.agent_system.verify --ci" }
         Write-Host "VERIFY_PLAN_STEP package_audit command=python -m tools.agent_system.audit"
     }
     if ($usesFullSuite) {
@@ -484,6 +486,9 @@ Invoke-NativeStep -Name "product_flow_map_check" -FilePath $python -ArgumentList
 Invoke-NativeStep -Name "contract_graph_check" -FilePath $python -ArgumentList @($contractGraphScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "frontend_map_check" -FilePath $node -ArgumentList @($frontendMapScript, "--check") -WorkingDirectory $resolvedRoot
 if ($runsPackageAudit) {
+    if ($CIWindowsPartition) {
+        Invoke-NativeStep -Name "affected_verify" -FilePath $python -ArgumentList @("-m", "tools.agent_system.verify", "--ci") -WorkingDirectory $resolvedRoot
+    }
     $auditArgs = @("-m", "tools.agent_system.audit")
     if ($CIWindowsPartition) {
         $healthDir = Split-Path -Parent $env:IZO_WINDOWS_GATE_PYTEST_RECEIPT
