@@ -53,7 +53,7 @@ def test_bad_input_fails_at_generation(evidence, defect, reason):
     elif defect == "symbols":
         data["symbols"] = ""
     elif defect == "integration":
-        next(r for r in data["runtime"]["components"] if r["id"] == "comfyui")["owner"] = "elsewhere"
+        next(r for r in data["runtime"]["components"] if r["kind"] == "integration" and r["id"] == "comfyui")["owner"] = "elsewhere"
     elif defect == "owner":
         by_id["image-edit-generation"]["ownerDomain"] = "chat"
     elif defect == "duplicate":
