@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 from datetime import datetime, timedelta, timezone
 import sqlite3
 
-from . import polza_catalog as cache
+from . import polza_catalog as cache, runtime_health
 from .application_lifespan import GenerationConsumerOwner
 from .polza_catalog_supplier_rates import OBSERVATION_VERSION
 
@@ -21,7 +21,7 @@ RETRY_SECONDS = 900
 ENABLE = "IZO_POLZA_CATALOG_AUTO_REFRESH"
 PRESERVED_CACHE_ONLY = "IZO_POLZA_CATALOG_AUTO_REFRESH_PRESERVED_CACHE_ONLY"
 PRESERVED_SOCKET = "/run/izo-polza-catalog/catalog.sock"
-OWNER = GenerationConsumerOwner()
+OWNER = GenerationConsumerOwner("polza-catalog-autorefresh")
 _LOG = logging.getLogger(__name__)
 
 
@@ -131,4 +131,6 @@ async def run(connect, *, sleep=asyncio.sleep):
             _LOG.warning("Polza catalogue auto-refresh unavailable; retained the existing snapshot")
         elif state == "refreshed":
             _LOG.info("Polza catalogue auto-refresh completed")
-        await sleep(RETRY_SECONDS if state == "retry" else NORMAL_CHECK_SECONDS)
+        delay = RETRY_SECONDS if state == "retry" else NORMAL_CHECK_SECONDS
+        runtime_health.observe("waiting", timeout=delay + 45, ok=state != "retry")
+        await sleep(delay)

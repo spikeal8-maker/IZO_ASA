@@ -19,7 +19,7 @@ from .polza_video_sale import local_sale
 from .polza_media_access import audiences
 
 
-POLZA_VIDEO_CONSUMER = GenerationConsumerOwner()
+POLZA_VIDEO_CONSUMER = GenerationConsumerOwner("polza-video-consumer")
 ENABLE = "IZO_POLZA_VIDEO_WORKER_ENABLED"
 SECRET = "polza_api_key"
 SALES = "IZO_POLZA_VIDEO_SALES_ENABLED"
