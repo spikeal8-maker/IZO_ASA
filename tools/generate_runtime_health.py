@@ -29,7 +29,8 @@ def index(items: list[dict]) -> dict:
 def validate_waiver(row: dict, as_of: date) -> None:
     waiver = row.get("waiver")
     if waiver is None:
-        if row.get("watchdog") in {"missing", "none"}:
+        manual = {"generation-consumer", "bot-polling", "feed-video-publication"}
+        if row.get("watchdog") in {"missing", "none"} or row["id"] in manual:
             raise ValueError(f"watchdog waiver required: {row['id']}")
         return
     if (waiver.get("owner") != row["owner"] or waiver.get("issue") != "#119"

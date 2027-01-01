@@ -238,33 +238,64 @@ def test_idle_video_polls_cannot_mask_delivery_errors_or_expired_readiness(monke
         owner = GenerationConsumerOwner("polza-video-consumer")
         app = FastAPI()
         app.state.runtime_worker_owners = {"polza-video-consumer": owner}
-        paused = asyncio.Event()
-        wake = asyncio.Event()
-        monkeypatch.setattr(scheduler, "claim_due", lambda *args, **kwargs: None)
+        paused, wake = asyncio.Event(), asyncio.Event()
+        claim = SimpleNamespace(owner="owner", job="job")
+        items = iter((claim, None, claim, claim))
+        states = iter(("awaiting_artifact", "awaiting_provider", "completed"))
+        monkeypatch.setattr(scheduler, "claim_due", lambda *args, **kwargs: next(items))
+        monkeypatch.setattr(scheduler, "finish", lambda *a, state, **kw: state != "completed")
 
         async def pause(_):
             paused.set()
             await wake.wait()
-            runtime_health.observe("polling", timeout=70, ok=True)
             wake.clear()
 
-        async def worker():
-            runtime_health.observe("retry", timeout=70, ok=False)
-            await scheduler.run_worker(None, None, allow_job=lambda *_: True, pause=pause)
+        async def advance(*_):
+            return next(states)
 
         monkeypatch.setattr(video, "admin_runtime_state", lambda: "ready")
-        assert owner.start(worker)
+        assert owner.start(lambda: scheduler.run_worker(None, advance, allow_job=lambda *_: True, pause=pause))
         try:
-            await paused.wait()
-            assert owner.health()["readiness"] == "degraded"
-            assert owner.health()["lastSuccessAgeSeconds"] is None
-            paused.clear()
-            wake.set()
+            for _ in range(3):
+                await paused.wait()
+                assert owner.health()["readiness"] == "degraded"
+                assert owner.health()["lastSuccessAgeSeconds"] is None
+                paused.clear()
+                wake.set()
             await paused.wait()
             assert owner.health()["readiness"] == "healthy"
             monkeypatch.setattr(video, "admin_runtime_state", lambda: "relay_not_ready")
             status = runtime_health.worker_report(app)["workers"]["polza-video-consumer"]
             assert status["readiness"] == "degraded" and status["localRelay"] == "relay_not_ready"
+        finally:
+            await owner.stop()
+
+    run(verify)
+
+
+def test_image_retries_preserve_errors_until_a_completed_result():
+    async def verify():
+        owner = GenerationConsumerOwner("polza-image-consumer")
+        queue = asyncio.Queue()
+        job = {"request": {}}
+        states = iter(("awaiting_provider", "awaiting_artifact", "awaiting_provider", "ready"))
+
+        async def process(ident, data, *args, **kwargs):
+            state = next(states)
+            data.update(polzaStatus=state, status="completed" if state == "ready" else "running")
+
+        runtime = GenerationQueueRuntime(
+            queue=queue, jobs={"image": job}, parse_request=dict, perf_counter=lambda: 0,
+            build_worker_runtime=dict, process_job=process,
+        )
+        assert owner.start(lambda: consume_generation_queue(runtime))
+        try:
+            for expected in ("unknown", "degraded", "degraded", "healthy"):
+                await queue.put("image")
+                await queue.join()
+                assert owner.health()["readiness"] == expected
+                if expected != "healthy":
+                    assert owner.health()["lastSuccessAgeSeconds"] is None
         finally:
             await owner.stop()
 

@@ -39,13 +39,13 @@ async def consume_generation_queue(runtime: GenerationQueueRuntime) -> None:
             elif runtime.history_guard_required:
                 raise HistoryReplayConfigurationError("Generation queue history guard is required")
             job = runtime.jobs[job_id]
-            request = runtime.parse_request(job["request"])
-            started_at = runtime.perf_counter()
+            request, started_at = runtime.parse_request(job["request"]), runtime.perf_counter()
             worker_runtime = runtime.build_worker_runtime()
             await runtime.process_job(job_id, job, request, worker_runtime, started_at=started_at)
-            if job.get("status") != "cancelled":
-                ok = job.get("status") != "failed" and job.get("polzaStatus") != "awaiting_readiness"
-                runtime_health.observe("idle", ok=ok)
+            status = job.get("status")
+            if status != "cancelled":
+                state = status if status in {"completed", "failed"} else job.get("polzaStatus")
+                runtime_health.observe("idle", ok=runtime_health.delivery(state))
         except HistoricalReplayBlocked:
             continue
         finally:

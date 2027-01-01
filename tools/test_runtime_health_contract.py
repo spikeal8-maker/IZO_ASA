@@ -58,3 +58,13 @@ def test_unreviewed_drift_fails_closed(defect):
         feed["waiver"][defect.removeprefix("waiver_")] = ""
     with pytest.raises(ValueError):
         build(health, inventory, architecture, reference)
+
+
+@pytest.mark.parametrize("name", ["generation-consumer", "bot-polling"])
+def test_implicit_task_ownership_does_not_replace_watchdog_review(name):
+    health = read("architecture/runtime-health.json")
+    target = next(item for item in health["components"] if item["id"] == name)
+    del target["waiver"]
+    with pytest.raises(ValueError, match="watchdog waiver required"):
+        build(health, read("docs/generated/architecture-inventory.json"), read("architecture/contract.json"),
+              date(2027, 1, 1))

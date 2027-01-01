@@ -116,8 +116,7 @@ async def run_worker(connect, advance: Callable[[str,str],Awaitable[str]], *, al
                 # Proven invalid admission; no unbounded retry of corrupt data.
                 state="admission_review"
             stored = await asyncio.to_thread(finish,connect,item,state=state,now=clock())
-            progressed = state == "completed" or (stored and state not in MANUAL and state != "awaiting_readiness")
-            runtime_health.observe("polling", timeout=70, ok=progressed)
+            runtime_health.observe("polling", timeout=70, ok=runtime_health.delivery(state, stored=stored))
             on_state(state)
         except sqlite3.Error:
             runtime_health.observe("retry", timeout=70, ok=False)

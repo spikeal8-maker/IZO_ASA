@@ -88,6 +88,15 @@ class Pulse:
         }
 
 
+def delivery(state: str | None, *, stored: bool = True) -> bool | None:
+    """An outstanding poll can also mean a lost response. Only completion proves success."""
+    if state == "completed":
+        return True
+    if stored and state == "awaiting_provider":
+        return None
+    return False
+
+
 def observe(phase: str, *, timeout: int | None = None, ok: bool | None = None, queue: Any = None) -> None:
     pulse = _current.get()
     if pulse is not None:
