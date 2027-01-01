@@ -112,7 +112,7 @@ def polza_chat_models(conn: sqlite3.Connection, plan: str, *, customer_plans: tu
     except polza_catalog.PolzaCatalogError:
         return []
     try:
-        projection = polza_retail_admin.price_projection(conn)
+        projection = polza_retail_admin.price_projection(conn, catalog=state)
         rules = projection[1] if customer_plans else {}
     except (polza_retail_admin.PolzaRetailAdminError, polza_catalog.PolzaCatalogError):
         return []

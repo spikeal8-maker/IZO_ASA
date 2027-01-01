@@ -46,6 +46,10 @@ async function localFrame(value:string){
 const matches=(kind:Kind,value:string)=>kind===value||(kind==='tools'&&['embedding','classification','chat'].includes(value))
     ||(kind==='music'&&['tts','stt'].includes(value))
 
+function storedCommand(key:string){
+  try{return sessionStorage.getItem(key)||''}catch{return ''}
+}
+
 function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signIn,refresh,frame,textVideo,children,offline}:Props){
   const [uploads,setUploads]=useState<Record<string,string>>({})
   const [question,setQuestion]=useState('')
@@ -97,21 +101,21 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
   const active=jobs.find(job=>['processing','submitting','review'].includes(job.status))
   const headers={'X-IZO-Studio-Owner':account||''}
   const cacheKey='izo.studio.pending.'+account+'.'+kind
-  const [pending,setPending]=useState<string>(()=>{try{return sessionStorage.getItem(cacheKey)||''}catch{return ''}})
-
-  // Do not race a generation in flight with a second history read of the same key.
-  const recoveryKey=creative&&busy?'':pending
-  const recovering=historyFailed||catalogFailed||!loaded||(recovered!==version&&!recoveryKey)
+  const [pending,setPending]=useState(()=>storedCommand(cacheKey))
+  const recovering=historyFailed||catalogFailed||!loaded||recovered!==version
   useEffect(()=>{
     if(!account||offline)return
+    // A submit saves its key before POST. Only recover on entry, reconnect or explicit reload.
+    const recoveryKey=storedCommand(cacheKey)
     const controller=new AbortController()
     const epoch=mutation.current
     const options={signal:controller.signal,headers:{'X-IZO-Studio-Owner':account,...(recoveryKey?{'X-IZO-Pending':recoveryKey}:{})},cache:'no-store' as const}
     const read=async (path:string)=>{
       const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(path==='offers'?40000:15000)])
-      let response=await fetch(root+path,{...options,signal})
+      const url=root+path+(path==='history'?'?workspace='+encodeURIComponent(kind):'')
+      let response=await fetch(url,{...options,signal})
       if(response.status===401 && await ensureSessionRefreshedV2() && !controller.signal.aborted){
-        response=await fetch(root+path,{...options,signal})
+        response=await fetch(url,{...options,signal})
       }
       if(!response.ok){
         if(response.status===409||response.status===401)refreshLatest.current?.()
@@ -136,7 +140,8 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
       if(path==='history'&&value.accepted===true&&recoveryKey&&!controller.signal.aborted&&epoch===mutation.current){
         if(sessionStorage.getItem(cacheKey)===recoveryKey)sessionStorage.removeItem(cacheKey)
         setPending('')
-        if(creative){setError('');refreshLatest.current?.()}
+        setError('')
+        refreshLatest.current?.()
       }
       return value.items
     }
@@ -163,7 +168,7 @@ function Workspace({kind,picker,route,beginPreview,preview,onVideo,account,signI
     }).catch(()=>{if(mounted&&epoch===mutation.current)setHistoryFailed(true)})
     void Promise.allSettled([prices,history])
     return ()=>{mounted=false;controller.abort()}
-  },[account,kind,version,textVideo,recoveryKey,cacheKey,offline,creative])
+  },[account,kind,version,textVideo,cacheKey,offline,creative])
 
   useEffect(()=>{
     if(!account||offline||!active||!['processing','submitting'].includes(active.status))return

@@ -135,12 +135,12 @@ def _read_saved(conn: Connection):
     return _revision_hash(doc), doc
 
 
-def price_projection(conn: Connection):
+def price_projection(conn: Connection, *, catalog=None):
     from . import polza_auto_prices as auto
     rev, rows = _read_saved(conn)
     if not (catalog_chat_enabled() and auto.enabled()):
         return rev, rows, None
-    effective, accepted = auto.effective_chat(conn, rows)
+    effective, accepted = auto.effective_chat(conn, rows, catalog=catalog)
     return _revision_hash([rev, effective, sorted(accepted)]), effective, accepted
 
 

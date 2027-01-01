@@ -50,8 +50,8 @@ def enrich_catalog(raw, normalized):
     return [dict(m,**{OBSERVED_FIELD:projection}) if m is candidates[0] else m for m in normalized]
 
 
-def confirmed_quote(conn: Connection, *, now=None) -> ExactVideoQuote:
-    state = catalog_state(conn)
+def confirmed_quote(conn: Connection, *, now=None, catalog=None) -> ExactVideoQuote:
+    state = catalog_state(conn) if catalog is None else catalog
     try:
         observed = datetime.fromisoformat(state["fetchedAt"])
         age = (now or datetime.now(timezone.utc)) - observed
@@ -108,13 +108,18 @@ def _effective_policy(conn, policy, seen):
     return policy | {"retailRub": _decimal_text(retail)}
 
 
-def read_policy(conn):
+def _saved_policy(conn):
     row=conn.execute("SELECT value_json FROM admin_settings WHERE key=?",(POLICY_KEY,)).fetchone()
     raw=row[0] if row else ""
     if type(raw) is not str or len(raw)>4000:
         raise ValueError("VIDEO_POLICY_INVALID")
     policy = clean_policy(json.loads(raw) if row else POLICY_DEFAULT)
     revision = sha256(raw.encode()).hexdigest()
+    return revision, policy
+
+
+def read_policy(conn):
+    revision, policy = _saved_policy(conn)
     if policy["enabled"] and _automatic():
         try:
             policy = _effective_policy(conn, policy, confirmed_quote(conn))
@@ -123,15 +128,15 @@ def read_policy(conn):
     return revision, policy
 
 
-def local_sale(conn, plan, *, runtime_allow: bool, now=None) -> Sale | None:
+def local_sale(conn, plan, *, runtime_allow: bool, now=None, catalog=None) -> Sale | None:
     """Runtime readiness and explicit release fence are independent of operator pricing."""
     if runtime_allow is not True:
         return None
     try:
-        _, policy=read_policy(conn)
+        _, policy = _saved_policy(conn)
         if not policy["enabled"] or plan not in policy["plans"]:
             return None
-        seen=confirmed_quote(conn,now=now)
+        seen = confirmed_quote(conn, now=now, catalog=catalog)
         policy = _effective_policy(conn, policy, seen)
         retail, credit, cap=(_money(policy[k]) for k in ("retailRub","creditRub","supplierCapRub"))
         if (not seen.clip_rub <= seen.highest_known_clip_rub <= min(retail, cap)

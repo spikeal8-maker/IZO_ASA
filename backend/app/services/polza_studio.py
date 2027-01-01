@@ -114,8 +114,9 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def prices(conn, economy, *, verified_videos=None):
-    catalog = catalog_state(conn)
+def prices(conn, economy, *, verified_videos=None, catalog=None, selected=None):
+    if catalog is None:
+        catalog = catalog_state(conn)
     try:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(catalog["fetchedAt"])
         credit = money(str(economy()["tokenRub"]))
@@ -129,6 +130,8 @@ def prices(conn, economy, *, verified_videos=None):
         model = row.get("upstreamId")
         if (not isinstance(model,str) or not MEDIA_ID.fullmatch(model) or model in EXISTING
                 or row.get("id") != "polza:" + model or not row.get("studioInput")):
+            continue
+        if selected is not None and model not in selected:
             continue
         try:
             cost = money(row.get("studioCostRub"))
@@ -174,16 +177,23 @@ def blocked(quote):
     return None
 
 
-def admin_rows(conn, economy):
+def _publications(conn, economy, catalog, *, grants=None):
+    """Use one catalog for this evaluation. Never reuse it across a probe or a debit."""
     from . import polza_auto_prices as auto
-    verified_videos = set()
-    quotes = prices(conn, economy, verified_videos=verified_videos)
     policies = setting(conn, KEY, {})
-    result = {}
+    selected = None
+    if grants is not None:
+        selected = {model for model, rule in policies.items()
+                    if rule.get("enabled") is True and any(plan in rule.get("plans", []) for plan in grants)}
+        if not selected:
+            return
+    verified_videos = set()
+    quotes = prices(conn, economy, verified_videos=verified_videos, catalog=catalog, selected=selected)
     migrated = set()
     if auto.enabled() and auto.retail.catalog_chat_enabled():
-        migrated = auto.direct_chat_models(conn, policies)
-    for model in sorted((set(quotes) | set(policies)) - migrated):
+        migrated = auto.direct_chat_models(conn, policies, catalog=catalog)
+    models = set(quotes) | set(policies) if selected is None else selected
+    for model in sorted(models - migrated):
         previous = policies.get(model, {})
         quote = quotes.get(model)
         saved = previous.get("quote")
@@ -192,9 +202,15 @@ def admin_rows(conn, economy):
                        and isinstance(quote["name"], str)
                        and (saved | {"name": quote["name"]}) == quote)
         current = current or auto.studio_current(model, previous, quote, verified_video=model in verified_videos)
-        result[model] = dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]), enabled=previous.get("enabled") is True,
-                             plans=previous.get("plans", []), current=current)
-    return result
+        yield model, previous, quote, current
+
+
+def admin_rows(conn, economy):
+    return {
+        model: dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]),
+                    enabled=previous.get("enabled") is True, plans=previous.get("plans", []), current=current)
+        for model, previous, quote, current in _publications(conn, economy, catalog_state(conn))
+    }
 
 
 def publish(conn, body, economy):
@@ -222,15 +238,15 @@ def available(conn, owner, economy):
     grants = audiences(conn, owner)
     if not grants:
         return {}
-    result = {model: entry["quote"] for model, entry in admin_rows(conn, economy).items()
-              if not entry["blockedBy"] and entry["enabled"] and entry["current"]
-              and any(plan in entry["plans"] for plan in grants)}
+    catalog = catalog_state(conn)
+    result = {model: quote for model, _, quote, current in _publications(conn, economy, catalog, grants=grants)
+              if current and not blocked(quote)}
 
     if os.getenv("IZO_POLZA_STUDIO_I2V_ENABLED") == "1" and os.getenv("IZO_POLZA_VIDEO_SALES_ENABLED")=="1":
         from .polza_video_runtime import resolve_sale
-        sale = resolve_sale(conn,owner)
+        sale = resolve_sale(conn, owner, catalog=catalog)
         if sale and any(row.get("upstreamId")==VIDEO and row.get("studioImageInput") is True
-                        for row in catalog_state(conn)["rows"]):
+                        for row in catalog["rows"]):
             result[VIDEO] = dict(model=VIDEO,kind="video",name="Grok Imagine 1.5 · 480p · 1 с",
                                  cost=format(sale.supplier.clip_rub,"f"),retail=sale.public()["priceRub"],
                                  tokens=sale.credits,profile={"route":"mie","limit":1024,

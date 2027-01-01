@@ -225,7 +225,7 @@ def test_video_requires_access_and_exact_frame(studio,monkeypatch):
     from polza_studio_relay import validate
     client,_,fake=studio
     sale=SimpleNamespace(supplier=SimpleNamespace(clip_rub=Decimal("1.62")),credits=5,public=lambda:{"priceRub":"5"})
-    monkeypatch.setattr(polza_video_runtime,"resolve_sale",lambda conn,owner:sale)
+    monkeypatch.setattr(polza_video_runtime,"resolve_sale",lambda conn,owner,*,catalog:sale)
     monkeypatch.setenv("IZO_POLZA_STUDIO_I2V_ENABLED","1")
     monkeypatch.delenv("IZO_POLZA_VIDEO_SALES_ENABLED",raising=False)
     row={"id":"polza:"+policy.VIDEO,"upstreamId":policy.VIDEO,"modelType":"video","studioImageInput":True}

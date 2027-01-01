@@ -22,7 +22,8 @@ export async function verifyQuality(browser, origin){
   for(const mobile of [false,true]){
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:920},isMobile:mobile,hasTouch:mobile})
     page.setDefaultTimeout(12000)
-    const posts=[],errors=[]
+    const posts=[],errors=[],reads=[]
+    let holdSubmit
     let historyOutage=false
     page.on('pageerror',err=>errors.push(err.message))
     await page.route('**/*',async r=>{
@@ -38,6 +39,9 @@ export async function verifyQuality(browser, origin){
       if(p.endsWith('/video/estimate'))return send({chargedTokens:2})
       if(p.endsWith('/chat/models'))return send({models:[chat,{...chat,id:'locked',available:false,name:'Нельзя'}],defaultModel:chat.id})
       if(p.endsWith('/chat/threads'))return send({threads:[]})
+      if(p.endsWith('/studio/offers')||p.endsWith('/studio/history')){
+        reads.push([p,url.searchParams.get('workspace'),req.headers()['x-izo-pending']])
+      }
       if(p.endsWith('/studio/offers'))return send({items})
       if(p.endsWith('/studio/history'))return historyOutage
         ? r.fulfill({status:503,json:{detail:'synthetic history outage'}}) : send({items:[]})
@@ -47,6 +51,7 @@ export async function verifyQuality(browser, origin){
           return data.modelProfile===seed ? send({model:seed,unit:'image',quote,priceRub:'2.00',tokens:5}) : send({})
         }
         posts.push({data,headers:req.headers(),p})
+        if(holdSubmit)await holdSubmit.promise
         return r.fulfill({status:402,json:{detail:'Not enough tokens.'}})
       }
       return send({ok:true,items:[]})
@@ -82,8 +87,23 @@ export async function verifyQuality(browser, origin){
     }
     const submit=async(kind,i)=>{
       const before=posts.length
-      await page.locator('.pzs-submit:visible').first().click()
+      const start=reads.length
+      const expected=kind==='chat'?'tools':kind
+      assert.equal(reads.findLast(([path])=>path.endsWith('/history'))?.[1],expected)
+      holdSubmit=Promise.withResolvers()
+      const button=page.locator('.pzs-submit:visible').first()
+      try{
+        await button.click()
+        await button.filter({hasText:'Отправляем'}).waitFor()
+        await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+        assert.deepEqual(reads.slice(start),[],kind+' must not race a pending POST')
+      }finally{
+        holdSubmit.resolve()
+        holdSubmit=undefined
+      }
       await page.getByText(/Недостаточно токенов на основном балансе/).first().waitFor()
+      await page.waitForLoadState('networkidle')
+      assert.deepEqual(reads.slice(start),[],kind+' must not reload on a definite rejection')
       assert.equal(posts.length,before+1)
       const {p,data,headers}=posts.at(-1)
       assert.ok(headers['idempotency-key'])
