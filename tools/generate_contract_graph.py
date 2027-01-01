@@ -4,17 +4,21 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 if __package__:
+    from .generate_backend_map import parse_source
     from .generate_product_flow_map import build_map
 else:
+    from generate_backend_map import parse_source
     from generate_product_flow_map import build_map
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path("docs/generated/contract-graph")
+NODE_BIN = os.getenv("IZO_NODE_PATH") or "node"
 NODE = """
 import { readFileSync } from 'node:fs'
 import { generate } from './tools/contract_graph.mjs'
@@ -27,12 +31,26 @@ def read(root, name):
     return json.loads((root / name).read_text(encoding="utf-8"))
 
 
+def route_files(root):
+    paths = {}
+    api = root / "backend/app/api"
+    for path in [root / "backend/main.py", *sorted(api.rglob("*.py"))]:
+        if "__pycache__" in path.parts:
+            continue
+        _, routes = parse_source(path)
+        for route in routes:
+            key = f"{route.method} {route.path}|{route.handler}|{route.line}"
+            paths.setdefault(key, []).append(path.relative_to(root).as_posix())
+    return paths
+
+
 def inputs(root):
     product = build_map(root)
     if product != read(root, "docs/generated/product-flow-map.json"):
         raise ValueError("stale product flow map")
     return {
         "product": product,
+        "locations": route_files(root),
         "policy": read(root, "architecture/contract-graph.json"),
         "frontend": read(root, "docs/generated/frontend-map.json"),
         "inventory": read(root, "docs/generated/architecture-inventory.json"),
@@ -66,7 +84,7 @@ def check_references(root, payload):
 def generate(root, payload):
     check_references(root, payload)
     result = subprocess.run(
-        ["node", "--input-type=module", "--eval", NODE], cwd=root,
+        [NODE_BIN, "--input-type=module", "--eval", NODE], cwd=root,
         input=json.dumps(payload).encode(), capture_output=True, timeout=30,
     )
     if result.returncode:
@@ -111,6 +129,8 @@ def main():
     parser.add_argument("--affected", action="append", metavar="PATH")
     args = parser.parse_args()
     try:
+        subprocess.run([NODE_BIN, "tools/generate_frontend_map.mjs", "--check"], cwd=ROOT, check=True,
+                       stdout=subprocess.DEVNULL, timeout=60)
         data = generate(ROOT, inputs(ROOT))
         files = render(data)
         if args.check or args.affected:

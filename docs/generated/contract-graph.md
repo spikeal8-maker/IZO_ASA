@@ -77,7 +77,7 @@ For test impact run python tools/generate_contract_graph.py --affected PATH.
 - Operations — backend/app/services/chat_request_lifecycle.py#ChatRequestLifecycle, backend/app/services/chat_billing.py#settle_chat_tokens
 - Tables — phone_chat_messages, phone_chat_threads, phone_chat_requests, chat_billing_meters, token_ledger
 - Workers — unknown
-- Provider options — polza-chat, openrouter. Runtime selection is unknown.
+- Provider options — polza-chat, openrouter, ollama. Runtime selection is unknown.
 - Effects — billing=known, data=known, media=known, tokens=known
 - Results — assistant message provider/model/tool state, charged-token/token-kind settlement evidence, phone_chat_messages, phone_chat_threads, request/idempotency lifecycle state where applicable
 - Tests — backend/test_chat_billing.py, backend/test_phone_chat_history.py, backend/test_phone_chat_idempotency.py, backend/test_phone_chat_tools.py, backend/test_prompt_improvement.py, frontend/phoneChat.test.ts

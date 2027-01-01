@@ -42,7 +42,8 @@
       "workers": [],
       "providers": [
         "polza-chat",
-        "openrouter"
+        "openrouter",
+        "ollama"
       ]
     },
     {

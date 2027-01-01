@@ -18,7 +18,7 @@ function one(rows, label) {
   return rows[0]
 }
 
-export function generate({ product, policy, frontend, inventory, runtime, symbols }) {
+export function generate({ product, policy, frontend, inventory, runtime, symbols, locations }) {
   if (policy.version !== 1 || inventory.validation.status !== 'ok') throw Error('unverified contract input')
   const ids = product.flows.map(f => f.id)
   unique(ids, 'flow')
@@ -57,10 +57,11 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
       edge(entry, 'component', path, 'flow')
       if (path !== 'unknown') paths.add(path)
     }
-    const shells = frontend.routes.filter(r => r.paths.includes(route))
+    const shells = [...frontend.routes, ...frontend.static_shells].filter(r => r.paths.includes(route))
     if (shells.length === 1) {
-      edge(entry, 'shell', shells[0].entry, 'frontend', 'observed')
-      paths.add(shells[0].entry)
+      const file = shells[0].entry || shells[0].shell
+      edge(entry, 'shell', file, 'frontend', 'observed')
+      paths.add(file)
     } else {
       edge(entry, 'shell', 'unknown', 'frontend')
     }
@@ -77,7 +78,9 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
       const cell = v => tick + v + tick
       const prefix = '| ' + row.method + ' | ' + cell(row.path) + ' | ' + cell(row.handler) + ' | ' + row.line + ' |'
       if (!symbols.includes(prefix)) throw Error('stale symbol: ' + api)
-      edge(handler, 'location', api + '@' + row.line, 'symbols', 'observed')
+      const path = one(locations[[api, row.handler, row.line].join('|')] || [], 'live route ' + api)
+      edge(handler, 'location', path + '#' + row.line, 'symbols', 'observed')
+      paths.add(path)
     }
     for (const path of flow.sourcePaths) {
       edge(root, 'source', path, 'flow')
@@ -116,6 +119,10 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
           ...runtime.components.filter(r => r.kind === 'adapter' && r.id === name).map(r => [r.owner, 'runtime']),
         ]
         const [path, source] = one(choices, 'provider ' + name)
+        if (source === 'inventory') {
+          const contract = one(runtime.components.filter(r => r.kind === 'integration' && r.id === name), name)
+          if (contract.owner !== path) throw Error('integration owner ' + name)
+        }
         const provider = edge(root, 'provider-option', name, 'binding')
         edge(provider, 'adapter', path, source, source === 'inventory' ? 'observed' : 'reviewed')
         paths.add(path)
