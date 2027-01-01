@@ -1,0 +1,28 @@
+manifestVersion = 1
+id = "STAB-DRIFT-001"
+baseSha = "e8aa4a9d33c01d31271da444502bc2e18de9a9e8"
+goal = "Make drift detection and a rolling three-package checkpoint mandatory for the verified candidate."
+userOutcome = "Maintainers see the measured impact, source drift and required repairs on the exact build."
+beforeScenario = "The audit command is reserved. Individual green checks do not prove source ownership, context freshness or a checkpoint."
+afterScenario = "Agent audit and the existing verification pipeline combine canonical checks into an exact, mandatory and reviewable receipt."
+nonGoals = ["Refactor product code", "Alter security exceptions or test thresholds", "Network, production or release operations"]
+declaredFiles = ["tools/agent_system/audit_history.py","tools/test_agent_audit_history.py","tools/agent_system/audit_policy.py","tools/test_agent_audit_policy.py","tools/agent_system/audit_domains.py","tools/test_agent_audit_domains.py","architecture/drift-policy.json","tools/agent_system/audit.py","tools/agent_system/audit_structure.py","tools/test_agent_audit.py","tools/verify.ps1","tools/agent.ps1","tools/ci_windows_gate_receipts.py","docs/NOW.md"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/**", "frontend/**", "ops/**", ".env", ".github/**"]
+protectedFilesTouched = []
+domain = "architecture-audit"
+riskClass = "high-assurance"
+changeClass = "instrumentation"
+maxProductionFiles = 3
+maxChangedLines = 1950
+acceptance = [
+ "Check reviewed source identities, canonical generators, ownership, imports and service boundaries.",
+ "Reject omitted package manifests, expired reviews, missing policy references and relaxed size budgets.",
+ "Record the exact candidate and three completed implementation packages from first-parent history.",
+ "Require a receipt on the first CI partition and reject missing, stale or inconsistent checkpoint evidence during aggregation."
+]
+requiredEvidence = ["Fault injection and synthetic Git history", "Measured package and checkpoint receipt", "Exact head CI"]
+targetedTests = ["python -m tools.agent_system.audit", "python -m pytest -q tools/test_agent_audit*.py", "GitHub Windows four-part verification and aggregate"]
+fileGrowthExpectations = ["Each new Python file under 500 lines. No change to protected code or size limits."]
+forbiddenOperations = ["deploy", "network-change", "provider-call", "secret-access"]
+rollbackBoundary = "Revert the audit modules, verification hooks and reviewed policy together."

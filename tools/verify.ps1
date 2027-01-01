@@ -265,6 +265,10 @@ $quickTests = @(
     "tools/test_context_docs.py",
     "tools/test_product_flows.py",
     "tools/test_contract_graph.py",
+    "tools/test_agent_audit_history.py",
+    "tools/test_agent_audit_policy.py",
+    "tools/test_agent_audit_domains.py",
+    "tools/test_agent_audit.py",
     "tools/test_supply_chain_audit.py",
     "tools/test_supply_chain_floor.py",
     "tools/test_agent_package.py",
@@ -306,6 +310,8 @@ if ($CIWindowsPartition) {
 }
 $usesLiveChecks = $Mode -ne "CI"
 $usesFullSuite = $Mode -ne "Quick"
+# Quick can run before a commit. Exact receipts require the full candidate.
+$runsPackageAudit = $usesFullSuite -and (-not $CIWindowsPartition -or $env:IZO_WINDOWS_GATE_SHARD -eq "1")
 $runsFrontendGates = $usesFullSuite -and (-not $CIWindowsPartition -or $env:IZO_WINDOWS_GATE_SHARD -eq "1")
 if ($TestHealthOutputPath.Trim()) {
     if (-not $usesFullSuite) {
@@ -354,6 +360,9 @@ if ($PlanOnly) {
     Write-Host "VERIFY_PLAN_STEP product_flow_map_check command=python tools/generate_product_flow_map.py --check"
     Write-Host "VERIFY_PLAN_STEP contract_graph_check command=python tools/generate_contract_graph.py --check"
     Write-Host "VERIFY_PLAN_STEP frontend_map_check command=node tools/generate_frontend_map.mjs --check"
+    if ($runsPackageAudit) {
+        Write-Host "VERIFY_PLAN_STEP package_audit command=python -m tools.agent_system.audit"
+    }
     if ($usesFullSuite) {
         Write-Host "VERIFY_PLAN_STEP caddy_runtime_integrity command=install-caddy.ps1 pinned=true"
         Write-Host "VERIFY_PLAN_STEP caddy_config_validation command=check-caddy-edge.ps1 -ConfigOnly"
@@ -473,6 +482,14 @@ Invoke-NativeStep -Name "context_index_check" -FilePath $python -ArgumentList @(
 Invoke-NativeStep -Name "product_flow_map_check" -FilePath $python -ArgumentList @($productFlowMapScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "contract_graph_check" -FilePath $python -ArgumentList @($contractGraphScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "frontend_map_check" -FilePath $node -ArgumentList @($frontendMapScript, "--check") -WorkingDirectory $resolvedRoot
+if ($runsPackageAudit) {
+    $auditArgs = @("-m", "tools.agent_system.audit")
+    if ($CIWindowsPartition) {
+        $healthDir = Split-Path -Parent $env:IZO_WINDOWS_GATE_PYTEST_RECEIPT
+        $auditArgs += @("--output", (Join-Path $healthDir "package-health.json"))
+    }
+    Invoke-NativeStep -Name "package_audit" -FilePath $python -ArgumentList $auditArgs -WorkingDirectory $resolvedRoot
+}
 if ($usesFullSuite) {
     Invoke-NativeStep `
         -Name "caddy_runtime_integrity" `
