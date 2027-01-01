@@ -326,6 +326,8 @@ def test_restore_stays_bound_to_verified_snapshot(
     assert tree_checksums(work_root) == work_before
     assert sorted(path.name for path in work_root.iterdir()) == [foreign.name, "keep.txt"]
     if publish_newer:
+        monkeypatch.setattr(backup, "_verify_source", original_verify)
+        monkeypatch.setattr(backup, "resolve_snapshot", original_resolve)
         assert backup.verify_snapshot(backup_root).snapshot_id != first.snapshot_id
 
 
@@ -426,6 +428,8 @@ def test_restore_rejects_unusable_selected_snapshot(
     if rehearsal:
         assert not destinations[0].parent.exists()
     assert len(published) == 1
+    # The independent check of B must run outside the fault injected for A.
+    monkeypatch.setattr(backup, "_verify_source", original_verify)
     assert backup.verify_snapshot(backup_root).snapshot_id == published[0].snapshot_id
     assert tree_checksums(tmp_path / "sources") == sources_before
     assert tree_checksums(backup_root) == backup_before
