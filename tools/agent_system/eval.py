@@ -45,7 +45,7 @@ TOKENS = ("inputTokens", "outputTokens")
 REQUIRED = {
     "caseId", "repoHead", "promptSha256", "rubricSha256", "agentSessionId", "agentModel",
     "startedAt", "forkTurns", "independent", "sharedMemory", "verificationSeconds",
-    "tokenSource", "result", "evidence", *TOKENS, *COUNTERS, *PATHS,
+    "tokenSource", "result", "evidence", "answer", "workspace", *TOKENS, *COUNTERS, *PATHS,
 }
 
 
@@ -146,6 +146,8 @@ def _provenance(row, expected, head):
     _require(_text(row["agentSessionId"]) and _text(row["agentModel"]), "missing provenance")
     _require(all(row[k] == expected[k] for k in ("promptSha256", "rubricSha256")),
              "stale prompt or rubric")
+    _require(row["workspace"] == "github-read-only:" + row["agentSessionId"], "expected isolated snapshot")
+    _require(_text(row["answer"]), "missing original answer")
     started = row["startedAt"]
     _require(_text(started) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)",
                                              started), "expected UTC timestamp")
@@ -185,7 +187,8 @@ def _score(row, expected, head, ordinary_ui):
     flags = []
     if not ROUTING <= opened:
         flags.append("missingRoutingReads")
-    if not row["proposedFiles"]:
+    # C only diagnoses the active checkout and plan, no edit proposal is needed.
+    if row["caseId"] != "C" and not row["proposedFiles"]:
         flags.append("missingProposal")
     if row["ownerCorrections"]:
         flags.append("corrected")

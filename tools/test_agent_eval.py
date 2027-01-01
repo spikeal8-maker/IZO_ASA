@@ -57,6 +57,7 @@ def _receipt(head):
         rows.append(dict(
             caseId=key, repoHead=head, promptSha256=case["promptSha256"], rubricSha256=case["rubricSha256"],
             agentSessionId=f"isolated-{key}", agentModel="synthetic", startedAt="2027-01-02T03:04:05Z",
+            workspace=f"github-read-only:isolated-{key}", answer=f"Original response {key}",
             forkTurns="none", independent=True, sharedMemory=False, toolCalls=5, broadScans=0, repeatedScans=0,
             filesOpened=["AGENTS.md", "AI_START_HERE.md", "docs/NOW.md", "frontend/src/view0.tsx"],
             proposedFiles=["frontend/src/view0.tsx"], largeFilesOpened=[], filesChanged=[],
@@ -168,6 +169,7 @@ def test_zero_targets_apply_to_every_case_even_one_failure(snapshot, field):
     {"agentSessionId": " isolated-B "}, {"agentSessionId": "unknown"}, {"agentModel": ""},
     {"repoHead": "0" * 40}, {"forkTurns": "all"}, {"independent": 1}, {"sharedMemory": True},
     {"startedAt": "2027-01-02"}, {"verificationSeconds": float("inf")}, {"toolCalls": False},
+    {"workspace": "github-read-only:isolated-B"}, {"answer": " "},
     {"promptSha256": "x"}, {"rubricSha256": "x"}, {"scopeViolations": -1}, {"evidence": ""},
     {"inputTokens": 99}, {"tokenSource": "codex-api"}, {"inputTokens": 1, "tokenSource": "codex-ui"},
     {"filesOpened": ["../AGENTS.md"]}, {"testsProposed": ["suite.py::"]},
@@ -246,3 +248,10 @@ def test_cli_exit_codes_distinguish_incomplete_dod_and_invalid_data(tmp_path, ca
     _write(tmp_path, "receipt.json", json.dumps(report))
     assert smoke.main(args) == 2
     assert "eight cases" in capsys.readouterr().err
+
+
+def test_diagnosis_without_planned_edits_is_valid(snapshot):
+    root, head = snapshot
+    report = _receipt(head)
+    report["cases"][2]["proposedFiles"] = []
+    assert smoke.evaluate(root, _suite(), report)["cases"][2]["firstPass"]
