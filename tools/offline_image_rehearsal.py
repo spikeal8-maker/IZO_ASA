@@ -7,6 +7,7 @@ Only the external inference boundary is replaced.
 """
 from contextlib import closing
 import hashlib
+from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,8 @@ def validate(phase, base, media, interfaces):
     check(all(os.getenv(k) == v for k, v in expected.items()), "unsafe test configuration")
     check(not any(os.environ.get(k) for k in (
         "OPENROUTER_API_KEY", "POLZA_API_KEY", "TELEGRAM_BOT_TOKEN", "MAX_BOT_TOKEN", "SMTP_PASSWORD",
+        "SESSION_HMAC_SECRET", "ADMIN_ONE_TIME_CODE", "UNISENDER_API_KEY",
+        "TELEGRAM_WEBHOOK_SECRET", "MAX_WEBHOOK_SECRET", "QWEN_API_KEY", "SMTP_LOGIN",
         "YOOKASSA_SECRET_KEY", "PAYMENT_PROVIDER_TOKEN", "MAX_WEBHOOK_URL")), "credentials in test environment")
     for volume in (base, media):
         marker = volume / "test-only"
@@ -119,10 +122,18 @@ def image_flow(client, calls, initial):
     return uri, own, image_id
 
 
+def reject_dotenv(entry):
+    dotenv = Path(entry).resolve().with_name(".env")
+    check(not dotenv.exists() and not dotenv.is_symlink(), "unexpected dotenv")
+
+
 def run(phase):
     start = time.monotonic()
     validate(phase, DATA, MEDIA, os.listdir("/sys/class/net"))
     check(os.getuid() == 10001 and not os.listdir("/home/izo/secrets"), "unsafe runtime")
+    spec = find_spec("main")
+    check(spec is not None and spec.origin, "missing application")
+    reject_dotenv(spec.origin)
     attempts, calls = [], []
 
     def offline(*args, **kwargs):

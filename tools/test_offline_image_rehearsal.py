@@ -14,7 +14,8 @@ def roots(tmp_path, monkeypatch):
         volume.mkdir()
         (volume / "test-only").write_text("isolated")
     for key in list(rehearsal.os.environ):
-        if key.startswith(("POLZA_", "OPENROUTER_", "TELEGRAM_", "MAX_", "SMTP_", "YOOKASSA_", "PAYMENT_")):
+        if key.startswith(("POLZA_", "OPENROUTER_", "TELEGRAM_", "MAX_", "SMTP_", "YOOKASSA_", "PAYMENT_",
+                           "SESSION_", "ADMIN_", "UNISENDER_", "QWEN_")):
             monkeypatch.delenv(key)
     for k, v in {
         "APP_ENV": "test", "ENV": "test", "MODE": "test", "BOT_MODE": "disabled",
@@ -36,7 +37,10 @@ def test_rehearsal_requires_fresh_marked_volumes(roots):
         rehearsal.validate("recreate", *roots, ["lo"])
 
 
-@pytest.mark.parametrize("key", ["MODE", "DATABASE_URL", "POLZA_API_KEY", "BOT_MODE", "MAX_POLLING_ENABLED"])
+@pytest.mark.parametrize("key", [
+    "MODE", "DATABASE_URL", "POLZA_API_KEY", "BOT_MODE", "MAX_POLLING_ENABLED", "UNISENDER_API_KEY",
+    "SESSION_HMAC_SECRET", "ADMIN_ONE_TIME_CODE", "TELEGRAM_WEBHOOK_SECRET", "MAX_WEBHOOK_SECRET",
+])
 def test_unsafe_environment_is_rejected(roots, monkeypatch, key):
     monkeypatch.setenv(key, "unexpected")
     with pytest.raises(RuntimeError):
@@ -64,3 +68,11 @@ def test_snapshot_mismatch_cannot_replace_the_original(tmp_path: Path, field, mo
     with pytest.raises(RuntimeError, match="replay mismatch"):
         rehearsal.snapshot(field, [1, 3], False)
     assert json.loads((tmp_path / field).read_text()) == [1, 2]
+
+
+def test_dotenv_is_rejected_before_application_import(tmp_path):
+    entry = tmp_path / "main.py"
+    rehearsal.reject_dotenv(entry)
+    (tmp_path / ".env").touch()
+    with pytest.raises(RuntimeError, match="unexpected dotenv"):
+        rehearsal.reject_dotenv(entry)

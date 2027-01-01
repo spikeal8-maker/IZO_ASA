@@ -4,6 +4,11 @@
 set -euo pipefail
 [[ $# == 2 && $1 =~ ^sha256:[0-9a-f]{64}$ && $2 =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
 [[ $EUID == 0 && $(uname -s) == Linux ]] || exit 2
+if [[ $1 == "$2" ]]; then
+ echo "REHEARSAL_SCOPE=recreate-only"
+else
+ echo "REHEARSAL_SCOPE=two-image-rollback"
+fi
 umask 077
 probe="$(dirname -- "$0")/offline_image_rehearsal.py"
 test -f "$probe"
@@ -14,13 +19,16 @@ for image in "$1" "$2"; do
 done
 root=$(mktemp -d /var/tmp/izo-isolated-XXXXXXXX)
 finish(){
- python3 - "$root" <<'PY'
+ python3 -I - "$root" <<'PY'
 import os,re,sys,shutil
 from pathlib import Path
 p=Path(sys.argv[1])
-assert p==p.resolve() and p.parent==Path('/var/tmp') and re.fullmatch(r'izo-isolated-[A-Za-z0-9]{8}',p.name)
-assert p.stat().st_uid==0 and set(i.name for i in p.iterdir()) <= {'data','media','err'}
-assert shutil.rmtree.avoids_symlink_attacks
+if not (p==p.resolve() and p.parent==Path('/var/tmp') and re.fullmatch(r'izo-isolated-[A-Za-z0-9]{8}',p.name)):
+ raise SystemExit("unverified rehearsal cleanup target")
+if not (p.stat().st_uid==0 and set(i.name for i in p.iterdir()) <= {'data','media','err'}):
+ raise SystemExit("unverified rehearsal cleanup target")
+if not (shutil.rmtree.avoids_symlink_attacks):
+ raise SystemExit("unverified rehearsal cleanup target")
 shutil.rmtree(p)
 PY
 }
