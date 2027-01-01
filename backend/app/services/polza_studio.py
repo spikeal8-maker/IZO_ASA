@@ -128,10 +128,9 @@ def prices(conn, economy, *, verified_videos=None, catalog=None, selected=None):
     result = {}
     for row in catalog["rows"]:
         model = row.get("upstreamId")
-        if (not isinstance(model,str) or not MEDIA_ID.fullmatch(model) or model in EXISTING
+        if (not isinstance(model, str) or (selected is not None and model not in selected)
+                or model in EXISTING or not MEDIA_ID.fullmatch(model)
                 or row.get("id") != "polza:" + model or not row.get("studioInput")):
-            continue
-        if selected is not None and model not in selected:
             continue
         try:
             cost = money(row.get("studioCostRub"))
@@ -177,9 +176,28 @@ def blocked(quote):
     return None
 
 
+def _project(conn, economy, catalog, policies, selected):
+    from . import polza_auto_prices as auto
+    verified_videos = set()
+    quotes = prices(conn, economy, verified_videos=verified_videos, catalog=catalog, selected=selected)
+    migrated = set()
+    if auto.enabled() and auto.retail.catalog_chat_enabled():
+        migrated = auto.direct_chat_models(conn, policies, catalog=catalog)
+    return quotes, verified_videos, migrated
+
+
+def _current(model, previous, quote, verified_video):
+    from . import polza_auto_prices as auto
+    saved = previous.get("quote")
+    # A display rename alone does not revoke publication. Keep the full revision and owner quote.
+    current = bool(quote and isinstance(saved, dict) and isinstance(saved.get("name"), str)
+                   and isinstance(quote["name"], str)
+                   and (saved | {"name": quote["name"]}) == quote)
+    return current or auto.studio_current(model, previous, quote, verified_video=verified_video)
+
+
 def _publications(conn, economy, catalog, *, grants=None):
     """Use one catalog for this evaluation. Never reuse it across a probe or a debit."""
-    from . import polza_auto_prices as auto
     policies = setting(conn, KEY, {})
     selected = None
     if grants is not None:
@@ -187,51 +205,53 @@ def _publications(conn, economy, catalog, *, grants=None):
                     if rule.get("enabled") is True and any(plan in rule.get("plans", []) for plan in grants)}
         if not selected:
             return
-    verified_videos = set()
-    quotes = prices(conn, economy, verified_videos=verified_videos, catalog=catalog, selected=selected)
-    migrated = set()
-    if auto.enabled() and auto.retail.catalog_chat_enabled():
-        migrated = auto.direct_chat_models(conn, policies, catalog=catalog)
+    quotes, verified, migrated = _project(conn, economy, catalog, policies, selected)
     models = set(quotes) | set(policies) if selected is None else selected
     for model in sorted(models - migrated):
-        previous = policies.get(model, {})
+        policy = policies.get(model, {})
         quote = quotes.get(model)
-        saved = previous.get("quote")
-        # A display rename alone does not revoke publication. Keep the full revision and owner quote.
-        current = bool(quote and isinstance(saved, dict) and isinstance(saved.get("name"), str)
-                       and isinstance(quote["name"], str)
-                       and (saved | {"name": quote["name"]}) == quote)
-        current = current or auto.studio_current(model, previous, quote, verified_video=model in verified_videos)
-        yield model, previous, quote, current
+        yield model, policy, quote, _current(model, policy, quote, model in verified)
+
+
+def _admin_row(policy, quote, current):
+    return dict(quote=quote, blockedBy=blocked(quote), revision=digest([policy, quote]),
+                enabled=policy.get("enabled") is True, plans=policy.get("plans", []),
+                current=current)
 
 
 def admin_rows(conn, economy):
     return {
-        model: dict(quote=quote, blockedBy=blocked(quote), revision=digest([previous, quote]),
-                    enabled=previous.get("enabled") is True, plans=previous.get("plans", []), current=current)
+        model: _admin_row(previous, quote, current)
         for model, previous, quote, current in _publications(conn, economy, catalog_state(conn))
     }
 
 
 def publish(conn, body, economy):
+    return publish_with_row(conn, body, economy)[0]
+
+
+def publish_with_row(conn, body, economy):
+    """Calculate only the edited quote and its response within the caller's write transaction."""
     model, plans, enabled = body.get("model"), body.get("plans"), body.get("enabled")
     if (set(body) != {"model", "plans", "enabled", "revision"} or not isinstance(model, str)
             or not MEDIA_ID.fullmatch(model) or type(enabled) is not bool or not isinstance(plans, list)
             or any(t not in PLANS for t in plans) or len(plans) != len(set(plans)) or (enabled and not plans)):
         raise HTTPException(422, "POLZA_STUDIO_INVALID_POLICY")
-    row = admin_rows(conn, economy).get(model)
-    if row is None:
-        raise HTTPException(409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
-    if row["revision"] != body["revision"]:
-        raise HTTPException(409, "POLZA_STUDIO_PRICE_CHANGED")
-    if enabled and not row["quote"]:
-        raise HTTPException(409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
     policies = setting(conn, KEY, {})
-    policies[model] = dict(plans=plans, enabled=enabled, quote=row["quote"])
+    quotes, verified, migrated = _project(conn, economy, catalog_state(conn), policies, {model})
+    if model in migrated or (model not in quotes and model not in policies):
+        raise HTTPException(409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
+    quote = quotes.get(model)
+    if digest([policies.get(model, {}), quote]) != body["revision"]:
+        raise HTTPException(409, "POLZA_STUDIO_PRICE_CHANGED")
+    if enabled and not quote:
+        raise HTTPException(409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
+    policies[model] = dict(plans=plans, enabled=enabled, quote=quote)
     conn.execute("INSERT INTO admin_settings(key,value_json,updated_at) VALUES (?,?,?) "
                  "ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
                  (KEY, json.dumps(policies), datetime.now(timezone.utc).isoformat()))
-    return policies[model]
+    current = _current(model, policies[model], quote, model in verified)
+    return policies[model], _admin_row(policies[model], quote, current)
 
 
 def available(conn, owner, economy):
