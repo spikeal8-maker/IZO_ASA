@@ -3,13 +3,13 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: 6018b564815b23fd92447ecc305895d0eb3a8047
-last_verified_main: 6018b564815b23fd92447ecc305895d0eb3a8047
+source_main_at_status_update: 61afb54c80a8971460af02aec397c94a611eae4a
+last_verified_main: 61afb54c80a8971460af02aec397c94a611eae4a
 production_release_sha: 0bbfc147653f0bea7334ec62178a66f789fad685
 production_release_verified_at: 2027-01-01T13:16:00+00:00
-completed_package: CHAT-MODEL-BOUNDARIES-001
-active_package: AI-VERIFY-001
-active_task_contract: tasks/AI-VERIFY-001.toml
+completed_package: AI-VERIFY-001
+active_package: STAB-ADMISSION-HTTP-001
+active_task_contract: tasks/STAB-ADMISSION-HTTP-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
 next_candidate: AI-EVAL-001
@@ -27,13 +27,13 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `CHAT-MODEL-BOUNDARIES-001` (#481).
-Active: `AI-VERIFY-001`.
+Completed: `AI-VERIFY-001` (#482).
+Active: `STAB-ADMISSION-HTTP-001`.
 Next: `AI-EVAL-001`.
-Contract: `tasks/AI-VERIFY-001.toml`.
+Contract: `tasks/STAB-ADMISSION-HTTP-001.toml`.
 
-План — `tools/agent.ps1 verify`. Для локального запуска добавить `-Run`.
-Проверки в браузере и пробелы требуют отдельного ревью. Далее #123.
+Проверка локального HTTP-отказа на Windows. Затем #123.
+Подбор тестов — `tools/agent.ps1 verify`, запуск — с параметром -Run.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
