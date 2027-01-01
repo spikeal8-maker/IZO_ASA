@@ -88,3 +88,26 @@ def test_source_route_rename_with_stale_maps(tmp_path, evidence):
     assert "POST /api/renamed|generate|2" in data["locations"]
     with pytest.raises(ValueError, match="live route"):
         generate(ROOT, data)
+
+
+def test_native_video_and_dedicated_routes_do_not_share_dispatch(evidence):
+    graph = generate(ROOT, evidence)["graph"]
+    edges = graph["flows"]["video-submission-result-history"]["edges"]
+
+    def dispatch(path):
+        return {e["to"] for e in edges if e["from"] == "api:POST " + path
+                and e["to"].startswith(("provider-option:", "worker:"))}
+
+    assert dispatch("/api/video/generate") == {
+        "provider-option:local-ltx", "provider-option:openrouter", "worker:unknown",
+    }
+    assert dispatch("/api/video/polza/generate") == {
+        "provider-option:polza-video", "worker:polza-video-consumer",
+    }
+    assert dispatch("/api/polza/studio/generate") == {"provider-option:polza-studio", "worker:unknown"}
+    assert "backend/test_video_generation_api.py" in impact(
+        graph, ["backend/app/services/ltx_video/client.py"])["tests"]
+    data = deepcopy(evidence)
+    data["policy"]["routerBindings"][0]["prefix"] = "/wrong"
+    with pytest.raises(ValueError, match="stale mounted prefix"):
+        generate(ROOT, data)

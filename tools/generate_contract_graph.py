@@ -66,7 +66,21 @@ def check_references(root, payload):
         for name in flow["sourcePaths"] + flow["frontendPaths"] + flow["automatedEvidence"]:
             if name != "unknown" and not (root / name).is_file():
                 raise ValueError("missing flow reference " + name)
-    for binding in payload["policy"]["bindings"]:
+    policy = payload["policy"]
+    for lane in policy["routerBindings"]:
+        path = (root / lane["router"]).resolve()
+        if not path.is_relative_to(root / "backend/app/api/routers"):
+            raise ValueError("invalid mounted router")
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        factories = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == lane["factory"]]
+        prefixes = [
+            kw.value.value for fn in factories for n in ast.walk(fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "APIRouter"
+            for kw in n.keywords if kw.arg == "prefix" and isinstance(kw.value, ast.Constant)
+        ]
+        if prefixes != [lane["prefix"]]:
+            raise ValueError("stale mounted prefix: " + lane["router"])
+    for binding in policy["bindings"] + policy["routerBindings"]:
         for operation in binding["operations"]:
             name, _, symbol = operation.partition("#")
             path = (root / name).resolve()

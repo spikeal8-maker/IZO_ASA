@@ -178,9 +178,11 @@ For test impact run python tools/generate_contract_graph.py --affected PATH.
 - API — GET /api/video/config, POST /api/video/estimate, POST /api/video/generate, GET /api/video/history, GET /api/video/jobs/{job_id}, GET /api/video/media/{job_id}
 - Operations — backend/app/services/video_submission.py#blocking_duplicate, backend/app/services/video_storage.py#storage_state
 - Tables — jobs, videos, video_sources, token_ledger
-- Workers — polza-video-consumer
-- Provider options — polza-video. Runtime selection is unknown.
+- Workers — unknown
+- Provider options — local-ltx, openrouter. Runtime selection is unknown.
 - Effects — billing=none, data=known, media=known, tokens=known
 - Results — gallery/history identity, generated video media, token accounting state, video generation job, video/history record
-- Tests — backend/test_phone_jobs.py, backend/test_video_generation_api.py, backend/test_video_storage_policy.py, frontend/phoneVideo.test.ts
+- Tests — backend/test_phone_jobs.py, backend/test_polza_studio.py, backend/test_polza_video_scheduler.py, backend/test_video_generation_api.py, backend/test_video_storage_policy.py, frontend/phoneVideo.test.ts
+- Separate endpoint — POST /api/video/polza/generate · providers polza-video · workers polza-video-consumer · backend/app/services/polza_video_studio.py#Studio
+- Separate endpoint — POST /api/polza/studio/generate · providers polza-studio · workers unknown · backend/app/services/polza_studio_jobs.py#admit
 - Unknown — phone client polls through the shared /api/phone/v1/jobs facade, but that factory-router route is absent from the current canonical architecture route inventory; this contract does not invent an unvalidated endpoint

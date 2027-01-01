@@ -24,7 +24,7 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
   unique(ids, 'flow')
   unique(policy.bindings.map(b => b.flow), 'binding')
   unique(policy.bindings.flatMap(b => b.operations), 'service owner')
-  for (const binding of policy.bindings) {
+  for (const binding of [...policy.bindings, ...policy.routerBindings]) {
     if (!ids.includes(binding.flow)) throw Error('stale flow: ' + binding.flow)
   }
   const graph = { version: 1, sources, flows: {} }
@@ -66,6 +66,7 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
       edge(entry, 'shell', 'unknown', 'frontend')
     }
 
+    const linked = policy.routerBindings.filter(b => b.flow === id)
     const apiKeys = flow.apiEndpoints.map(key)
     unique(apiKeys, 'route within ' + id)
     for (const api of apiKeys) {
@@ -102,35 +103,60 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
           paths.add(path)
         }
       }
-      for (const name of binding.workers) {
-        const reviewed = one(runtime.components.filter(r => ['worker', 'instance'].includes(r.kind)
-          && r.id === name), 'worker ' + name)
-        const record = one(inventory.tasks.items.filter(r => r.kind === 'worker'
-          && r.id === (reviewed.parent || name)), 'lifecycle ' + name)
-        if (!record.owner || record.owner !== reviewed.owner) throw Error('worker owner ' + name)
-        const worker = edge(root, 'worker', name, 'binding')
-        edge(worker, 'lifecycle', reviewed.owner, 'runtime')
-        edge(worker, 'registration', record.call_source, 'inventory', 'observed')
-        paths.add(record.call_source)
-      }
-      for (const name of binding.providers) {
-        const choices = [
-          ...inventory.integrations.filter(r => r.id === name).map(r => [r.source, 'inventory']),
-          ...runtime.components.filter(r => r.kind === 'adapter' && r.id === name).map(r => [r.owner, 'runtime']),
-        ]
-        const [path, source] = one(choices, 'provider ' + name)
-        if (source === 'inventory') {
-          const contract = one(runtime.components.filter(r => r.kind === 'integration' && r.id === name), name)
-          if (contract.owner !== path) throw Error('integration owner ' + name)
+      const lanes = [binding]
+      for (const extra of linked) {
+        const api = extra.method + ' ' + extra.prefix + extra.path
+        if (owners.has(api) || apiKeys.includes(api)) throw Error('duplicate router: ' + api)
+        owners.set(api, owner)
+        const declaration = one(inventory.routes.items.filter(r => key(r) === key(extra)
+          && r.handler === extra.handler && locations[[key(r), r.handler, r.line].join('|')]?.includes(extra.router)), api)
+        const route = edge(root, 'api', api, 'binding')
+        edge(route, 'location', extra.router + '#' + declaration.line, 'inventory', 'observed')
+        paths.add(extra.router)
+        for (const op of extra.operations) {
+          edge(route, 'operation', op, 'binding')
+          paths.add(op.split('#')[0])
         }
-        const provider = edge(root, 'provider-option', name, 'binding')
-        edge(provider, 'adapter', path, source, source === 'inventory' ? 'observed' : 'reviewed')
-        paths.add(path)
+        for (const test of extra.tests) {
+          edge(route, 'test', test, 'binding')
+          paths.add(test)
+        }
+        lanes.push({ ...extra, api })
       }
-      edge(root, 'runtime-provider', 'unknown', 'binding')
+      for (const lane of lanes) {
+        const sourceApi = node('api', lane.api)
+        if (!lane.workers.length) edge(sourceApi, 'worker', 'unknown', 'binding')
+        for (const name of lane.workers) {
+          const reviewed = one(runtime.components.filter(r => ['worker', 'instance'].includes(r.kind)
+            && r.id === name), 'worker ' + name)
+          const record = one(inventory.tasks.items.filter(r => r.kind === 'worker'
+            && r.id === (reviewed.parent || name)), 'lifecycle ' + name)
+          if (!record.owner || record.owner !== reviewed.owner) throw Error('worker owner ' + name)
+          const worker = edge(sourceApi, 'worker', name, 'binding')
+          edge(worker, 'lifecycle', reviewed.owner, 'runtime')
+          edge(worker, 'registration', record.call_source, 'inventory', 'observed')
+          paths.add(record.call_source)
+        }
+        for (const name of lane.providers) {
+          const choices = [
+            ...policy.localAdapters.filter(r => r.id === name).map(r => [r.path, 'binding']),
+            ...inventory.integrations.filter(r => r.id === name).map(r => [r.source, 'inventory']),
+            ...runtime.components.filter(r => r.kind === 'adapter' && r.id === name).map(r => [r.owner, 'runtime']),
+          ]
+          const [path, source] = one(choices, 'provider ' + name)
+          if (source === 'inventory') {
+            const contract = one(runtime.components.filter(r => r.kind === 'integration' && r.id === name), name)
+            if (contract.owner !== path) throw Error('integration owner ' + name)
+          }
+          const provider = edge(sourceApi, 'provider-option', name, 'binding')
+          edge(provider, 'adapter', path, source, source === 'inventory' ? 'observed' : 'reviewed')
+          paths.add(path)
+        }
+        edge(sourceApi, 'runtime-provider', 'unknown', 'binding')
+      }
     }
     for (const layer of ['operations', 'tables', 'workers', 'providers']) {
-      if (!binding?.[layer].length) edge(root, layer, 'unknown', 'binding')
+      if (!binding) edge(root, layer, 'unknown', 'binding')
     }
     for (const [kind, value] of Object.entries(flow.sideEffects).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
       edge(root, 'effect-' + kind, value, 'flow')
@@ -142,14 +168,17 @@ export function generate({ product, policy, frontend, inventory, runtime, symbol
     }
     for (const reason of flow.unknownEdges) edge(root, 'unresolved', reason, 'flow', 'unknown')
     unique(edges.map(e => e.from + ' -> ' + e.to), 'edge in ' + id)
-    graph.flows[id] = { owner, paths: [...paths].sort(), tests: flow.automatedEvidence, edges }
+    const tests = [...new Set([...flow.automatedEvidence, ...linked.flatMap(b => b.tests)])].sort()
+    graph.flows[id] = { owner, paths: [...paths].sort(), tests, edges }
     const list = values => values?.length ? values.join(', ') : 'unknown'
     md.push('## ' + id, '', '- Owner and UI — ' + owner + ' · ' + route,
       '- API — ' + list(apiKeys), '- Operations — ' + list(binding?.operations),
       '- Tables — ' + list(binding?.tables), '- Workers — ' + list(binding?.workers),
       '- Provider options — ' + list(binding?.providers) + '. Runtime selection is unknown.',
       '- Effects — ' + Object.keys(flow.sideEffects).sort().map(k => k + '=' + flow.sideEffects[k]).join(', '),
-      '- Results — ' + list(flow.durableResults), '- Tests — ' + list(flow.automatedEvidence))
+      '- Results — ' + list(flow.durableResults), '- Tests — ' + list(tests))
+    for (const b of linked) md.push('- Separate endpoint — ' + b.method + ' ' + b.prefix + b.path
+      + ' · providers ' + list(b.providers) + ' · workers ' + list(b.workers) + ' · ' + list(b.operations))
     for (const gap of flow.unknownEdges) md.push('- Unknown — ' + gap)
     md.push('')
   }

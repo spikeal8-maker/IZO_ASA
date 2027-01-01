@@ -77,11 +77,58 @@
         "video_sources",
         "token_ledger"
       ],
-      "workers": [
-        "polza-video-consumer"
+      "workers": [],
+      "providers": [
+        "local-ltx",
+        "openrouter"
+      ]
+    }
+  ],
+  "localAdapters": [
+    {
+      "id": "local-ltx",
+      "path": "backend/app/services/ltx_video/client.py"
+    }
+  ],
+  "routerBindings": [
+    {
+      "flow": "video-submission-result-history",
+      "router": "backend/app/api/routers/polza_video.py",
+      "prefix": "/api/video/polza",
+      "method": "POST",
+      "path": "/generate",
+      "handler": "generate",
+      "factory": "create_polza_video_router",
+      "operations": [
+        "backend/app/services/polza_video_studio.py#Studio"
       ],
       "providers": [
         "polza-video"
+      ],
+      "workers": [
+        "polza-video-consumer"
+      ],
+      "tests": [
+        "backend/test_polza_video_scheduler.py"
+      ]
+    },
+    {
+      "flow": "video-submission-result-history",
+      "router": "backend/app/api/routers/polza_studio.py",
+      "prefix": "/api/polza/studio",
+      "method": "POST",
+      "path": "/generate",
+      "handler": "generate",
+      "factory": "create_studio_router",
+      "operations": [
+        "backend/app/services/polza_studio_jobs.py#admit"
+      ],
+      "providers": [
+        "polza-studio"
+      ],
+      "workers": [],
+      "tests": [
+        "backend/test_polza_studio.py"
       ]
     }
   ]
