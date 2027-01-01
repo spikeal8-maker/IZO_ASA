@@ -346,7 +346,12 @@ def load_manifest(snapshot_dir: Path) -> dict[str, Any]:
 
 
 def verify_snapshot(backup_root: Path, snapshot: str = "latest") -> VerificationResult:
-    root = backup_root.expanduser().resolve()
+    result, _, _ = _verify_source(backup_root.expanduser().resolve(), snapshot)
+    return result
+
+
+def _verify_source(root: Path, snapshot: str) -> tuple[VerificationResult, Path, dict[str, Any]]:
+    """Return the concrete source and the actual manifest whose contents passed verification."""
     snapshot_dir = resolve_snapshot(root, snapshot)
     manifest = load_manifest(snapshot_dir)
     database_metadata = manifest.get("database", {})
@@ -385,19 +390,24 @@ def verify_snapshot(backup_root: Path, snapshot: str = "latest") -> Verification
         total_bytes += size
     if len(entries) != media.get("total_files") or total_bytes != media.get("total_bytes"):
         raise BackupError("manifest_media_totals_mismatch")
-    return VerificationResult(
+    result = VerificationResult(
         snapshot_id=snapshot_dir.name,
         database_bytes=database_path.stat().st_size,
         media_files=len(entries),
         media_bytes=total_bytes,
     )
+    return result, snapshot_dir, manifest
 
 
 def restore_snapshot(backup_root: Path, destination: Path, snapshot: str = "latest") -> VerificationResult:
     root = backup_root.expanduser().resolve()
-    verified = verify_snapshot(root, snapshot)
-    snapshot_dir = resolve_snapshot(root, snapshot)
-    manifest = load_manifest(snapshot_dir)
+    verified, snapshot_dir, manifest = _verify_source(root, snapshot)
+    # A concurrent publication may have advanced "latest". Recheck only the
+    # chosen directory, and never copy using a replacement manifest.
+    if snapshot_dir.is_symlink() or not (snapshot_dir / COMPLETE_MARKER).is_file():
+        raise BackupError("snapshot_not_found_or_incomplete")
+    if load_manifest(snapshot_dir) != manifest:
+        raise BackupError("snapshot_manifest_changed")
     destination = destination.expanduser().resolve()
     try:
         destination.relative_to(root)

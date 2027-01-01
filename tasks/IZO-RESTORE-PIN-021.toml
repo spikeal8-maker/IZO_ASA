@@ -1,0 +1,29 @@
+manifestVersion = 1
+id = "IZO-RESTORE-PIN-021"
+baseSha = "cf904806c62fb5123698f92abef65f15c074e1c2"
+goal = "Restore the exact snapshot and manifest that passed verification with one snapshot directory listing."
+userOutcome = "Concurrent publication cannot silently substitute a newer database or gallery for the selected backup."
+beforeScenario = "Resolving latest twice allows verification of A followed by restoration of B with a success receipt for A."
+afterScenario = "Pin the checked source, reject changed manifests and validate the recovered synthetic gallery and schema against the application."
+nonGoals = ["Production backup, restore or deploy", "Change backup format, CLI or public API", "Enable workers", "Complete all of #118 or introduce Studio storage v2 from #442"]
+declaredFiles = ["backend/app/storage/backup.py","tools/test_backup_restore.py","docs/NOW.md","backend/test_restore_readiness.py"]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env", "ops/**", ".github/**"]
+protectedFilesTouched = []
+domain = "backup-restore"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 1
+maxChangedLines = 450
+acceptance = [
+ "One selector lookup for direct and rehearsed recovery, including concurrent publication, explicit ids and legacy completion markers",
+ "Observe the verified SQLite row and media bytes after direct restore and rehearsal, with checksums on source and backup inventories",
+ "Missing or damaged sources, changed manifests and invalid paths fail without a completion marker or fallback to a newer snapshot",
+ "Restore a disposable current schema, check migration ledger, integrity, media references and application readiness without background providers",
+ "Reject a changed migration checksum. Preserve cleanup ownership of temporary rehearsal data",
+]
+requiredEvidence = ["Tests adapted from #263", "Competing publication repeated for both marker formats and recovery paths", "Standalone GitHub checks on the final candidate"]
+targetedTests = ["python -m pytest tools/test_backup_restore.py backend/test_restore_readiness.py -q", "python -m pytest tools/test_backup_transport.py -q"]
+fileGrowthExpectations = ["Keep backup module and each test file below 500 lines. No change to production entrypoints."]
+forbiddenOperations = ["production-write", "read-production-backup", "deploy", "change-network", "provider-call"]
+rollbackBoundary = "Revert the isolated code and tests. Existing snapshots, runtime data, settings and public tools remain compatible."

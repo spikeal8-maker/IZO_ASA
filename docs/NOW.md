@@ -3,13 +3,13 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: 1c2065482a4f1f283265444dfce77418ea938c36
-last_verified_main: 1c2065482a4f1f283265444dfce77418ea938c36
+source_main_at_status_update: cf904806c62fb5123698f92abef65f15c074e1c2
+last_verified_main: cf904806c62fb5123698f92abef65f15c074e1c2
 production_release_sha: 1c2065482a4f1f283265444dfce77418ea938c36
 production_release_verified_at: 2026-12-30T14:30:19+00:00
-completed_package: IZO-POLZA-VIDEO-019
-active_package: IZO-STUDIO-READS-020
-active_task_contract: tasks/IZO-STUDIO-READS-020.toml
+completed_package: IZO-STUDIO-READS-020
+active_package: IZO-RESTORE-PIN-021
+active_task_contract: tasks/IZO-RESTORE-PIN-021.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
 next_candidate: STAB-DATA-RECOVERY-001
@@ -25,17 +25,16 @@ Source/release SHA — выше; production подтверждается install
 
 Модели и проверка подключений ИЗО: [краткий runbook](izo-model-settings-runbook.md).
 
-## 2. Загрузка моделей и истории
+## 2. Загрузка студии и восстановление данных
 
-Completed: `IZO-POLZA-VIDEO-019` (#473).
-Active: `IZO-STUDIO-READS-020`.
+Completed: `IZO-STUDIO-READS-020` (#474).
+Active: `IZO-RESTORE-PIN-021`.
 Next: `STAB-DATA-RECOVERY-001`.
-Contract: `tasks/IZO-STUDIO-READS-020.toml`.
+Contract: `tasks/IZO-RESTORE-PIN-021.toml`.
 
-Сайт проверялся на #473 без платной выдачи MP4. Linux OpenRouter вошёл в #280.
-Историю из #441 и повторную проверку цен и тарифов после ответа обработчика
-см. в `backend/test_polza_studio_reads.py`. Далее #118 (сверить #263 и #442),
-затем #119 и #120. Выпуск проверять отдельно.
+Сайт проверялся на #473 без платной выдачи MP4. История #441 учтена в #474.
+Сценарий #263 входит в текущий пакет. Далее #118 (сверить #442, полный
+запуск и RPO/RTO на тестовых данных), затем #119 и #120. Выпуск проверять отдельно.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
@@ -89,8 +88,7 @@ backend/SYMBOL_MAP.md
 
 - coupling/ownership health;
 - supply-chain + test-health floor;
-- isolated dev environment + affected-test router;
-- Docker DEV/TEST;
+- affected-test router (изолированная среда #113 и Docker DEV/TEST #115 уже закрыты);
 - frontend/backend hotspot decomposition;
 - restore/data-integrity + runtime/performance floor;
 - contract graph/drift automation;
