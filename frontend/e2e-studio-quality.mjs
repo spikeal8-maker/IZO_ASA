@@ -234,11 +234,12 @@ async function verifyChatImageChoice(page,origin){
     const req=r.request(),url=new URL(req.url()),p=url.pathname
     if(url.origin!==origin)return r.abort()
     const send=json=>r.fulfill({json})
+    if(p.endsWith('/chat/models'))return send({models:[chat,{...chat,id:'local:alt',name:'Второй чат'}],defaultModel:chat.id})
     if(p.endsWith('/model-access'))return send({plan:'plus',modes:{
       text_to_image:{models:[first,second],presets:{fast:'first'}},edit:{models:[{...first,id:'edit',label:'Правка'}]}}})
     if((p.endsWith('/chat/threads')&&req.method()==='POST')||(p.endsWith('/'+thread.id)&&req.method()==='PATCH')){
       const body=req.postDataJSON()
-      writes.push([req.method(),body.imageModelId])
+      writes.push([req.method(),body.imageModelId??body.chatModelId])
       await hold.promise
       Object.assign(thread,body)
       return send({ok:true,thread})
@@ -258,15 +259,16 @@ async function verifyChatImageChoice(page,origin){
     await page.goto(origin+'/chat',{waitUntil:'networkidle'})
     const prompt=page.locator('.dc-composer textarea')
     await prompt.fill('Пейзаж')
-    for(const i of [0,1]){
+    for(const i of [0,1,2]){
       hold=Promise.withResolvers()
       await page.locator('.dc-model-button').click()
-      await page.locator('.dc-model-popover .model-filter').getByText('Изображение',{exact:true}).click()
+      await page.locator('.dc-model-popover .model-filter').getByText(i===1?'Чат':'Изображение',{exact:true}).click()
       const buttons=page.locator('.dc-model-popover .dc-model-list button.model-item')
       await buttons.nth(1).waitFor()
       assert.equal(await buttons.count(),2)
       const pending=page.waitForRequest(r=>r.url().includes('/phone/chat/threads')&&r.method()===(i?'PATCH':'POST'))
-      await buttons.nth(i).click()
+      if(i===1)await buttons.filter({hasText:'Второй чат'}).click()
+      else await buttons.nth(i?1:0).click()
       await pending
       await page.locator('.dc-send:disabled').waitFor({state:'attached'})
       await prompt.press('Enter')
@@ -276,7 +278,7 @@ async function verifyChatImageChoice(page,origin){
       hold.resolve()
       await page.locator('.dc-model-popover').waitFor({state:'detached'})
     }
-    assert.deepEqual(writes,[['POST','first'],['PATCH','second']])
+    assert.deepEqual(writes,[['POST','first'],['PATCH','local:alt'],['PATCH','second']])
     const generated=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/generate')
     await prompt.press('Enter')
     await generated

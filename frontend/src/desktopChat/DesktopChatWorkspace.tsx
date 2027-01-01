@@ -520,35 +520,18 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
     }
   }
 
-  const chooseModel = async (model: PhoneChatModel) => {
-    if (model.available === false) return
-    setModelId(model.id)
-    setModelOpen(false)
-    if (!current) return
-    try {
-      const updated = await updateChatThread(current.id, {
-        chatModelId: model.id,
-      })
-      setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
-    }
-  }
-
-  const chooseMediaModel = async (category: 'image' | 'video', id: string) => {
-    if (busy || creatingThread.current) return
-    const media = category === 'image' ? { imageModelId: id } : { videoModelId: id }
-    if (!current) return newThread(media)
-    if (current.id !== currentIdRef.current) return
+  const persistModel = async (field: 'chatModelId' | 'imageModelId' | 'videoModelId', id: string) => {
+    if (busy || creatingThread.current || !current || current.id !== currentIdRef.current) return
     const selection = threadLoadSequence.current
     creatingThread.current = true
     setThreadCreating(true)
     try {
-      const updated = await updateChatThread(current.id, media)
-      if (updated.id !== current.id || (category === 'image' ? updated.imageModelId : updated.videoModelId) !== id)
+      const updated = await updateChatThread(current.id, { [field]: id })
+      if (updated.id !== current.id || updated[field] !== id)
         throw new Error('Выбор не сохранён. Обновите список и повторите.')
-      setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
+      setThreads((items) => items.map((item) => (item.id === updated.id ? { ...item, [field]: id } : item)))
       if (selection === threadLoadSequence.current) {
+        if (field === 'chatModelId') setModelId(id)
         setError('')
         setModelOpen(false)
       }
@@ -559,6 +542,20 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       creatingThread.current = false
       setThreadCreating(false)
     }
+  }
+
+  const chooseModel = async (model: PhoneChatModel) => {
+    if (model.available === false || busy || creatingThread.current) return
+    if (current) return persistModel('chatModelId', model.id)
+    setModelId(model.id)
+    setModelOpen(false)
+  }
+
+  const chooseMediaModel = async (category: 'image' | 'video', id: string) => {
+    if (busy || creatingThread.current) return
+    const field = category === 'image' ? 'imageModelId' : 'videoModelId'
+    if (!current) return newThread({ [field]: id })
+    return persistModel(field, id)
   }
 
   const submit = async () => {
