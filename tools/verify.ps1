@@ -197,6 +197,7 @@ $architectureContract = Join-Path $resolvedRoot "architecture\contract.json"
 $architectureInventoryScript = Join-Path $toolsDirectory "generate_architecture_inventory.py"
 $contextIndexScript = Join-Path $toolsDirectory "generate_context_index.py"
 $productFlowMapScript = Join-Path $toolsDirectory "generate_product_flow_map.py"
+$contractGraphScript = Join-Path $toolsDirectory "generate_contract_graph.py"
 $frontendMapScript = Join-Path $toolsDirectory "generate_frontend_map.mjs"
 $runtimeListenerScript = Join-Path $toolsDirectory "check-runtime-listeners.ps1"
 $restartScript = Join-Path $toolsDirectory "restart-backend.ps1"
@@ -215,6 +216,7 @@ foreach ($requiredPath in @(
     $architectureInventoryScript,
     $contextIndexScript,
     $productFlowMapScript,
+    $contractGraphScript,
     $frontendMapScript,
     $runtimeListenerScript,
     $restartScript,
@@ -262,6 +264,7 @@ $quickTests = @(
     "tools/test_agent_symbol.py",
     "tools/test_context_docs.py",
     "tools/test_product_flows.py",
+    "tools/test_contract_graph.py",
     "tools/test_supply_chain_audit.py",
     "tools/test_supply_chain_floor.py",
     "tools/test_agent_package.py",
@@ -349,6 +352,7 @@ if ($PlanOnly) {
     Write-Host "VERIFY_PLAN_STEP architecture_inventory_check command=python tools/generate_architecture_inventory.py --check"
     Write-Host "VERIFY_PLAN_STEP context_index_check command=python tools/generate_context_index.py --check"
     Write-Host "VERIFY_PLAN_STEP product_flow_map_check command=python tools/generate_product_flow_map.py --check"
+    Write-Host "VERIFY_PLAN_STEP contract_graph_check command=python tools/generate_contract_graph.py --check"
     Write-Host "VERIFY_PLAN_STEP frontend_map_check command=node tools/generate_frontend_map.mjs --check"
     if ($usesFullSuite) {
         Write-Host "VERIFY_PLAN_STEP caddy_runtime_integrity command=install-caddy.ps1 pinned=true"
@@ -467,6 +471,7 @@ Invoke-NativeStep -Name "backend_map_check" -FilePath $python -ArgumentList @($m
 Invoke-NativeStep -Name "architecture_inventory_check" -FilePath $python -ArgumentList @($architectureInventoryScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "context_index_check" -FilePath $python -ArgumentList @($contextIndexScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "product_flow_map_check" -FilePath $python -ArgumentList @($productFlowMapScript, "--check") -WorkingDirectory $resolvedRoot
+Invoke-NativeStep -Name "contract_graph_check" -FilePath $python -ArgumentList @($contractGraphScript, "--check") -WorkingDirectory $resolvedRoot
 Invoke-NativeStep -Name "frontend_map_check" -FilePath $node -ArgumentList @($frontendMapScript, "--check") -WorkingDirectory $resolvedRoot
 if ($usesFullSuite) {
     Invoke-NativeStep `

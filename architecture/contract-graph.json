@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "policy": "The flow owns an API binding. Shared routes require one domain. Named operations, resources and providers are reviewed relationships within the flow, not a call order or a live routing decision.",
+  "bindings": [
+    {
+      "flow": "text-to-image-generation",
+      "api": "POST /api/generate",
+      "operations": [
+        "backend/app/services/generation_worker.py#process_generation_job",
+        "backend/app/services/generation_jobs.py#persist_image"
+      ],
+      "tables": [
+        "generation_admissions",
+        "jobs",
+        "images",
+        "token_ledger"
+      ],
+      "workers": [
+        "generation-consumer",
+        "polza-image-consumer"
+      ],
+      "providers": [
+        "comfyui",
+        "openrouter",
+        "polza-image"
+      ]
+    },
+    {
+      "flow": "chat-request-tools-history",
+      "api": "POST /api/phone/chat",
+      "operations": [
+        "backend/app/services/chat_request_lifecycle.py#ChatRequestLifecycle",
+        "backend/app/services/chat_billing.py#settle_chat_tokens"
+      ],
+      "tables": [
+        "phone_chat_messages",
+        "phone_chat_threads",
+        "phone_chat_requests",
+        "chat_billing_meters",
+        "token_ledger"
+      ],
+      "workers": [],
+      "providers": [
+        "polza-chat",
+        "openrouter",
+        "ollama"
+      ]
+    },
+    {
+      "flow": "billing-checkout-payment-accounting",
+      "api": "POST /api/billing/checkout-v2",
+      "operations": [
+        "backend/app/billing/yookassa_provider.py#YooKassaPaymentProvider",
+        "backend/app/billing/outbox.py#enqueue_payment_notification"
+      ],
+      "tables": [
+        "payments",
+        "payment_provider_events",
+        "payment_notification_outbox",
+        "token_ledger"
+      ],
+      "workers": [],
+      "providers": [
+        "yookassa"
+      ]
+    },
+    {
+      "flow": "video-submission-result-history",
+      "api": "POST /api/video/generate",
+      "operations": [
+        "backend/app/services/video_submission.py#blocking_duplicate",
+        "backend/app/services/video_storage.py#storage_state"
+      ],
+      "tables": [
+        "jobs",
+        "videos",
+        "video_sources",
+        "token_ledger"
+      ],
+      "workers": [],
+      "providers": [
+        "local-ltx",
+        "openrouter"
+      ]
+    }
+  ],
+  "localAdapters": [
+    {
+      "id": "local-ltx",
+      "path": "backend/app/services/ltx_video/client.py"
+    }
+  ],
+  "routerBindings": [
+    {
+      "flow": "video-submission-result-history",
+      "router": "backend/app/api/routers/polza_video.py",
+      "prefix": "/api/video/polza",
+      "method": "POST",
+      "path": "/generate",
+      "handler": "generate",
+      "factory": "create_polza_video_router",
+      "operations": [
+        "backend/app/services/polza_video_studio.py#Studio"
+      ],
+      "providers": [
+        "polza-video"
+      ],
+      "workers": [
+        "polza-video-consumer"
+      ],
+      "tests": [
+        "backend/test_polza_video_scheduler.py"
+      ]
+    },
+    {
+      "flow": "video-submission-result-history",
+      "router": "backend/app/api/routers/polza_studio.py",
+      "prefix": "/api/polza/studio",
+      "method": "POST",
+      "path": "/generate",
+      "handler": "generate",
+      "factory": "create_studio_router",
+      "operations": [
+        "backend/app/services/polza_studio_jobs.py#admit"
+      ],
+      "providers": [
+        "polza-studio"
+      ],
+      "workers": [],
+      "tests": [
+        "backend/test_polza_studio.py"
+      ]
+    }
+  ]
+}

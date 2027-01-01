@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: dca8679d959730b20d8d47b864be6ae51528c0bc
-last_verified_main: dca8679d959730b20d8d47b864be6ae51528c0bc
+source_main_at_status_update: b769c9cbf44b82b86f4796a5f12a587bb046191d
+last_verified_main: b769c9cbf44b82b86f4796a5f12a587bb046191d
 production_release_sha: 1c2065482a4f1f283265444dfce77418ea938c36
 production_release_verified_at: 2026-12-30T14:30:19+00:00
-completed_package: STAB-RUNTIME-HEALTH-001
-active_package: STAB-PERFORMANCE-001
-active_task_contract: tasks/STAB-PERFORMANCE-001.toml
+completed_package: STAB-PERFORMANCE-001
+active_package: AI-CONTRACT-GRAPH-001
+active_task_contract: tasks/AI-CONTRACT-GRAPH-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: AI-CONTRACT-GRAPH-001
+next_candidate: STAB-DRIFT-001
 ---
 # IZO_ASA — NOW
 
@@ -27,14 +27,14 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `STAB-RUNTIME-HEALTH-001` (#477).
-Active: `STAB-PERFORMANCE-001`.
-Next: `AI-CONTRACT-GRAPH-001`.
-Contract: `tasks/STAB-PERFORMANCE-001.toml`.
+Completed: `STAB-PERFORMANCE-001` (#478).
+Active: `AI-CONTRACT-GRAPH-001`.
+Next: `STAB-DRIFT-001`.
+Contract: `tasks/AI-CONTRACT-GRAPH-001.toml`.
 
-#476 добавил v2 для файлов Studio. До выпуска обновить инструменты чтения.
-#477 проверяет очереди через `/api/admin/polza/health?view=workers`.
-Замеры #120 в логах CI помечены `IZO_PERFORMANCE`. Далее #121 и #122.
+Граф пользовательских сценариев — `docs/generated/contract-graph.md`.
+Для подбора проверок — `python tools/generate_contract_graph.py --affected PATH`.
+Далее #122 и #123. Перед первой копией v2 обновить средства чтения.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
