@@ -4,6 +4,7 @@ from contextlib import closing
 import json
 
 import pytest
+from fastapi import HTTPException
 
 import main
 from app.services import polza_studio_jobs as jobs
@@ -236,3 +237,40 @@ def test_removed_model_allows_revocation_but_cannot_be_republished(studio):
         assert revoked.json() == c.get(ADMIN).json()["models"][MODEL]
         assert not c.get(BASE + "/offers").json()["items"]
     assert counts() == (0, 0, 100) and not fake.sends
+
+
+@pytest.mark.parametrize("direct_enabled", [False, True])
+def test_new_studio_chat_cannot_shadow_existing_direct_rule(published, direct_enabled):
+    from app.services import polza_retail_admin as retail
+
+    db, row = published
+    model = row["upstreamId"]
+    model_id = row["id"]
+    if not direct_enabled:
+        rev, entries = retail.read_retail(db)
+        retail.write_retail(db, revision=rev, model_id=model_id, entry=dict(entries[model_id], enabled=False),
+                            actor={}, request=None, record_audit_fn=lambda *a, **k: None)
+    previous = retail._read_saved(db)
+    assert previous[1][model_id]["enabled"] is direct_enabled
+    incoming = dict(row, modelType="chat", catalogChatRoute=False,
+                    studioInput={"route": "fixture", "limit": 256}, studioCostRub="4")
+    catalog.save_refreshed(db, [incoming], now=NOW)
+
+    def economy():
+        return {"tokenRub": 2}
+
+    entry = policy.admin_rows(db, economy)[model]
+    body = dict(model=model, revision=entry["revision"], enabled=True, plans=["mini"])
+    before = db.total_changes
+    with pytest.raises(HTTPException) as error:
+        policy.publish_with_row(db, body, economy)
+    assert (error.value.status_code, error.value.detail) == (409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
+    assert db.total_changes == before and not policy.setting(db, policy.KEY, {})
+    assert retail._read_saved(db) == previous
+    assert policy.admin_rows(db, economy)[model] == entry
+
+    # Without a direct rule, the same Studio publication must survive a fresh read.
+    db.execute("DELETE FROM admin_settings WHERE key=?", (retail.RETAIL_SETTINGS_KEY,))
+    _, saved = policy.publish_with_row(db, body, economy)
+    assert saved["enabled"] and saved["current"] and saved["plans"] == ["mini"]
+    assert policy.admin_rows(db, economy)[model] == saved

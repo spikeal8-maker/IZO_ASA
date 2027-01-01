@@ -138,8 +138,16 @@ def request(server, method, path, body=None, headers=None):
     ("GET", "/%6fbject_info"), ("GET", "//object_info"), ("GET", "/object_info?target=outside"),
     ("GET", "http://outside.invalid/object_info"), ("CONNECT", "outside.invalid:80")])
 def test_denied_calls_never_reach_upstream(upstream, method, path):
-    with serving(bridge(upstream)) as server:
-        assert request(server, method, path, b"{}")[0] >= 400
+    # The proxy can respond and close immediately after parsing the headers.
+    # A separate write of the two body bytes races that close on Windows.
+    wire = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:18188\r\n"
+            "Accept-Encoding: identity\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
+    with serving(bridge(upstream)) as server, socket.create_connection(server.server_address, timeout=2) as client:
+        client.sendall(wire.encode("ascii"))
+        with http.client.HTTPResponse(client, method=method) as response:
+            response.begin()
+            assert response.status >= 400
+            response.read()
     assert not upstream.calls
 
 

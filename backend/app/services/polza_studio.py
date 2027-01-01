@@ -176,12 +176,23 @@ def blocked(quote):
     return None
 
 
-def _project(conn, economy, catalog, policies, selected):
+def _project(conn, economy, catalog, policies, selected=None, *, editing=None):
     from . import polza_auto_prices as auto
     verified_videos = set()
+    if editing is not None:
+        selected = {editing}
     quotes = prices(conn, economy, verified_videos=verified_videos, catalog=catalog, selected=selected)
     migrated = set()
     if auto.enabled() and auto.retail.catalog_chat_enabled():
+        if editing is not None:
+            # A direct chat rule (including a revocation) wins if either the old
+            # or proposed Studio policy is chat. Check before writing, otherwise
+            # the next GET can immediately hide a successfully saved row.
+            candidate = quotes.get(editing)
+            target = policies.get(editing, {})
+            if candidate and candidate["kind"] == "chat":
+                target = {"quote": candidate}
+            policies = {editing: target}
         migrated = auto.direct_chat_models(conn, policies, catalog=catalog)
     return quotes, verified_videos, migrated
 
@@ -238,7 +249,7 @@ def publish_with_row(conn, body, economy):
             or any(t not in PLANS for t in plans) or len(plans) != len(set(plans)) or (enabled and not plans)):
         raise HTTPException(422, "POLZA_STUDIO_INVALID_POLICY")
     policies = setting(conn, KEY, {})
-    quotes, verified, migrated = _project(conn, economy, catalog_state(conn), policies, {model})
+    quotes, verified, migrated = _project(conn, economy, catalog_state(conn), policies, editing=model)
     if model in migrated or (model not in quotes and model not in policies):
         raise HTTPException(409, "POLZA_STUDIO_PRICE_UNCONFIRMED")
     quote = quotes.get(model)

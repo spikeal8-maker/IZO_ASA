@@ -6,7 +6,8 @@ userOutcome = "Administrators save one model without waiting for two full price 
 beforeScenario = "Saving one model recalculates the entire catalog twice. CI has no comparable local workload samples."
 afterScenario = "Saving one model recalculates one price. The existing pytest and build stages emit JSON receipts with source identity, environment and raw samples."
 nonGoals = ["Change pricing, access rules or API behavior", "Change release checks or production configuration", "Set absolute limits from unmeasured variance", "Benchmark live provider, network or GPU latency"]
-declaredFiles = ["architecture/performance-policy.json", "tools/performance_baseline.py", "tools/test_performance_baseline.py", "backend/test_performance_baseline_local.py", "frontend/vite.config.ts", "backend/app/api/routers/polza_admin.py", "backend/app/services/polza_studio.py", "backend/test_polza_studio_reads.py", "docs/NOW.md"]
+# CI 53116532521. Preserve the denied request bytes in one loopback write to avoid a Windows close race.
+declaredFiles = ["tools/test_comfyui_proxy_policy.py", "architecture/performance-policy.json", "tools/performance_baseline.py", "tools/test_performance_baseline.py", "backend/test_performance_baseline_local.py", "frontend/vite.config.ts", "backend/app/api/routers/polza_admin.py", "backend/app/services/polza_studio.py", "backend/test_polza_studio_reads.py", "docs/NOW.md"]
 allowedPatterns = []
 forbiddenPatterns = [".env", "backend/.env", "backend/main.py", "ops/**", ".github/**", "tools/verify.ps1", "docs/generated/**"]
 protectedFilesTouched = []
@@ -17,13 +18,14 @@ maxProductionFiles = 3
 maxChangedLines = 860
 acceptance = [
  "Verify that saving a single Polza model calculates its price once without two full admin_rows calls, preserving the selected tariffs and pricing rules.",
+ "Reject a projected Studio chat policy that an existing direct rule would hide after commit. Preserve both settings on conflict.",
  "Exercise the SQLite bootstrap through ASGI readiness on fresh fixture databases, gallery queries and the generation queue with a fake provider.",
  "Verify every job is polled, completed and saved once before reporting, without starting external services.",
  "Record Vite output sizes and elapsed build time once per production build without modifying emitted assets.",
  "Compare like environments using medians and flag sustained synthetic regression for review. Reject incomplete or mixed receipts."
 ]
 requiredEvidence = ["Price calculation counts on a multi-model fixture", "Raw backend and frontend IZO_PERFORMANCE JSON for the same candidate", "Synthetic regression, variance and identity tests", "Exact candidate CI"]
-targetedTests = ["python -m pytest -q backend/test_polza_studio_reads.py", "python -m pytest -q backend/test_performance_baseline_local.py tools/test_performance_baseline.py", "npm run build in frontend with FRONTEND_BUILD_LABEL set", "python -m tools.performance_baseline candidate.log"]
+targetedTests = ["python -m pytest -q tools/test_comfyui_proxy_policy.py", "python -m pytest -q backend/test_polza_studio_reads.py", "python -m pytest -q backend/test_performance_baseline_local.py tools/test_performance_baseline.py", "npm run build in frontend with FRONTEND_BUILD_LABEL set", "python -m tools.performance_baseline candidate.log"]
 fileGrowthExpectations = ["Keep each new source under 500 lines and tests under 24 KiB. No changes to the runtime entrypoint."]
 forbiddenOperations = ["production-write", "deploy", "provider-call", "charge", "network-change"]
 rollbackBoundary = "Revert the single-model read optimization and the measurement tools, policy, fixture test and Vite log hook. No persistent application state changes."
