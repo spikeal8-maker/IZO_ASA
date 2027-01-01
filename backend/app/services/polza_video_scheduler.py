@@ -10,6 +10,7 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from . import runtime_health
 from .polza_video_admission import _unique_pairs, _write
 from .polza_video_settlement import JOB, MAY_FINISH
 from .polza_video_review import MANUAL, TICK
@@ -98,20 +99,27 @@ async def run_worker(connect, advance: Callable[[str,str],Awaitable[str]], *, al
         try:
             item=await asyncio.to_thread(claim_due,connect,now=clock(),allow_job=allow_job)
             if item is None:
+                # An empty poll is a heartbeat, not evidence that a failing delivery recovered.
+                runtime_health.observe("polling", timeout=70)
                 await pause(2)
                 continue
             try:
+                runtime_health.observe("processing", timeout=70)
                 state=await advance(item.owner,item.job)
             except sqlite3.Error:
                 # DB busy? Let the committed lease expire instead of losing ownership.
+                runtime_health.observe("retry", timeout=70, ok=False)
                 on_state("database_busy")
                 await pause(2)
                 continue
             except ValueError:
                 # Proven invalid admission; no unbounded retry of corrupt data.
                 state="admission_review"
-            await asyncio.to_thread(finish,connect,item,state=state,now=clock())
+            stored = await asyncio.to_thread(finish,connect,item,state=state,now=clock())
+            progressed = state == "completed" or (stored and state not in MANUAL and state != "awaiting_readiness")
+            runtime_health.observe("polling", timeout=70, ok=progressed)
             on_state(state)
         except sqlite3.Error:
+            runtime_health.observe("retry", timeout=70, ok=False)
             on_state("database_busy")
         await pause(0.35)

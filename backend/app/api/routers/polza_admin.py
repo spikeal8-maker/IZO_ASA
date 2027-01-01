@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 
 from ...integrations.polza_balance import check_polza_key
 from ...integrations.polza_studio import Relay, enabled as studio_enabled
-from ...services import polza_studio, polza_image_runtime
+from ...services import polza_studio, polza_image_runtime, runtime_health
 from ...integrations.polza_health import for_application
 from ...security.secret_store import SecretStoreError
 from ...services import polza_catalog, polza_retail_admin
@@ -186,9 +186,9 @@ def create_polza_admin_router(
     @router.get("/health")
     async def health_status(request: Request) -> JSONResponse:
         deps.require_admin(request)
-        health = for_application(request.app.state)
-        await health.refresh(current_key, probe)
-        return result(health.admin(await current_key()))
+        if request.query_params.get("view") == "workers":
+            return result(runtime_health.worker_report(request.app))
+        return await provider_health(request)
 
     @router.put("/pricing")
     async def save_pricing(request: Request) -> JSONResponse:
@@ -598,5 +598,10 @@ def create_polza_admin_router(
             entry["blockedBy"] = "Не удалось подтвердить ключ или баланс. Проверьте подключение."
         elif not health.allows_new(secret, polza_studio.money(quote["cost"])):
             entry["blockedBy"] = "Недостаточно средств или лимита ключа для этой модели."
+
+    async def provider_health(request: Request) -> JSONResponse:
+        health = for_application(request.app.state)
+        await health.refresh(current_key, probe)
+        return result(health.admin(await current_key()))
 
     return router

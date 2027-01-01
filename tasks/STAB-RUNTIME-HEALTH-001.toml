@@ -1,0 +1,47 @@
+manifestVersion = 1
+id = "STAB-RUNTIME-HEALTH-001"
+baseSha = "79991900b242f4a831d97fd089c51b1aa95fcbef"
+goal = "Tie runtime ownership and recovery to the current architecture inventory and distinguish progress from task liveness."
+userOutcome = "A trusted operator can distinguish failed or stalled local workers from an idle queue or a provider failure without sending a paid request."
+beforeScenario = "A live process and an account check do not reveal a stalled consumer or lost worker. Runtime exceptions lack an expiry gate."
+afterScenario = "A local admin view reports per-lifespan progress and failure ages. Reviewed recovery evidence covers the persistent inventory and named exceptions expire."
+nonGoals = ["Automatic restart or takeover", "Add public endpoints", "Change admission, provider, pricing or delivery policy", "Deployment or production checks"]
+declaredFiles = [
+ "architecture/runtime-health.json",
+ "backend/app/api/routers/polza_admin.py",
+ "backend/app/services/application_lifespan.py",
+ "backend/app/services/generation_queue.py",
+ "backend/app/services/polza_catalog_autorefresh.py",
+ "backend/app/services/polza_video_runtime.py",
+ "backend/app/services/polza_video_scheduler.py",
+ "backend/app/services/runtime_health.py",
+ "backend/test_runtime_worker_health.py",
+ "tools/generate_runtime_health.py",
+ "tools/test_runtime_health_contract.py",
+ "docs/NOW.md",
+]
+allowedPatterns = []
+forbiddenPatterns = [".env", "backend/.env", "backend/main.py", "ops/**", ".github/**", "tools/verify.ps1"]
+protectedFilesTouched = []
+domain = "runtime-health"
+riskClass = "high-assurance"
+changeClass = "bugfix"
+maxProductionFiles = 10
+maxChangedLines = 1300
+acceptance = [
+ "Runtime inventory joins reviewed owners, retry, shutdown, recovery, degraded evidence and time-limited exceptions to the tracked architecture inventory",
+ "Missing or duplicate components, stale inventory, missing recovery tests and expired waivers fail verification",
+ "Observe actual queue, video scheduler and catalogue cycles with monotonic timestamps and independent ownership across restarts",
+ "Trusted admin GET /api/admin/polza/health?view=workers reads only local state without keys, external calls or user data",
+ "Crash, cancellation, stale work and restart keep the durable schedule and do not replay held submissions",
+]
+requiredEvidence = ["Current generated architecture inventory check", "Deterministic runtime inventory and negative cases", "Repeated synthetic SQLite lease recovery", "Full GitHub checks on integration candidate"]
+targetedTests = [
+ "python tools/generate_architecture_inventory.py --check",
+ "python tools/generate_runtime_health.py --check",
+ "python -m pytest -q tools/test_runtime_health_contract.py backend/test_runtime_worker_health.py backend/test_application_lifespan.py backend/test_polza_admin.py backend/test_polza_video_scheduler.py backend/test_polza_catalog_autorefresh.py",
+ "python -m pytest -q backend/test_feed_v2.py -k 'worker_shutdown or worker_recovers'",
+]
+fileGrowthExpectations = ["No changes to protected files or registration locations. New authored Python modules under 500 lines."]
+forbiddenOperations = ["production-write", "provider-call", "deploy", "change-network", "worker-takeover"]
+rollbackBoundary = "Revert the observations, admin view and companion inventory as a unit. No data migration, configuration or worker retry changes."
