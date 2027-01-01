@@ -1,0 +1,132 @@
+"""Verify the reviewed graph against canonical maps, without loading product modules."""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+if __package__:
+    from .generate_product_flow_map import build_map
+else:
+    from generate_product_flow_map import build_map
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = Path("docs/generated/contract-graph")
+NODE = """
+import { readFileSync } from 'node:fs'
+import { generate } from './tools/contract_graph.mjs'
+const result = generate(JSON.parse(readFileSync(0, 'utf8')))
+process.stdout.write(JSON.stringify(result))
+"""
+
+
+def read(root, name):
+    return json.loads((root / name).read_text(encoding="utf-8"))
+
+
+def inputs(root):
+    product = build_map(root)
+    if product != read(root, "docs/generated/product-flow-map.json"):
+        raise ValueError("stale product flow map")
+    return {
+        "product": product,
+        "policy": read(root, "architecture/contract-graph.json"),
+        "frontend": read(root, "docs/generated/frontend-map.json"),
+        "inventory": read(root, "docs/generated/architecture-inventory.json"),
+        "runtime": read(root, "architecture/runtime-health.json"),
+        "symbols": (root / "backend/SYMBOL_MAP.md").read_text(encoding="utf-8"),
+    }
+
+
+def check_references(root, payload):
+    """Only parse explicitly bound declarations. Route discovery stays in the inventory."""
+    declarations = {}
+    for flow in payload["product"]["flows"]:
+        for name in flow["sourcePaths"] + flow["frontendPaths"] + flow["automatedEvidence"]:
+            if name != "unknown" and not (root / name).is_file():
+                raise ValueError("missing flow reference " + name)
+    for binding in payload["policy"]["bindings"]:
+        for operation in binding["operations"]:
+            name, _, symbol = operation.partition("#")
+            path = (root / name).resolve()
+            if not path.is_relative_to(root / "backend") or not path.is_file() or path.suffix != ".py":
+                raise ValueError("missing service " + name)
+            if name not in declarations:
+                tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+                declarations[name] = [
+                    n.name for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                ]
+            if declarations[name].count(symbol) != 1:
+                raise ValueError("stale or duplicate operation " + operation)
+
+
+def generate(root, payload):
+    check_references(root, payload)
+    result = subprocess.run(
+        ["node", "--input-type=module", "--eval", NODE], cwd=root,
+        input=json.dumps(payload).encode(), capture_output=True, timeout=30,
+    )
+    if result.returncode:
+        raise ValueError("contract graph: " + result.stderr.decode(errors="replace")[:1200])
+    data = json.loads(result.stdout)
+    for flow in data["graph"]["flows"].values():
+        for path in flow["paths"]:
+            if not (root / path).is_file():
+                raise ValueError("stale resource " + path)
+    return data
+
+
+def render(data):
+    return {
+        OUT.with_suffix(".json"): json.dumps(data["graph"], ensure_ascii=False, separators=(",", ":")) + "\n",
+        OUT.with_suffix(".md"): data["markdown"],
+    }
+
+
+def verify(root, files):
+    stale = [str(p) for p, content in files.items()
+             if not (root / p).is_file() or (root / p).read_text(encoding="utf-8") != content]
+    if stale:
+        raise ValueError("outdated: " + ", ".join(stale))
+
+
+def impact(graph, paths):
+    """Return suggestions only. A partial dependency graph cannot waive other gates."""
+    matched = {key: f for key, f in graph["flows"].items() if set(f["paths"]).intersection(paths)}
+    known = {p for f in matched.values() for p in f["paths"]}
+    return {
+        "flows": sorted(matched),
+        "tests": sorted({t for f in matched.values() for t in f["tests"] if t != "unknown"}),
+        "unknown": sorted(set(paths) - known),
+        "advisoryOnly": True,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--affected", action="append", metavar="PATH")
+    args = parser.parse_args()
+    try:
+        data = generate(ROOT, inputs(ROOT))
+        files = render(data)
+        if args.check or args.affected:
+            verify(ROOT, files)
+        else:
+            for path, content in files.items():
+                (ROOT / path).write_text(content, encoding="utf-8", newline="\n")
+        if args.affected:
+            print(json.dumps(impact(data["graph"], args.affected), sort_keys=True))
+        else:
+            print("ok: contract graph", len(data["graph"]["flows"]), "flows")
+    except (OSError, ValueError, SyntaxError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

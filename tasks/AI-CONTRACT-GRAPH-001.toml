@@ -1,0 +1,27 @@
+manifestVersion = 1
+id = "AI-CONTRACT-GRAPH-001"
+baseSha = "b769c9cbf44b82b86f4796a5f12a587bb046191d"
+goal = "Join the reviewed critical flows to canonical route, symbol, storage and runtime observations."
+userOutcome = "Maintainers trace a change to affected user paths and focused tests, including uncertainty."
+beforeScenario = "Separate maps do not expose route-to-operation ownership or signal conflicts together."
+afterScenario = "One reproducible graph links all product flows and gives explicit reviewed bindings for image, video, chat and checkout."
+nonGoals = ["Product, CI policy and production changes", "Resolve runtime provider choices statically", "A second repository scanner"]
+declaredFiles = ["tools/verify.ps1","architecture/contract-graph.json","tools/generate_contract_graph.py","tools/contract_graph.mjs","tools/test_contract_graph.py","docs/generated/contract-graph.md","docs/generated/contract-graph.json","docs/NOW.md"]
+allowedPatterns = []
+forbiddenPatterns = ["backend/**", "frontend/**", "ops/**", ".github/**"]
+protectedFilesTouched = []
+domain = "contract-graph"
+riskClass = "standard"
+changeClass = "instrumentation"
+maxProductionFiles = 3
+maxChangedLines = 1100
+acceptance = [
+ "Reuse current flow, frontend, symbol and inventory maps. Cite reviewed and observed evidence separately",
+ "Report dynamic choices as unknown. Reject conflicting ownership or stale API, service, test or graph evidence",
+ "Expose deterministic Markdown and machine readable graph and conservative test impact",
+]
+requiredEvidence = ["Negative drift and conflict tests", "Generated file comparison", "Exact commit GitHub Actions"]
+targetedTests = ["python tools/generate_contract_graph.py --check", "python -m pytest -q tools/test_contract_graph.py tools/test_product_flows.py"]
+fileGrowthExpectations = ["Keep each new authored module below 500 lines. Do not edit product code."]
+forbiddenOperations = ["provider-call", "deploy", "database-change"]
+rollbackBoundary = "Revert the graph tooling, graph outputs and verify hook together."
