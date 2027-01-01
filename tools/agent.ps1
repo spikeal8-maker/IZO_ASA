@@ -185,6 +185,19 @@ if ($Command -eq "main-guard") {
     }
 }
 
+if ($Command -eq "audit") {
+    $auditArgs = @("-m", "tools.agent_system.audit", "--repo-root", $RepoRoot)
+    if ($Ref.Trim()) { $auditArgs += @("--base", $Ref) }
+    if ($Path.Trim()) { $auditArgs += @("--output", $Path) }
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        & $python @auditArgs
+        exit $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
+}
+
 if ($Command -eq "verify") {
     Push-Location -LiteralPath $RepoRoot
     try {

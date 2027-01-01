@@ -57,6 +57,27 @@ def aggregate(root: Path, head: str, run_id: str, attempt: int) -> dict[str, Any
     return result
 
 
+def attach_package(raw: Path, output: Path) -> None:
+    from tools.agent_system.audit import verify_candidate
+    receipt = read_object(raw.with_name("package-health.json"))
+    row = read_object(output)
+    verify_candidate(Path.cwd(), receipt, row["head"], row["runId"], row["attempt"])
+    row["packageHealth"] = receipt
+    output.write_text(json.dumps(row, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+
+
+def require_package(root, result):
+    from tools.agent_system.audit import target_base, validate_receipt
+    rows = [read_object(path) for path in root.rglob("partition-*.json")]
+    owners = [row for row in rows if "packageHealth" in row]
+    if len(owners) != 1 or owners[0]["partition"] != 1:
+        raise ValueError("missing or duplicate package health owner")
+    receipt = owners[0]["packageHealth"]
+    validate_receipt(receipt, result["head"], target_base(Path.cwd()), result["runId"], result["attempt"])
+    result["packageHealth"] = receipt
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -72,8 +93,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.action == "finalize":
         finalize(args.raw, args.health, args.metadata, args.output, args.shard)
+        if args.shard == 1:
+            attach_package(args.raw, args.output)
     else:
-        print(json.dumps(aggregate(args.root, args.head, args.run_id, args.attempt), sort_keys=True))
+        result = aggregate(args.root, args.head, args.run_id, args.attempt)
+        print(json.dumps(require_package(args.root, result), sort_keys=True))
 
 
 if __name__ == "__main__":

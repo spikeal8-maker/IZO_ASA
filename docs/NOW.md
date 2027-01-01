@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: b769c9cbf44b82b86f4796a5f12a587bb046191d
-last_verified_main: b769c9cbf44b82b86f4796a5f12a587bb046191d
+source_main_at_status_update: e8aa4a9d33c01d31271da444502bc2e18de9a9e8
+last_verified_main: e8aa4a9d33c01d31271da444502bc2e18de9a9e8
 production_release_sha: 1c2065482a4f1f283265444dfce77418ea938c36
 production_release_verified_at: 2026-12-30T14:30:19+00:00
-completed_package: STAB-PERFORMANCE-001
-active_package: AI-CONTRACT-GRAPH-001
-active_task_contract: tasks/AI-CONTRACT-GRAPH-001.toml
+completed_package: AI-CONTRACT-GRAPH-001
+active_package: STAB-DRIFT-001
+active_task_contract: tasks/STAB-DRIFT-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: STAB-DRIFT-001
+next_candidate: AI-EVAL-001
 ---
 # IZO_ASA — NOW
 
@@ -27,14 +27,14 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `STAB-PERFORMANCE-001` (#478).
-Active: `AI-CONTRACT-GRAPH-001`.
-Next: `STAB-DRIFT-001`.
-Contract: `tasks/AI-CONTRACT-GRAPH-001.toml`.
+Completed: `AI-CONTRACT-GRAPH-001` (#479).
+Active: `STAB-DRIFT-001`.
+Next: `AI-EVAL-001`.
+Contract: `tasks/STAB-DRIFT-001.toml`.
 
-Граф пользовательских сценариев — `docs/generated/contract-graph.md`.
-Для подбора проверок — `python tools/generate_contract_graph.py --affected PATH`.
-Далее #122 и #123. Перед первой копией v2 обновить средства чтения.
+Граф — `docs/generated/contract-graph.md`. Проверка — `tools/agent.ps1 audit`.
+В CI отчёт packageHealth включает три предыдущих пакета. Далее #123.
+До первой копии v2 обновить средства чтения.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
