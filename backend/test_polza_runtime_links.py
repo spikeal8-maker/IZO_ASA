@@ -45,6 +45,7 @@ def test_studio_and_video_disabled_by_default_and_independent(monkeypatch):
     relay = cfg["polza-studio"]
     assert relay["environment"]["POLZA_STUDIO_RELAY_ENABLE"] == back["IZO_POLZA_STUDIO_ENABLED"]
     assert ":?" in back["IZO_POLZA_STUDIO_ENABLED"]
+    assert back["IZO_POLZA_STUDIO_PILOT_MODEL"].startswith("${IZO_POLZA_STUDIO_PILOT_MODEL:?")
     assert "/studio/ready-v3" in relay["healthcheck"]["test"][-1]
     monkeypatch.setenv("IZO_POLZA_STUDIO_UNIX_SOCKET", back["IZO_POLZA_STUDIO_UNIX_SOCKET"])
     monkeypatch.setenv("IZO_POLZA_STUDIO_ENABLED", "0")
