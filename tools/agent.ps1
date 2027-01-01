@@ -8,6 +8,7 @@ param(
     [string]$Symbol = "",
     [string]$Reason = "",
     [string]$Ref = "",
+    [switch]$Run,
     [string]$Domain = "",
     [ValidateSet("build", "probe", "run")]
     [string]$SandboxAction = "",
@@ -201,7 +202,10 @@ if ($Command -eq "audit") {
 if ($Command -eq "verify") {
     Push-Location -LiteralPath $RepoRoot
     try {
-        & $python -m tools.agent_system.enforce --repo-root $RepoRoot local
+        $verifyArgs = @("-m", "tools.agent_system.verify", "--repo-root", $RepoRoot)
+        if ($Ref.Trim()) { $verifyArgs += @("--base", $Ref) }
+        if ($Run) { $verifyArgs += "--run" }
+        & $python @verifyArgs
         exit $LASTEXITCODE
     } finally {
         Pop-Location
