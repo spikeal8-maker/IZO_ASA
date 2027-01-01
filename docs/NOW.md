@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: cf904806c62fb5123698f92abef65f15c074e1c2
-last_verified_main: cf904806c62fb5123698f92abef65f15c074e1c2
+source_main_at_status_update: 626b41a73491c2eaca72ee4040323af3b7d7dc2c
+last_verified_main: 626b41a73491c2eaca72ee4040323af3b7d7dc2c
 production_release_sha: 1c2065482a4f1f283265444dfce77418ea938c36
 production_release_verified_at: 2026-12-30T14:30:19+00:00
-completed_package: IZO-STUDIO-READS-020
-active_package: IZO-RESTORE-PIN-021
-active_task_contract: tasks/IZO-RESTORE-PIN-021.toml
+completed_package: IZO-RESTORE-PIN-021
+active_package: STAB-DATA-RECOVERY-001
+active_task_contract: tasks/STAB-DATA-RECOVERY-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: STAB-DATA-RECOVERY-001
+next_candidate: STAB-RUNTIME-HEALTH-001
 ---
 # IZO_ASA — NOW
 
@@ -25,16 +25,16 @@ Source/release SHA — выше; production подтверждается install
 
 Модели и проверка подключений ИЗО: [краткий runbook](izo-model-settings-runbook.md).
 
-## 2. Загрузка студии и восстановление данных
+## 2. Стабилизация
 
-Completed: `IZO-STUDIO-READS-020` (#474).
-Active: `IZO-RESTORE-PIN-021`.
-Next: `STAB-DATA-RECOVERY-001`.
-Contract: `tasks/IZO-RESTORE-PIN-021.toml`.
+Completed: `IZO-RESTORE-PIN-021` (#475).
+Active: `STAB-DATA-RECOVERY-001`.
+Next: `STAB-RUNTIME-HEALTH-001`.
+Contract: `tasks/STAB-DATA-RECOVERY-001.toml`.
 
-Сайт проверялся на #473 без платной выдачи MP4. История #441 учтена в #474.
-Сценарий #263 входит в текущий пакет. Далее #118 (сверить #442, полный
-запуск и RPO/RTO на тестовых данных), затем #119 и #120. Выпуск проверять отдельно.
+Сайт проверялся на #473. Изменения #474 и #475 проверены в GitHub.
+Для #118 сценарий #442 перенесён с поддержкой v1 и v2. До выпуска обновить
+инструменты чтения копий. После слияния перейти к #119 и затем #120.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;

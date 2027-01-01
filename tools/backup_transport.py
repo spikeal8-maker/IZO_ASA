@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -23,13 +24,14 @@ from app.storage.backup import (  # noqa: E402
     COMPLETE_MARKER,
     BackupError,
     VerificationResult,
-    load_manifest,
+    source_for_copy,
     rehearse_restore,
     resolve_snapshot,
     sha256_file,
     sqlite_quick_check,
     verify_snapshot,
 )
+from app.storage.backup_manifest import destination_for, supported, verify_studio  # noqa: E402
 from backup_production import read_config  # noqa: E402
 
 
@@ -94,18 +96,23 @@ def _copy_verified(source: Path, destination: Path, checksum: str, size: int) ->
 
 
 def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationResult:
+    return _cloud_source(cloud_root, snapshot_id)[0]
+
+
+def _cloud_source(cloud_root: Path, snapshot_id: str) -> tuple[VerificationResult, dict, str]:
     snapshot_dir, manifest_path, object_store = _cloud_paths(cloud_root, snapshot_id)
     marker = snapshot_dir / COMPLETE_MARKER
     if not marker.is_file() or not manifest_path.is_file():
         raise BackupError("cloud_snapshot_incomplete")
     expected_manifest_sha = marker.read_text(encoding="ascii").strip()
-    if not _valid_checksum(expected_manifest_sha) or sha256_file(manifest_path) != expected_manifest_sha:
+    payload = manifest_path.read_bytes()
+    if not _valid_checksum(expected_manifest_sha) or hashlib.sha256(payload).hexdigest() != expected_manifest_sha:
         raise BackupError("cloud_manifest_checksum_mismatch")
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(payload.decode("utf-8"))
     except (OSError, ValueError) as exc:
         raise BackupError("cloud_manifest_unreadable") from exc
-    if manifest.get("version") != 1 or manifest.get("snapshot_id") != snapshot_id:
+    if not supported(manifest, snapshot_id):
         raise BackupError("cloud_manifest_identity_invalid")
     database = snapshot_dir / "database.sqlite3"
     metadata = manifest.get("database", {})
@@ -118,7 +125,13 @@ def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationRes
     if not isinstance(entries, list):
         raise BackupError("cloud_manifest_media_invalid")
     total_bytes = 0
+    seen: set[str] = set()
     for entry in entries:
+        relative = entry.get("path") if isinstance(entry, dict) else None
+        destination_for(relative, manifest["version"])
+        if relative in seen:
+            raise BackupError("manifest_media_path_duplicate")
+        seen.add(relative)
         checksum = entry.get("sha256")
         size = entry.get("size")
         if not _valid_checksum(checksum) or not isinstance(size, int) or isinstance(size, bool) or size < 0:
@@ -132,17 +145,20 @@ def verify_cloud_snapshot(cloud_root: Path, snapshot_id: str) -> VerificationRes
     media = manifest["media"]
     if len(entries) != media.get("total_files") or total_bytes != media.get("total_bytes"):
         raise BackupError("cloud_manifest_media_totals_mismatch")
-    return VerificationResult(snapshot_id, database.stat().st_size, len(entries), total_bytes)
+    verify_studio(database, manifest)
+    result = VerificationResult(snapshot_id, database.stat().st_size, len(entries), total_bytes)
+    return result, manifest, expected_manifest_sha
 
 
 def stage_snapshot(local_root: Path, cloud_root: Path, snapshot: str = "latest") -> VerificationResult:
-    verified = verify_snapshot(local_root, snapshot)
-    source_snapshot = resolve_snapshot(local_root, verified.snapshot_id)
-    manifest = load_manifest(source_snapshot)
+    verified, source_snapshot, manifest = source_for_copy(local_root, snapshot)
     snapshot_dir, manifest_path, cloud_objects = _cloud_paths(cloud_root, verified.snapshot_id)
     marker = snapshot_dir / COMPLETE_MARKER
     if marker.is_file():
-        return verify_cloud_snapshot(cloud_root, verified.snapshot_id)
+        result, existing, _ = _cloud_source(cloud_root, verified.snapshot_id)
+        if existing != manifest:
+            raise BackupError("cloud_manifest_conflict")
+        return result
 
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     database_meta = manifest["database"]
@@ -164,7 +180,8 @@ def stage_snapshot(local_root: Path, cloud_root: Path, snapshot: str = "latest")
     temporary_manifest = manifest_path.with_name(manifest_path.name + ".tmp")
     shutil.copy2(source_snapshot / "manifest.json", temporary_manifest)
     manifest_sha = sha256_file(source_snapshot / "manifest.json")
-    if sha256_file(temporary_manifest) != manifest_sha:
+    if (sha256_file(temporary_manifest) != manifest_sha
+            or json.loads(temporary_manifest.read_text(encoding="utf-8")) != manifest):
         temporary_manifest.unlink(missing_ok=True)
         raise BackupError("cloud_manifest_copy_checksum_mismatch")
     os.replace(temporary_manifest, manifest_path)
@@ -178,13 +195,16 @@ def stage_snapshot(local_root: Path, cloud_root: Path, snapshot: str = "latest")
 
 
 def receive_snapshot(cloud_root: Path, cache_root: Path, snapshot_id: str) -> VerificationResult:
-    cloud_verified = verify_cloud_snapshot(cloud_root, snapshot_id)
+    cloud_verified, manifest, marker = _cloud_source(cloud_root, snapshot_id)
     cloud_snapshot, cloud_manifest, cloud_objects = _cloud_paths(cloud_root, snapshot_id)
     cache_root = cache_root.expanduser().resolve()
     cache_snapshot = cache_root / "snapshots" / snapshot_id
     cache_manifest = cache_snapshot / "manifest.json"
+    if (cache_snapshot / COMPLETE_MARKER).exists():
+        if sha256_file(cache_manifest) != marker:
+            raise BackupError("replica_manifest_conflict")
+        return verify_snapshot(cache_root, snapshot_id)
     cache_snapshot.mkdir(parents=True, exist_ok=True)
-    manifest = json.loads(cloud_manifest.read_text(encoding="utf-8"))
     database_meta = manifest["database"]
     _copy_verified(
         cloud_snapshot / "database.sqlite3",
@@ -202,6 +222,8 @@ def receive_snapshot(cloud_root: Path, cache_root: Path, snapshot_id: str) -> Ve
         )
     shutil.copy2(cloud_manifest, cache_manifest)
     marker_sha = sha256_file(cache_manifest)
+    if marker_sha != marker or json.loads(cache_manifest.read_text(encoding="utf-8")) != manifest:
+        raise BackupError("cloud_manifest_copy_checksum_mismatch")
     (cache_snapshot / COMPLETE_MARKER).write_text(marker_sha + "\n", encoding="ascii")
     local_verified = verify_snapshot(cache_root, snapshot_id)
     if local_verified != cloud_verified:
