@@ -275,6 +275,7 @@ $quickTests = @(
     "tools/test_agent_sandbox.py",
     "tools/test_agent_enforce.py",
     "tools/test_agent_verify.py",
+    "tools/test_agent_eval.py",
     "tools/test_offline_image_rehearsal.py",
     "tools/test_frontend_release_identity.py",
     "tools/test_release_verification_receipt.py",
@@ -488,6 +489,7 @@ Invoke-NativeStep -Name "contract_graph_check" -FilePath $python -ArgumentList @
 Invoke-NativeStep -Name "frontend_map_check" -FilePath $node -ArgumentList @($frontendMapScript, "--check") -WorkingDirectory $resolvedRoot
 if ($runsPackageAudit) {
     if ($CIWindowsPartition) {
+        Invoke-NativeStep -Name "eval_suite" -FilePath $python -ArgumentList @("-m", "tools.agent_system.eval", "--repo-root", $resolvedRoot, "--suite", "smoke") -WorkingDirectory $resolvedRoot
         Invoke-NativeStep -Name "affected_verify" -FilePath $python -ArgumentList @("-m", "tools.agent_system.verify", "--ci") -WorkingDirectory $resolvedRoot
     }
     $auditArgs = @("-m", "tools.agent_system.audit")
