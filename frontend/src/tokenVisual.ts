@@ -10,6 +10,10 @@ export function videoTokenVisualKind(model: { id?: string | null; provider?: str
   return model?.provider === 'local_ltx' || String(model?.id || '').startsWith('local/ltx-') ? 'daily' : 'main'
 }
 
+export function phoneTokenClass(kind: TokenVisualKind): string {
+  return kind === 'daily' ? 'phone-token phone-token--daily' : 'phone-token phone-token--main'
+}
+
 export function tokenVisualClass(kind: TokenVisualKind): string {
   return `token-cost token-cost--${kind}`
 }

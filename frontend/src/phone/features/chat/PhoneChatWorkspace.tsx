@@ -3,7 +3,7 @@ import { writePhoneDraft } from '../../core/accountDraft.ts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Copy, ImagePlus, Mic, MoreHorizontal, Plus, RotateCcw, Search, Send, Settings2, X } from 'lucide-react'
 
-import { phoneTokenClass } from '../../core/billing.ts'
+import { phoneTokenClass } from '../../../tokenVisual.ts'
 import {
   createChatThread,
   deleteChatThread,

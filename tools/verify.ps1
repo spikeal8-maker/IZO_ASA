@@ -386,6 +386,7 @@ if ($PlanOnly) {
         Write-Host "VERIFY_PLAN_STEP pytest scope=tool-contracts"
     }
     if ($runsFrontendGates) {
+        Write-Host "VERIFY_PLAN_STEP chat_model_contracts command=node --test phoneChat.test.ts phoneCore.test.ts phoneImage.test.ts"
         Write-Host "VERIFY_PLAN_STEP frontend_lint command=npm run lint"
         Write-Host "VERIFY_PLAN_STEP frontend_build command=npm run build"
         Write-Host "VERIFY_PLAN_STEP frontend_release_identity command=npm run check:release"
@@ -603,6 +604,7 @@ if ($runsFrontendGates) {
         }
         [Environment]::SetEnvironmentVariable("FRONTEND_BUILD_LABEL", $frontendBuildLabel, "Process")
         Write-Host "VERIFY_FRONTEND_RELEASE release=$frontendBuildLabel"
+        Invoke-NativeStep -Name "chat_model_contracts" -FilePath $node -ArgumentList @("--test", "phoneChat.test.ts", "phoneCore.test.ts", "phoneImage.test.ts") -WorkingDirectory $frontendDirectory
         Invoke-NativeStep -Name "frontend_lint" -FilePath $npm -ArgumentList @("run", "lint") -WorkingDirectory $frontendDirectory
         Invoke-NativeStep -Name "frontend_build" -FilePath $npm -ArgumentList @("run", "build") -WorkingDirectory $frontendDirectory
         Invoke-NativeStep -Name "frontend_release_identity" -FilePath $npm -ArgumentList @("run", "check:release") -WorkingDirectory $frontendDirectory

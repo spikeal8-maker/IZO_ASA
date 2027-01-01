@@ -38,6 +38,15 @@ updated: 2026-09-16
 - For CSS/layout, locate the target selector/component first; do not load large
   global CSS merely because the route is chat.
 
+## Shared UI contracts
+
+- Chat reads text-to-image choices from `frontend/src/phone/core/imageCatalogue.ts`.
+  Reload access before submitting. If the explicit choice is gone, stop before POST.
+  Mobile uses an eligible automatic choice. Never fabricate a fallback model.
+- `frontend/src/tokenVisual.ts` owns the phone token class. Chat presentation does
+  not import image submission or billing. Compatibility exports remain available.
+- Run `node --test phoneChat.test.ts phoneCore.test.ts phoneImage.test.ts` in frontend.
+
 ## Backend ownership
 
 - `backend/app/api/routers/phone_chat.py` — trusted chat HTTP/model/tool routing.

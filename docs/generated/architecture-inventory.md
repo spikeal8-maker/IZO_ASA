@@ -135,7 +135,7 @@ The machine-readable source of truth is `architecture/contract.json` plus the sc
 | `/api/jobs` | frontend/src/newUi.tsx |
 | `/api/me-v2` | backend/static/feed/index.html, backend/static/gallery/gallery.js, frontend/src/authV2.tsx, frontend/src/phone/PhoneApp.tsx |
 | `/api/media/` | backend/static/gallery/gallery.js, frontend/src/studio/videoSourceHandoff.ts |
-| `/api/model-access` | frontend/src/phone/features/chat/api.ts, frontend/src/phone/features/image/api.ts |
+| `/api/model-access` | frontend/src/phone/core/imageCatalogue.ts |
 | `/api/models` | frontend/src/phone/features/image/api.ts |
 | `/api/phone/audio/config` | frontend/src/phone/features/audio/api.ts |
 | `/api/phone/audio/speech` | frontend/src/phone/features/audio/api.ts |

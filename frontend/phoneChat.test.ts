@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { loadImageModels, selectTextImageModel, textImageChoices } from './src/phone/core/imageCatalogue.ts'
+import { phoneTokenClass } from './src/tokenVisual.ts'
 
 import { runChatImageTool, sendChatMessage } from './src/phone/features/chat/api.ts'
 import { cleanAssistantText } from './src/phone/features/chat/format.ts'
@@ -41,4 +44,58 @@ test('runs requested image tool through the real generation job contract', async
     assert.equal(result.resultUrl, '/api/media/result.webp')
     assert.deepEqual(states, ['running', 'done'])
   } finally { globalThis.fetch = previousFetch }
+})
+
+test('chat uses read-only shared contracts, without importing submission or payment features', () => {
+  for (const path of ['desktopChat/DesktopChatWorkspace.tsx', 'phone/features/chat/PhoneChatWorkspace.tsx',
+    'phone/features/chat/api.ts', 'phone/core/imageCatalogue.ts', 'tokenVisual.ts']) {
+    const source = readFileSync(new URL('./src/' + path, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /(?:features\/image\/api|core\/billing)\.ts/)
+  }
+  assert.equal(phoneTokenClass('daily'), 'phone-token phone-token--daily')
+  assert.equal(phoneTokenClass('main'), 'phone-token phone-token--main')
+})
+
+test('only eligible text models run, revoked and edit-only choices never submit', async () => {
+  const previous = globalThis.fetch
+  const model = (id: string) => ({ id, modelProfile: 'profile/' + id, provider: 'openrouter', available: true })
+  const locked = { ...model('locked'), available: false }
+  const eligible = [model('first'), model('fast'), locked]
+  const posts: Record<string, unknown>[] = []
+  const controller = new AbortController()
+  let observed: AbortSignal | undefined
+  globalThis.fetch = async (input, init) => {
+    if (String(input) === '/api/model-access') {
+      observed = init?.signal || undefined
+      return Response.json({ modes: {
+        text_to_image: { models: eligible, publishedModels: [locked], presets: { fast: 'fast' } },
+        edit: { models: [model('edit')] },
+      } })
+    }
+    if (init?.method === 'POST') {
+      posts.push(JSON.parse(String(init.body)))
+      return Response.json({ detail: 'test stop' }, { status: 400 })
+    }
+    throw new Error('unexpected request')
+  }
+  const run = (id?: string) => runChatImageTool({ name: 'generate_image', prompt: 'тест', status: 'requested' }, () => {}, id)
+  try {
+    const catalogue = await loadImageModels(controller.signal)
+    assert.equal(observed, controller.signal)
+    assert.deepEqual(textImageChoices(catalogue).models.map(m => m.id), ['first', 'fast'])
+    assert.equal(textImageChoices(catalogue).published[0].id, 'locked')
+    assert.equal(selectTextImageModel(catalogue).id, 'fast')
+    for (const id of ['locked', 'edit', 'removed']) await assert.rejects(run(id), /недоступна/)
+    assert.equal(posts.length, 0)
+    await assert.rejects(run('first'), /test stop/)
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0].mode, 'text_to_image')
+    assert.equal(posts[0].provider, 'openrouter')
+    assert.equal(posts[0].modelProfile, 'profile/first')
+    eligible.splice(0, 1)
+    await assert.rejects(run('first'), /недоступна/)
+    eligible.splice(0)
+    await assert.rejects(run(), /Нет доступных моделей/)
+    assert.equal(posts.length, 1)
+  } finally { globalThis.fetch = previous }
 })

@@ -5,7 +5,7 @@ import { Box, Check, ChevronDown, Copy, Download, FileUp, ImagePlus, MessageCirc
 import { createChatThread, deleteChatThread, listChatThreads, loadChatMessages, loadChatModels, refreshChatModels, runChatImageTool, saveChatTools, sendChatMessage, streamChatMessage, transcribePhoneVoice, updateChatThread, type ChatAnswer, type PhoneChatMessage, type PhoneChatModel, type PhoneChatThread, type PhoneChatTool } from '../phone/features/chat/api.ts'
 import { chatUpgradePlanLabel } from '../phone/features/chat/format.ts'
 import { cleanAssistantText } from '../phone/features/chat/format.ts'
-import { loadImageModels, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/features/image/api.ts'
+import { loadImageModels, textImageChoices, type PhoneImageModel, type PhoneImageCatalogue } from '../phone/core/imageCatalogue.ts'
 import { loadPhoneVideoConfig, type PhoneVideoModel, type PhoneVideoConfig } from '../phone/features/video/api.ts'
 import { polzaVoiceModels } from '../publicVoicePolza.ts'
 import { usePolzaVoiceDraft } from '../usePolzaVoiceDraft.ts'
@@ -295,8 +295,8 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       })
     const applyImages = (catalogue: PhoneImageCatalogue) => {
       if (controller.signal.aborted) return
-      const modes = Object.values(catalogue.modes || {})
-      setImageModels(mergeMediaPreview(modes.flatMap((mode) => mode.publishedModels || []), modes.flatMap((mode) => mode.models || [])))
+      const { published, models } = textImageChoices(catalogue)
+      setImageModels(mergeMediaPreview(published, models))
     }
     const applyVideos = (catalogue: PhoneVideoConfig) => {
       if (controller.signal.aborted) return
@@ -403,7 +403,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
     }
   }, [resizingArtifact, sidebarOpen])
 
-  const newThread = async () => {
+  const newThread = async (media?: { imageModelId?: string; videoModelId?: string }) => {
     if (!authed) return onRequireAuth()
     if (creatingThread.current) return
     creatingThread.current = true
@@ -420,7 +420,13 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       if (refresh.signal.aborted || selection !== threadLoadSequence.current) return
       const freshDefault = freshDefaultModel(catalog)
       setModels(catalog.models)
-      const thread = await createChatThread(freshDefault)
+      const selected = media && modelId ? modelId : freshDefault
+      if (!catalog.models.some(item => item.id === selected && item.available !== false))
+        throw new Error('Сначала выберите доступную модель чата.')
+      const thread = media ? await createChatThread(selected, refresh.signal, media) : await createChatThread(freshDefault)
+      if ((media?.imageModelId && media.imageModelId !== thread.imageModelId) ||
+          (media?.videoModelId && media.videoModelId !== thread.videoModelId))
+        throw new Error('Выбор не сохранён. Обновите список и повторите.')
       if (refresh.signal.aborted) return
       setThreads((items) => [thread, ...items.filter((item) => item.id !== thread.id)])
       if (selection !== threadLoadSequence.current) return
@@ -430,6 +436,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
       setMessages([])
       setArtifact(null)
       setError('')
+      if (media) setModelOpen(false)
       inputRef.current?.focus()
     } catch (caught) {
       if (selection === threadLoadSequence.current)
@@ -513,33 +520,42 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
     }
   }
 
-  const chooseModel = async (model: PhoneChatModel) => {
-    if (model.available === false) return
-    setModelId(model.id)
-    setModelOpen(false)
-    if (!current) return
+  const persistModel = async (field: 'chatModelId' | 'imageModelId' | 'videoModelId', id: string) => {
+    if (busy || creatingThread.current || !current || current.id !== currentIdRef.current) return
+    const selection = threadLoadSequence.current
+    creatingThread.current = true
+    setThreadCreating(true)
     try {
-      const updated = await updateChatThread(current.id, {
-        chatModelId: model.id,
-      })
-      setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
+      const updated = await updateChatThread(current.id, { [field]: id })
+      if (updated.id !== current.id || updated[field] !== id)
+        throw new Error('Выбор не сохранён. Обновите список и повторите.')
+      setThreads((items) => items.map((item) => (item.id === updated.id ? { ...item, [field]: id } : item)))
+      if (selection === threadLoadSequence.current) {
+        if (field === 'chatModelId') setModelId(id)
+        setError('')
+        setModelOpen(false)
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
+      if (selection === threadLoadSequence.current)
+        setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
+    } finally {
+      creatingThread.current = false
+      setThreadCreating(false)
     }
   }
 
+  const chooseModel = async (model: PhoneChatModel) => {
+    if (model.available === false || busy || creatingThread.current) return
+    if (current) return persistModel('chatModelId', model.id)
+    setModelId(model.id)
+    setModelOpen(false)
+  }
+
   const chooseMediaModel = async (category: 'image' | 'video', id: string) => {
-    if (!current) {
-      setModelOpen(false)
-      return
-    }
-    try {
-      const updated = await updateChatThread(current.id, category === 'image' ? { imageModelId: id } : { videoModelId: id })
-      setThreads((items) => items.map((item) => (item.id === updated.id ? updated : item)))
-      setModelOpen(false)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Не удалось сменить модель.')
-    }
+    if (busy || creatingThread.current) return
+    const field = category === 'image' ? 'imageModelId' : 'videoModelId'
+    if (!current) return newThread({ [field]: id })
+    return persistModel(field, id)
   }
 
   const submit = async () => {
@@ -1194,7 +1210,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
                   <span className="dc-model-control">
                     <small>Модель</small>
                     <button
-                      className="dc-model-button"
+                      className="dc-model-button" disabled={threadCreating || busy}
                       type="button"
                       aria-expanded={modelOpen}
                       onClick={() => {
@@ -1301,7 +1317,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               {modelCategory === 'chat' ? (
                 visibleModels.length ? (
                   visibleModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseModel(model)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.id === modelId ? ' selected active' : ''}${model.available === false ? ' unavailable' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseModel(model)}>
                       <span className="dc-model-icon model-item-icon">
                         <Sparkles />
                       </span>
@@ -1318,7 +1334,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               ) : modelCategory === 'image' ? (
                 visibleImageModels.length ? (
                   visibleImageModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('image', model.id)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.imageModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('image', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <ImagePlus />
                       </span>
@@ -1335,7 +1351,7 @@ export default function DesktopChatWorkspace({ accountId, authed, onRequireAuth,
               ) : modelCategory === 'video' ? (
                 visibleVideoModels.length ? (
                   visibleVideoModels.map((model) => (
-                    <button type="button" key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('video', model.id)}>
+                    <button type="button" disabled={threadCreating || busy} key={model.id} className={`model-item${model.available === false ? ' unavailable' : current?.videoModelId === model.id ? ' selected active' : ''}`} onClick={() => model.available === false ? window.location.assign('/profile/tariffs') : void chooseMediaModel('video', model.id)}>
                       <span className="dc-model-icon model-item-icon">
                         <Video />
                       </span>

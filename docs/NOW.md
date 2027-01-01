@@ -3,16 +3,16 @@ status: canonical
 status_role: current-status-aggregator
 backlog_role: program-router
 updated: 2027-01-01
-source_main_at_status_update: e8aa4a9d33c01d31271da444502bc2e18de9a9e8
-last_verified_main: e8aa4a9d33c01d31271da444502bc2e18de9a9e8
-production_release_sha: 1c2065482a4f1f283265444dfce77418ea938c36
-production_release_verified_at: 2026-12-30T14:30:19+00:00
-completed_package: AI-CONTRACT-GRAPH-001
-active_package: STAB-DRIFT-001
-active_task_contract: tasks/STAB-DRIFT-001.toml
+source_main_at_status_update: 0bbfc147653f0bea7334ec62178a66f789fad685
+last_verified_main: 0bbfc147653f0bea7334ec62178a66f789fad685
+production_release_sha: 0bbfc147653f0bea7334ec62178a66f789fad685
+production_release_verified_at: 2027-01-01T13:16:00+00:00
+completed_package: STAB-DRIFT-001
+active_package: CHAT-MODEL-BOUNDARIES-001
+active_task_contract: tasks/CHAT-MODEL-BOUNDARIES-001.toml
 baseline_source_sha: ecb02bf84ae21a46711c9b38b61784147fb9fc0a
 baseline_status: completed-point-A-accepted
-next_candidate: AI-EVAL-001
+next_candidate: AI-VERIFY-001
 ---
 # IZO_ASA — NOW
 
@@ -27,14 +27,13 @@ Source/release SHA — выше; production подтверждается install
 
 ## 2. Стабилизация
 
-Completed: `AI-CONTRACT-GRAPH-001` (#479).
-Active: `STAB-DRIFT-001`.
-Next: `AI-EVAL-001`.
-Contract: `tasks/STAB-DRIFT-001.toml`.
+Completed: `STAB-DRIFT-001` (#480).
+Active: `CHAT-MODEL-BOUNDARIES-001`.
+Next: `AI-VERIFY-001`.
+Contract: `tasks/CHAT-MODEL-BOUNDARIES-001.toml`.
 
-Граф — `docs/generated/contract-graph.md`. Проверка — `tools/agent.ps1 audit`.
-В CI отчёт packageHealth включает три предыдущих пакета. Далее #123.
-До первой копии v2 обновить средства чтения.
+Чат использует общий каталог изображений и оформление токенов.
+Далее #114, затем независимая проверка #123. Сверка — `tools/agent.ps1 audit`.
 
 Required test-health floor: warnings 0; cleanup exceptions 0;
 hidden outbound external = 0 required; pytest rerun observability active;
@@ -84,15 +83,11 @@ backend/SYMBOL_MAP.md
 ```
 Большие JSON/maps/monoliths читать точечно.
 
-## 5. Главные незакрытые capabilities
+## 5. Оставшиеся проверки
 
-- coupling/ownership health;
-- supply-chain + test-health floor;
-- affected-test router (изолированная среда #113 и Docker DEV/TEST #115 уже закрыты);
-- frontend/backend hotspot decomposition;
-- restore/data-integrity + runtime/performance floor;
-- contract graph/drift automation;
-- final cold eval.
+- Ревизия границ модулей и выбор проверок по изменениям.
+- Независимая оценка #123 и сверка доказательств.
+- Отдельная приёмка контейнеров #125–126 с учётом текущей площадки.
 
 ## 6. Self-audit cadence
 
